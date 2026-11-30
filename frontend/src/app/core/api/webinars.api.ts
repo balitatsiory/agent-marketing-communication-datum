@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { SpeakerCardDto } from './meeting-speakers.api';
 import { Page, PageQuery } from './page';
 
 export type WebinarStatusCode = 'draft' | 'scheduled' | 'past' | 'cancelled';
@@ -33,6 +34,7 @@ export interface WebinarDto {
   readonly type_label: string;
   readonly origin: 'manual' | 'zoom_sync' | 'site_import';
   readonly categories: readonly RefItem[];
+  readonly speakers: readonly SpeakerCardDto[];
   readonly id_zoom_accounts: number | null;
   readonly zoom_account_label: string | null;
   readonly external_zoom_meeting_id: number | null;
@@ -195,6 +197,8 @@ export interface WebinarInput {
   readonly title?: string;
   readonly description?: string | null;
   readonly category_codes?: readonly string[];
+  /** Intervenants, dans l'ordre d'affichage. */
+  readonly speaker_ids?: readonly number[];
   readonly starts_at?: string | null;
   readonly is_date_confirmed?: boolean;
   readonly duration_minutes?: number | null;

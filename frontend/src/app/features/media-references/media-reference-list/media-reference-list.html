@@ -74,107 +74,118 @@
       </div>
     </section>
   } @else {
-    <div class="grille">
-      @for (ref of resultats(); track ref.idMediaReferences) {
-        <article
-          class="panel carte"
-          [class.is-inactive]="!ref.isActive"
-          (click)="ouvrirDetail(ref)"
-        >
-          <div
-            class="carte-apercu"
-            tabindex="0"
-            role="button"
-            [attr.aria-label]="'Voir les détails de ' + ref.label"
-            (keydown.enter)="ouvrirDetail(ref)"
+    @if (resultats().length || !intervenants().length) {
+      <div class="grille">
+        @for (ref of resultats(); track ref.idMediaReferences) {
+          <article
+            class="panel carte"
+            [class.is-inactive]="!ref.isActive"
+            (click)="ouvrirDetail(ref)"
           >
-            @if (ref.media?.url; as url) {
-              <img [src]="url" [alt]="ref.label" loading="lazy" />
-            } @else {
-              <app-icon name="image" size="lg" />
-            }
-            <span class="status status-review carte-nature">{{ ref.natureLabel }}</span>
-            <span class="carte-zoom" aria-hidden="true">
-              <app-icon name="image" size="sm" />
-              Détails
-            </span>
-          </div>
-
-          <div class="carte-corps">
-            <div class="carte-entete">
-              <b class="carte-titre" [attr.title]="ref.label">{{ ref.label }}</b>
-              @if (ref.isActive) {
-                <span class="status status-published">Active</span>
+            <div
+              class="carte-apercu"
+              tabindex="0"
+              role="button"
+              [attr.aria-label]="'Voir les détails de ' + ref.label"
+              (keydown.enter)="ouvrirDetail(ref)"
+            >
+              @if (ref.media?.url; as url) {
+                <img [src]="url" [alt]="ref.label" loading="lazy" />
               } @else {
-                <span class="status status-draft">Inactive</span>
+                <app-icon name="image" size="lg" />
               }
+              <span class="status status-review carte-nature">{{ ref.natureLabel }}</span>
+              <span class="carte-zoom" aria-hidden="true">
+                <app-icon name="image" size="sm" />
+                Détails
+              </span>
             </div>
 
-            @if (ref.description; as desc) {
-              <p class="carte-desc">{{ desc }}</p>
-            } @else {
-              <p class="carte-desc is-muted">Aucune description renseignée.</p>
-            }
-
-            @if (ref.media; as media) {
-              <div class="carte-meta num">
-                <span>{{ media.displayName }}</span>
-                @if (media.dimensionsLabel; as dims) {
-                  <span>· {{ dims }}</span>
+            <div class="carte-corps">
+              <div class="carte-entete">
+                <b class="carte-titre" [attr.title]="ref.label">{{ ref.label }}</b>
+                @if (ref.isActive) {
+                  <span class="status status-published">Active</span>
+                } @else {
+                  <span class="status status-draft">Inactive</span>
                 }
-                <span>· {{ media.sizeLabel }}</span>
               </div>
-            }
 
-            <div class="carte-actions" (click)="$event.stopPropagation()">
-              <button
-                class="btn btn-sm"
-                type="button"
-                [disabled]="!peutGererReferences() || enCours()"
-                (click)="ouvrirModification(ref)"
-              >
-                <app-icon name="pencil" size="sm" />
-                Modifier
-              </button>
-
-              @if (retraitId() === ref.idMediaReferences) {
-                <button class="btn btn-sm" type="button" (click)="renoncerRetrait()">
-                  Renoncer
-                </button>
-                <button
-                  class="btn btn-sm btn-danger"
-                  type="button"
-                  [disabled]="enCours()"
-                  (click)="retirerReference(ref)"
-                >
-                  Confirmer
-                </button>
+              @if (ref.description; as desc) {
+                <p class="carte-desc">{{ desc }}</p>
               } @else {
+                <p class="carte-desc is-muted">Aucune description renseignée.</p>
+              }
+
+              @if (ref.media; as media) {
+                <div class="carte-meta num">
+                  <span>{{ media.displayName }}</span>
+                  @if (media.dimensionsLabel; as dims) {
+                    <span>· {{ dims }}</span>
+                  }
+                  <span>· {{ media.sizeLabel }}</span>
+                </div>
+              }
+
+              <div class="carte-actions" (click)="$event.stopPropagation()">
                 <button
                   class="btn btn-sm"
                   type="button"
                   [disabled]="!peutGererReferences() || enCours()"
-                  (click)="demanderRetrait(ref.idMediaReferences)"
+                  (click)="ouvrirModification(ref)"
                 >
-                  Retirer la référence
+                  <app-icon name="pencil" size="sm" />
+                  Modifier
                 </button>
-              }
+
+                @if (retraitId() === ref.idMediaReferences) {
+                  <button class="btn btn-sm" type="button" (click)="renoncerRetrait()">
+                    Renoncer
+                  </button>
+                  <button
+                    class="btn btn-sm btn-danger"
+                    type="button"
+                    [disabled]="enCours()"
+                    (click)="retirerReference(ref)"
+                  >
+                    Confirmer
+                  </button>
+                } @else {
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    [disabled]="!peutGererReferences() || enCours()"
+                    (click)="demanderRetrait(ref.idMediaReferences)"
+                  >
+                    Retirer la référence
+                  </button>
+                }
+              </div>
             </div>
-          </div>
-        </article>
-      } @empty {
-        <section class="panel grille-vide">
-          <div class="empty">
-            <app-icon name="image" size="lg" />
-            <h2>Aucun média de référence</h2>
-            <p>
-              Déclarez un média existant de la bibliothèque ou importez une nouvelle image pour la
-              génération.
-            </p>
-          </div>
-        </section>
-      }
-    </div>
+          </article>
+        } @empty {
+          <section class="panel grille-vide">
+            <div class="empty">
+              <app-icon name="image" size="lg" />
+              <h2>Aucun média de référence</h2>
+              <p>
+                Déclarez un média existant de la bibliothèque ou importez une nouvelle image pour la
+                génération.
+              </p>
+            </div>
+          </section>
+        }
+      </div>
+    }
+
+    @if (intervenants().length) {
+      <app-person-reference-grid
+        [speakers]="intervenants()"
+        [canEdit]="peutGererReferences() && peutDeposerMedia()"
+        (photoSaved)="apresPhoto($event)"
+        (referenceOpened)="ouvrirReference($event)"
+      />
+    }
   }
 
   <!-- ============================================================

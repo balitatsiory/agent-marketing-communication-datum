@@ -72,6 +72,12 @@
         </div>
       </section>
 
+      <!-- Hors des cadres grisés, comme le visuel : Zoom ne tient pas les intervenants. -->
+      <section class="sec">
+        <span class="lab">Intervenants · facultatif</span>
+        <app-speaker-picker [(selected)]="speakerIds" />
+      </section>
+
       <!-- Hors des cadres grisés : le visuel reste modifiable quand Zoom tient la réunion. -->
       <section class="sec">
         <span class="lab">Visuel · facultatif</span>
@@ -306,6 +312,7 @@
       <div class="modal-body summary">
         <dl>
           <dt>Titre</dt><dd>{{ title() }}</dd>
+          <dt>Intervenants</dt><dd>{{ speakerIds().length || 'Aucun' }}</dd>
           <dt>Quand</dt><dd>{{ date() }} à {{ time() }} GMT{{ duration() ? ' · ' + duration() + ' min' : '' }}</dd>
           <dt>Visioconférence</dt><dd>{{ linkMode() === 'zoom_auto' ? 'Réunion Zoom sur « ' + accountLabel() + ' »' : joinUrl() }}</dd>
           <dt>Inscription</dt><dd>{{ registrationLabel() }}</dd>

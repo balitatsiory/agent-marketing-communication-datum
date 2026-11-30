@@ -186,6 +186,24 @@
 .block-line {
   display: block;
 }
+.speaker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.speaker .who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.speaker .who b {
+  font-size: 12.5px;
+  color: var(--ink);
+}
 .cap {
   font-size: 11.5px;
   color: var(--muted);

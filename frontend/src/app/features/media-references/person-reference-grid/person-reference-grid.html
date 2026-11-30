@@ -1,0 +1,98 @@
+<div class="head">
+  <h2>Personnes · intervenants</h2>
+  <p class="cap">
+    {{ speakers().length }} {{ speakers().length > 1 ? 'personnes' : 'personne' }} ·
+    {{ withoutPhoto() }} sans photo. Collez l’adresse directe d’une image : elle est copiée dans le
+    stockage.
+  </p>
+</div>
+
+@if (!canEdit()) {
+  <p class="cap">
+    Ajouter une photo demande les droits « manage_media_reference » et « manage_media ».
+  </p>
+}
+
+<div class="people">
+  @for (speaker of speakers(); track speaker.id_meeting_speakers) {
+    @let id = speaker.id_meeting_speakers;
+    <article class="panel person" [attr.aria-label]="name(speaker)">
+      <div class="identity">
+        <app-speaker-avatar size="lg" [name]="speaker.full_name" [photoUrl]="speaker.photo_url" />
+        <div class="who">
+          <b>{{ name(speaker) }}</b>
+          @if (subtitle(speaker); as line) {
+            <span [title]="speaker.roles.join('\n')">{{ line }}</span>
+          }
+          @if (speaker.webinars.length) {
+            <span class="webinars" [title]="webinarTitles(speaker)">
+              {{ speaker.webinars.length }}
+              {{ speaker.webinars.length > 1 ? 'webinaires' : 'webinaire' }}
+            </span>
+          } @else {
+            <span>Aucun webinaire rattaché</span>
+          }
+          <span class="tags">
+            <span class="status status-review">Personne</span>
+            @if (speaker.status_code === 'to_review') {
+              <span class="status status-failed">{{ speaker.status_label }}</span>
+            }
+            @if (speaker.is_name_partial) {
+              <span class="status status-draft">Nom partiel</span>
+            }
+          </span>
+        </div>
+      </div>
+
+      @if (!speaker.photo_url || replacing() === id) {
+        <form class="link-form" (submit)="$event.preventDefault(); save(speaker)">
+          <input
+            class="input"
+            type="url"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="2048"
+            placeholder="Lien de la photo (https://…)"
+            [attr.aria-label]="'Lien de la photo de ' + name(speaker)"
+            [attr.aria-invalid]="errorOf(id) !== null"
+            [value]="draft(id)"
+            [disabled]="!canEdit() || isSaving(id)"
+            (input)="type(id, $any($event.target).value)"
+          />
+          <button
+            class="btn btn-sm btn-primary"
+            type="submit"
+            [disabled]="!canEdit() || !draft(id).trim() || isSaving(id)"
+          >
+            @if (isSaving(id)) {
+              Copie…
+            } @else {
+              {{ speaker.photo_url ? 'Remplacer' : 'Ajouter' }}
+            }
+          </button>
+          @if (speaker.photo_url) {
+            <button class="btn btn-sm" type="button" [disabled]="isSaving(id)" (click)="cancel(id)">
+              Annuler
+            </button>
+          }
+        </form>
+      } @else {
+        <div class="actions">
+          <button class="btn btn-sm" type="button" [disabled]="!canEdit()" (click)="replacing.set(id)">
+            <app-icon name="pencil" size="sm" />
+            Changer la photo
+          </button>
+          @if (speaker.id_media_references; as idReference) {
+            <button class="btn btn-sm" type="button" (click)="referenceOpened.emit(idReference)">
+              <app-icon name="image" size="sm" />
+              Détails
+            </button>
+          }
+        </div>
+      }
+      @if (errorOf(id); as message) {
+        <p class="cap error" role="alert">{{ message }}</p>
+      }
+    </article>
+  }
+</div>
