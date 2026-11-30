@@ -14,6 +14,8 @@ from pydantic import (
     Field,
 )
 
+from app.modules.meeting_speakers.constants import WEBINAR_SPEAKERS_MAX
+from app.modules.meeting_speakers.schemas import SpeakerCard
 from app.modules.webinars.constants import ZOOM_PASSCODE_PATTERN, ZOOM_TOPIC_MAX
 
 LinkMode = Literal["zoom_auto", "manual"]
@@ -146,6 +148,11 @@ class WebinarCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=ZOOM_TOPIC_MAX)
     description: str | None = Field(default=None, max_length=10_000)
     category_codes: list[str] = Field(default_factory=list, max_length=20)
+    speaker_ids: list[int] = Field(
+        default_factory=list,
+        max_length=WEBINAR_SPEAKERS_MAX,
+        description="Intervenants, dans l'ordre d'affichage.",
+    )
     starts_at: AwareDatetime | None = None
     duration_minutes: int | None = Field(default=None, ge=1, le=1440)
     timezone: str | None = Field(default=None, max_length=64)
@@ -167,6 +174,7 @@ class WebinarUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
     category_codes: list[str] | None = Field(default=None, max_length=20)
+    speaker_ids: list[int] | None = Field(default=None, max_length=WEBINAR_SPEAKERS_MAX)
     starts_at: AwareDatetime | None = None
     is_date_confirmed: bool | None = None
     duration_minutes: int | None = Field(default=None, ge=1, le=1440)
@@ -189,6 +197,7 @@ class WebinarListItem(BaseModel):
     type_label: str
     origin: Origin
     categories: list[RefItem]
+    speakers: list[SpeakerCard]
     id_zoom_accounts: int | None
     zoom_account_label: str | None
     external_zoom_meeting_id: int | None

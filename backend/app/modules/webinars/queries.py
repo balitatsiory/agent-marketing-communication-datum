@@ -23,6 +23,8 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.storage import Stockage
+from app.modules.meeting_speakers import service as speakers_service
+from app.modules.meeting_speakers.schemas import SpeakerCard
 from app.modules.webinars.constants import (
     DEFAULT_DURATION_MINUTES,
     ORIGIN_SITE_IMPORT,
@@ -34,6 +36,7 @@ from app.modules.webinars.models import (
     Webinar,
     WebinarCategory,
     WebinarCategoryLink,
+    WebinarMeetingSpeaker,
     WebinarRegistration,
     WebinarRegistrationPage,
     WebinarStatus,
@@ -193,6 +196,29 @@ async def categories_par_webinaire(
     return resultat
 
 
+async def speakers_by_webinar(
+    session: AsyncSession, stockage: Stockage, identifiants: Sequence[int]
+) -> dict[int, list[SpeakerCard]]:
+    """Intervenants de chaque webinaire, dans leur ordre d'affichage."""
+    if not identifiants:
+        return {}
+    links = (
+        await session.execute(
+            select(WebinarMeetingSpeaker.id_webinars, WebinarMeetingSpeaker.id_meeting_speakers)
+            .where(WebinarMeetingSpeaker.id_webinars.in_(identifiants))
+            .order_by(
+                WebinarMeetingSpeaker.sort_order,
+                WebinarMeetingSpeaker.id_webinar_meeting_speakers,
+            )
+        )
+    ).all()
+    cards = await speakers_service.list_cards(session, stockage, {speaker for _, speaker in links})
+    result: dict[int, list[SpeakerCard]] = {}
+    for id_webinars, id_speaker in links:
+        result.setdefault(id_webinars, []).append(cards[id_speaker])
+    return result
+
+
 async def inscriptions_par_webinaire(
     session: AsyncSession, identifiants: Sequence[int]
 ) -> dict[int, tuple[int, int]]:
@@ -256,6 +282,7 @@ async def mettre_en_forme(
     """Fiches de liste, avec leurs rattachements chargés en une fois."""
     identifiants = [webinaire.id_webinars for webinaire, _, _ in lignes]
     categories = await categories_par_webinaire(session, identifiants)
+    speakers = await speakers_by_webinar(session, stockage, identifiants)
     inscriptions = await inscriptions_par_webinaire(session, identifiants)
     formulaires = await _formulaires_par_webinaire(session, identifiants)
     statuts = await libelles_statuts(session)
@@ -284,6 +311,7 @@ async def mettre_en_forme(
                 type_label=type_evenement.label,
                 origin=webinaire.origin,  # type: ignore[arg-type]
                 categories=categories.get(identifiant, []),
+                speakers=speakers.get(identifiant, []),
                 id_zoom_accounts=webinaire.id_zoom_accounts,
                 zoom_account_label=(
                     comptes.get(webinaire.id_zoom_accounts)

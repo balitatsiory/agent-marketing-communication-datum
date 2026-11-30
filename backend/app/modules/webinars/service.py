@@ -9,15 +9,18 @@ import re
 import secrets
 import unicodedata
 from collections import Counter
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import DateTime, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.pagination import Page, PageParams
 from app.core.storage import Stockage
+from app.modules.meeting_speakers import service as speakers_service
+from app.modules.meeting_speakers.schemas import SpeakerWebinar
 from app.modules.platforms import service as platforms_service
 from app.modules.users.models import User
 from app.modules.webinars import queries
@@ -45,6 +48,7 @@ from app.modules.webinars.models import (
     Webinar,
     WebinarCategory,
     WebinarCategoryLink,
+    WebinarMeetingSpeaker,
     WebinarPublicationLink,
     WebinarPublicationType,
     WebinarRegistration,
@@ -475,6 +479,88 @@ async def definir_categories(session: AsyncSession, id_webinars: int, codes: lis
     await session.flush()
 
 
+async def set_speakers(session: AsyncSession, id_webinars: int, speaker_ids: list[int]) -> None:
+    """Remplace les intervenants d'une fiche, dans l'ordre reçu.
+
+    Raises:
+        ApiError: `unknown_speaker`.
+    """
+    ordered = list(dict.fromkeys(speaker_ids))
+    await speakers_service.check_speaker_ids(session, ordered)
+    await session.execute(
+        delete(WebinarMeetingSpeaker).where(WebinarMeetingSpeaker.id_webinars == id_webinars)
+    )
+    for position, id_speaker in enumerate(ordered, start=1):
+        session.add(
+            WebinarMeetingSpeaker(
+                id_webinars=id_webinars, id_meeting_speakers=id_speaker, sort_order=position
+            )
+        )
+    await session.flush()
+
+
+async def add_speaker(session: AsyncSession, id_webinars: int, id_meeting_speakers: int) -> bool:
+    """Ajoute un intervenant à la fin de la liste. Faux s'il y figurait déjà."""
+    links = (
+        await session.execute(
+            select(
+                WebinarMeetingSpeaker.id_meeting_speakers, WebinarMeetingSpeaker.sort_order
+            ).where(WebinarMeetingSpeaker.id_webinars == id_webinars)
+        )
+    ).all()
+    if any(id_speaker == id_meeting_speakers for id_speaker, _ in links):
+        return False
+    session.add(
+        WebinarMeetingSpeaker(
+            id_webinars=id_webinars,
+            id_meeting_speakers=id_meeting_speakers,
+            sort_order=max((position for _, position in links), default=0) + 1,
+        )
+    )
+    await session.flush()
+    return True
+
+
+async def find_ids_by_site_slugs(session: AsyncSession, slugs: Collection[str]) -> dict[str, int]:
+    """Identifiant de chaque webinaire retrouvé par son slug du site, archivés compris."""
+    if not slugs:
+        return {}
+    rows = await session.execute(
+        select(Webinar.external_site_slug, Webinar.id_webinars).where(
+            Webinar.external_site_slug.in_(slugs)
+        )
+    )
+    return {slug: id_webinars for slug, id_webinars in rows.all() if slug is not None}
+
+
+async def list_webinars_by_speaker(
+    session: AsyncSession, speaker_ids: Collection[int]
+) -> dict[int, list[SpeakerWebinar]]:
+    """Webinaires non archivés de chaque intervenant, du plus récent au plus ancien."""
+    if not speaker_ids:
+        return {}
+    rows = await session.execute(
+        select(WebinarMeetingSpeaker.id_meeting_speakers, Webinar.id_webinars, Webinar.title)
+        .join(Webinar, Webinar.id_webinars == WebinarMeetingSpeaker.id_webinars)
+        .where(
+            WebinarMeetingSpeaker.id_meeting_speakers.in_(speaker_ids),
+            Webinar.deleted_at.is_(None),
+        )
+        .order_by(
+            func.coalesce(Webinar.starts_at, cast(Webinar.published_on, DateTime(timezone=True)))
+            .desc()
+            .nulls_last(),
+            Webinar.id_webinars.desc(),
+        )
+    )
+    result: dict[int, list[SpeakerWebinar]] = {}
+    for id_speaker, id_webinars, title in rows.all():
+        result.setdefault(id_speaker, []).append(
+            SpeakerWebinar(id_webinars=id_webinars, title=title)
+        )
+    return result
+
+
 def _slug(titre: str) -> str:
     ascii_ = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode()
     base = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")[:80].strip("-")
@@ -573,6 +659,7 @@ async def create_webinar(
     session.add(webinaire)
     await session.flush()
     await definir_categories(session, webinaire.id_webinars, donnees.category_codes)
+    await set_speakers(session, webinaire.id_webinars, donnees.speaker_ids)
     await appliquer_inscription(session, webinaire)
     for lien in donnees.publication_links:
         await _ajouter_lien(session, webinaire, lien, par)
@@ -612,6 +699,7 @@ async def update_webinar(
     webinaire = await charger(session, id_webinars, verrouiller=True)
     champs = donnees.model_dump(exclude_unset=True)
     categories = champs.pop("category_codes", None)
+    speaker_ids = champs.pop("speaker_ids", None)
     # Ces colonnes ne sont pas nullables : un `null` envoyé veut dire « inchangé ».
     for nom in ("title", "link_mode", "registration_mode", "is_date_confirmed"):
         if champs.get(nom) is None:
@@ -662,6 +750,8 @@ async def update_webinar(
     await session.flush()
     if categories is not None:
         await definir_categories(session, id_webinars, categories)
+    if speaker_ids is not None:
+        await set_speakers(session, id_webinars, speaker_ids)
     if "registration_mode" in champs or "registration_url" in champs:
         await appliquer_inscription(session, webinaire)
     return await get_webinar(session, stockage, id_webinars, can_manage=True)

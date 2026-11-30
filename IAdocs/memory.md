@@ -94,6 +94,10 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 26/11 | Un webinaire **déjà validé ne passe plus** d'un lien fourni à « Zoom » | la réunion ne se crée qu'à la validation d'un brouillon |
 | 26/11 | Export CSV des inscrits réservé à **`manage_webinars`**, **sans** les lignes effacées ni le lien Zoom personnel ; les valeurs commençant comme une formule sont neutralisées | le fichier sort d'IAGORA : le lien donne accès à la réunion, et un tableur exécuterait un prénom saisi dans le formulaire public |
 | 26/11 | Visuel d'un webinaire **importé depuis le poste** (PNG, JPEG, WebP, 10 Mo), droit `manage_webinars` ; la fiche perd son adresse d'origine et compte comme modifiée à la main ; l'ancien fichier n'est pas supprimé du stockage | ni un nouvel import du site ni un rapatriement ne doivent écraser un visuel choisi ; une clé peut servir à plusieurs bases |
+| 30/11 | Intervenants : `meeting_speakers`, référentiel `meeting_speaker_statuses` (confirmé, à valider), rattachement `webinar_meeting_speakers` | un intervenant participe à plusieurs webinaires ; un autre type d'événement aura sa propre table de rattachement |
+| 30/11 | La photo est une **référence média de nature « personne »**, portée par `meeting_speakers.id_media_references` (facultative) ; elle se saisit par son lien sur « Médias de référence » | `media_references.id_media` est obligatoire : une personne sans photo ne peut pas avoir de référence |
+| 30/11 | `scripts/import_intervenants.py` est **rejouable** : le fichier fait foi pour la fiche, la photo n'est jamais touchée, et chaque couple (personne, webinaire) n'est rattaché qu'une fois | un intervenant retiré à l'écran ne doit pas revenir |
+| 30/11 | La migration des intervenants porte la révision **`0014`** (précédente : `0012`) ; `0013` est prise par la branche messagerie. Dès que les deux sont dans `main`, la `0014` doit suivre la `0013` (`down_revision = "0013"`), quel que soit l'ordre des fusions | deux révisions `0013` désynchroniseraient la base de développement, déjà à `0013` |
 
 ## 5. Faits vérifiés
 

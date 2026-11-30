@@ -9,6 +9,9 @@ PURGE_MEDIA = "purge_media"
 IMAGE_LINK_MAX_BYTES = 20 * 1024 * 1024
 IMAGE_LINK_TIMEOUT_SECONDS = 20.0
 
+# Nature d'une référence qui montre quelqu'un : la photo d'un intervenant.
+PERSON_NATURE_CODE = "personne"
+
 # Reprise des logos d'organisations.
 LOGO_NATURE_CODE = "logo"
 LOGO_ALLOWED_HOSTS = ("datumacademy.com", "www.datumacademy.com")
