@@ -1,250 +1,931 @@
 <app-topbar [trail]="['Interagir', 'Messages unifiés']">
-  <button class="btn" type="button">
-    <app-icon name="check" size="sm" />
-    Marquer comme traité
-  </button>
-  <button class="btn" type="button">
-    <app-icon name="users" size="sm" />
-    Assigner
+  <span class="discreet-pill" title="Consulter un fil ne déclenche jamais mark_seen chez Meta">
+    <app-icon name="eyeOff" size="sm" />
+    Mode discret actif (sans <code>mark_seen</code>)
+  </span>
+
+  <nav class="view-tabs" aria-label="Vues messagerie">
+    <button
+      type="button"
+      class="view-tab"
+      [class.is-active]="activeView() === 'inbox'"
+      (click)="switchView('inbox')"
+    >
+      <app-icon name="inbox" size="sm" />
+      <span>Boîte de réception</span>
+      @if (counts().pending > 0) {
+        <span class="tab-badge">{{ counts().pending }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      class="view-tab"
+      [class.is-active]="activeView() === 'analytics'"
+      (click)="switchView('analytics')"
+    >
+      <app-icon name="chart" size="sm" />
+      <span>Statistiques &amp; Analyse</span>
+    </button>
+  </nav>
+
+  <button
+    type="button"
+    class="btn btn-webhook"
+    [disabled]="isSimulating()"
+    (click)="simulateIncomingWebhook()"
+  >
+    <app-icon name="sparkle" size="sm" />
+    <span>{{ isSimulating() ? 'Simulation…' : 'Simuler un message entrant' }}</span>
   </button>
 </app-topbar>
 
-<div class="page">
-  <div class="page-head">
-    <div>
-      <h1>Messagerie unifiée</h1>
-      <p class="sub">
-        Messages privés, commentaires et mentions des quatre réseaux dans une seule file.
-        L'agent prépare les réponses, un humain les envoie.
-      </p>
+<!-- Notifications Toast -->
+<div class="toast-stack" aria-live="polite">
+  @for (toast of toasts(); track toast.id) {
+    <div class="toast-item" [class]="'toast-' + toast.tone">
+      <app-icon
+        [name]="
+          toast.tone === 'success'
+            ? 'check'
+            : toast.tone === 'error'
+              ? 'warn'
+              : toast.tone === 'webhook'
+                ? 'bell'
+                : 'sparkle'
+        "
+        size="sm"
+      />
+      <span>{{ toast.message }}</span>
     </div>
-  </div>
+  }
+</div>
 
-  <div class="inbox">
-    <!-- ---------- filtres ---------- -->
-    <aside class="ifilters" aria-label="Filtres">
-      <div class="ifgroup">
-        <div class="label">Canal</div>
-        <button
-          class="ifrow"
-          type="button"
-          [class.is-on]="store.channelFilter() === null"
-          (click)="store.setChannelFilter(null)"
-        >
-          <span class="who">Tous</span>
-          <span class="n">{{ store.everything().length }}</span>
-        </button>
-
-        @for (channel of channels; track channel) {
-          <button
-            class="ifrow"
-            type="button"
-            [class.is-on]="store.channelFilter() === channel"
-            (click)="store.setChannelFilter(channel)"
-          >
-            <span class="who">{{ channelLabels[channel] }}</span>
-            <span class="n">{{ countFor(channel) }}</span>
-          </button>
-        }
-      </div>
-
-      <div class="ifgroup">
-        <div class="label">Plateforme</div>
-        @for (network of networks; track network.code) {
-          <button
-            class="ifrow"
-            type="button"
-            [class.is-on]="store.networkFilter() === network.code"
-            (click)="store.setNetworkFilter(network.code)"
-          >
-            <span class="who">
-              <app-network-logo [network]="network.code" />
-              {{ network.label }}
-            </span>
-            <span class="n">{{ countForNetwork(network.code) }}</span>
-          </button>
-        }
-      </div>
-
-      @if (store.lateCount()) {
-        <div class="late">
-          <app-icon name="warn" size="sm" />
-          {{ store.lateCount() }} hors délai · &gt; 24 h
+<!-- ===================================================================== -->
+<!-- ONGLET 1 : BOÎTE DE RÉCEPTION (4 COLONNES SUR DESKTOP)                -->
+<!-- ===================================================================== -->
+@if (activeView() === 'inbox') {
+  <main class="inbox-shell">
+    <!-- COLONNE 1 : BARRE LATÉRALE DES FILTRES -->
+    <aside class="filters-col" aria-label="Filtres messagerie">
+      <div class="filters-top">
+        <div class="filters-head">
+          <span class="filters-title">
+            <app-icon name="sliders" size="sm" />
+            Filtres
+          </span>
+          @if (hasActiveFilter()) {
+            <button type="button" class="reset-link" (click)="resetAllFilters()">
+              Réinitialiser
+            </button>
+          }
         </div>
-      }
+
+        <!-- STATUT -->
+        <div class="filter-group">
+          <h3 class="filter-group-label">STATUT</h3>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="statusFilter() === 'all'"
+            (click)="setStatusFilter('all')"
+          >
+            <span>Tous</span>
+            <span class="filter-count">{{ counts().total }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="statusFilter() === 'pending'"
+            (click)="setStatusFilter('pending')"
+          >
+            <span>En attente</span>
+            <span class="filter-count">{{ counts().pending }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="statusFilter() === 'replied'"
+            (click)="setStatusFilter('replied')"
+          >
+            <span>Répondu</span>
+            <span class="filter-count">{{ counts().replied }}</span>
+          </button>
+        </div>
+
+        <!-- CANAL -->
+        <div class="filter-group">
+          <h3 class="filter-group-label">CANAL</h3>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="channelFilter() === 'all'"
+            (click)="setChannelFilter('all')"
+          >
+            <span>Tous</span>
+            <span class="filter-count">{{ counts().total }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="channelFilter() === 'dm'"
+            (click)="setChannelFilter('dm')"
+          >
+            <span>Messages privés</span>
+            <span class="filter-count">{{ counts().dm }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="channelFilter() === 'comment'"
+            (click)="setChannelFilter('comment')"
+          >
+            <span>Commentaires</span>
+            <span class="filter-count">{{ counts().comment }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="channelFilter() === 'mention'"
+            (click)="setChannelFilter('mention')"
+          >
+            <span>Mentions</span>
+            <span class="filter-count">{{ counts().mention }}</span>
+          </button>
+        </div>
+
+        <!-- PLATEFORME -->
+        <div class="filter-group">
+          <h3 class="filter-group-label">PLATEFORME</h3>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="platformFilter() === 'all'"
+            (click)="setPlatformFilter('all')"
+          >
+            <span>Toutes</span>
+            <span class="filter-count">{{ counts().total }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="platformFilter() === 'instagram'"
+            (click)="setPlatformFilter('instagram')"
+          >
+            <span class="filter-label-ico">
+              <app-network-logo network="instagram" />
+              Instagram
+            </span>
+            <span class="filter-count">{{ counts().instagram }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-row"
+            [class.is-on]="platformFilter() === 'facebook'"
+            (click)="setPlatformFilter('facebook')"
+          >
+            <span class="filter-label-ico">
+              <app-network-logo network="facebook" />
+              Facebook
+            </span>
+            <span class="filter-count">{{ counts().facebook }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="discreet-card">
+        <div class="discreet-card-title">
+          <app-icon name="eyeOff" size="sm" />
+          <span>Lecture discrète active</span>
+        </div>
+        <p>
+          Consulter un fil marque uniquement « Vu en interne » sans envoyer
+          <code>mark_seen</code> à Meta.
+        </p>
+      </div>
     </aside>
 
-    <!-- ---------- file des conversations ---------- -->
-    <section class="panel conv-list" aria-label="Conversations">
-      <div class="panel-head">
-        <h2>Conversations</h2>
-        <span class="sort">non traitées d'abord</span>
+    <!-- COLONNE 2 : LISTE DES CONVERSATIONS (E-01) -->
+    <section class="list-col" aria-label="Liste des conversations">
+      <div class="list-head">
+        <div class="list-title-row">
+          <span class="code-pill">E-01</span>
+          <h2>Messages regroupés</h2>
+          <span class="count-pill">{{ filteredConversations().length }}</span>
+        </div>
+
+        <div class="sync-strip">
+          <div class="sync-status">
+            <span class="live-dot"></span>
+            <span class="sync-text">{{ syncElapsedLabel() }}</span>
+          </div>
+          <button
+            type="button"
+            class="sync-btn"
+            [disabled]="isSyncing()"
+            (click)="refreshData('inbox')"
+          >
+            <app-icon name="refresh" size="sm" [class.is-spinning]="isSyncing()" />
+            <span>Actualiser</span>
+          </button>
+        </div>
+
+        <div class="search-box">
+          <app-icon name="search" size="sm" />
+          <input
+            type="text"
+            placeholder="Rechercher par nom ou contenu..."
+            aria-label="Rechercher par nom ou contenu"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+          />
+        </div>
       </div>
 
-      <div class="panel-body">
-        @for (conversation of store.visible(); track conversation.id) {
-          <button
-            class="conv"
-            type="button"
-            [class.is-on]="store.selected()?.id === conversation.id"
-            (click)="store.select(conversation)"
-          >
-            <span class="av">{{ conversation.initials }}</span>
-            <span class="conv-main">
-              <span class="conv-top">
-                <b>{{ conversation.authorName }}</b>
-                <span class="t">{{ conversation.age }}</span>
-              </span>
-              <span class="conv-x">{{ excerpt(conversation) }}</span>
-              <span class="conv-meta">
-                <span class="conv-src">
-                  <app-network-logo [network]="conversation.network" />
-                  {{ channelShort[conversation.channel] }}
-                </span>
-                <span class="flag" [class]="'flag-' + conversation.flag.tone">
-                  {{ conversation.flag.label }}
-                </span>
-              </span>
-            </span>
-          </button>
-        } @empty {
-          <p class="conv-empty">Aucune conversation pour ces filtres.</p>
-        }
-
-        @if (store.hiddenCount() > 0) {
-          <div class="conv-more">
-            <button class="btn btn-sm" type="button" (click)="store.expandList()">
-              Voir les {{ store.hiddenCount() }} conversations restantes
-            </button>
+      <div class="list-body">
+        @if (isLoadingInbox() && conversations().length === 0) {
+          <div class="empty-state">Chargement des conversations…</div>
+        } @else if (inboxError() && conversations().length === 0) {
+          <div class="empty-state is-error">
+            <p>{{ inboxError() }}</p>
+            <button type="button" class="reset-link" (click)="loadInbox()">Réessayer</button>
           </div>
+        } @else {
+          @for (conv of filteredConversations(); track conv.id_message_conversations) {
+            @let win = getWindowStatus(conv);
+            @let lastMsg = lastMessage(conv);
+            @let isSelected = selectedConversation()?.id_message_conversations === conv.id_message_conversations;
+            @let isPending = conv.status === 'pending';
+            @let isGen = isGeneratingFor(conv.id_message_conversations);
+
+            <button
+              type="button"
+              class="conv-card"
+              [class.is-selected]="isSelected"
+              (click)="selectConversation(conv)"
+            >
+              <div class="avatar-wrap">
+                <span class="avatar" [class]="'tone-' + conv.avatar_tone">
+                  {{ conv.contact_initials }}
+                </span>
+                @if (isPending) {
+                  <span class="pending-dot" title="En attente de réponse"></span>
+                }
+              </div>
+
+              <div class="conv-content">
+                <div class="conv-top-row">
+                  <span class="conv-name" [class.is-unread]="isPending">{{ conv.contact_name }}</span>
+                  <span class="win-pill" [class]="'win-' + win.state">
+                    {{ win.state === 'expired' ? 'Expirée' : win.shortLabel }}
+                  </span>
+                </div>
+
+                <div class="conv-badges">
+                  <span class="plat-badge" [class]="'plat-' + conv.platform">
+                    {{ platformLabel(conv.platform) }} • {{ channelShortLabel(conv.channel) }}
+                  </span>
+                  <span class="status-badge" [class]="'st-' + conv.status">
+                    {{ isPending ? 'En attente' : 'Répondu' }}
+                  </span>
+                </div>
+
+                @if (lastMsg) {
+                  <p class="conv-preview" [class.is-bold]="isPending">
+                    @if (lastMsg.sender_type === 'agent') {
+                      <span class="you-prefix">Vous : </span>
+                    }
+                    {{ lastMsg.body }}
+                  </p>
+                }
+
+                <div class="conv-foot">
+                  <span>{{ conv.internal_viewed ? 'Vu en interne' : 'Non ouvert' }}</span>
+                  @if (isGen) {
+                    <span class="ai-chip is-gen">Génération IA…</span>
+                  } @else if (conv.ai_state === 'ready') {
+                    <span class="ai-chip is-ready">Brouillon IA prêt</span>
+                  } @else {
+                    <span class="ai-chip is-none">0 token (non généré)</span>
+                  }
+                </div>
+              </div>
+            </button>
+          } @empty {
+            <div class="empty-state">
+              <p>Aucune conversation ne correspond aux filtres sélectionnés.</p>
+              <button type="button" class="reset-link" (click)="resetAllFilters()">
+                Réinitialiser les filtres
+              </button>
+            </div>
+          }
         }
       </div>
     </section>
 
-    <!-- ---------- fil ouvert ---------- -->
-    @if (store.selected(); as conversation) {
-      <section class="panel thread" aria-label="Conversation">
-        <div class="th-head">
-          <span class="av">{{ conversation.initials }}</span>
-          <span class="who">
-            <b>{{ conversation.authorName }}</b>
-            <span>{{ conversation.origin }}</span>
-          </span>
-          <span class="flag" [class]="'flag-' + conversation.flag.tone">
-            {{ conversation.flag.label }}
-          </span>
-          <button class="btn btn-icon btn-ghost" type="button" aria-label="Plus d'actions">
-            <app-icon name="dots" size="sm" />
-          </button>
+    <!-- COLONNE 3 : FIL DE DISCUSSION CENTRAL + FENÊTRE META (E-03) -->
+    <section class="chat-col" aria-label="Fil de discussion">
+      @if (selectedConversation(); as conv) {
+        @let win = getWindowStatus(conv);
+
+        <div class="chat-head">
+          <div class="chat-contact">
+            <span class="avatar avatar-lg" [class]="'tone-' + conv.avatar_tone">
+              {{ conv.contact_initials }}
+            </span>
+            <div class="chat-contact-meta">
+              <div class="chat-name-row">
+                <h3>{{ conv.contact_name }}</h3>
+                <span class="plat-badge" [class]="'plat-' + conv.platform">
+                  {{ platformLabel(conv.platform) }} • {{ channelLongLabel(conv.channel) }}
+                </span>
+              </div>
+              <div class="chat-origin-row">
+                <span class="origin-tag">
+                  <app-icon name="clock" size="sm" />
+                  {{ conv.origin_label }}
+                </span>
+                <span class="discreet-inline">
+                  <app-icon name="eyeOff" size="sm" />
+                  Lecture discrète : mark_seen désactivé
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compteur temps réel Fenêtre Meta E-03 -->
+          <div class="meta-window-box">
+            <div class="meta-window-top">
+              <span class="meta-code">E-03 Fenêtre Meta</span>
+              <span class="win-status-pill" [class]="'win-' + win.state">{{ win.label }}</span>
+            </div>
+            <div class="meta-window-mid">
+              <span class="meta-label">Temps restant :</span>
+              <span class="meta-timer" [class]="'timer-' + win.state">{{ win.formatted }}</span>
+            </div>
+            <div class="meta-bar-track">
+              <div
+                class="meta-bar-fill"
+                [class]="'bar-' + win.state"
+                [style.width.%]="win.percent"
+              ></div>
+            </div>
+          </div>
         </div>
 
-        <div class="th-body">
-          @for (message of conversation.messages; track message.at) {
-            <div class="bubble">
-              <div class="txt">{{ message.text }}</div>
-              <div class="when">{{ message.at }}</div>
-            </div>
-          }
-
-          @if (conversation.isReplyWindowClosed) {
-            <!-- Meta ferme la fenêtre 24 h après le dernier message reçu. -->
-            <div class="expired">
-              <app-icon name="warn" size="sm" />
-              <span>
-                <b>Délai de réponse dépassé</b>
-                {{ conversation.network === 'instagram' ? 'Instagram' : 'Facebook' }} n'autorise une
-                réponse depuis une application tierce que dans les 24 h qui suivent le dernier
-                message reçu. Répondez directement depuis la plateforme.
-              </span>
-            </div>
-          } @else if (conversation.draft; as draft) {
-            <div class="ai">
-              <div class="ai-head">
-                <span class="ai-mark"><app-icon name="sparkle" size="sm" /></span>
-                <b>Réponse proposée par l'agent</b>
+        <div class="chat-messages" #chatMessages>
+          @for (msg of conv.messages; track msg.id_conversation_messages) {
+            @if (msg.sender_type === 'user') {
+              <div class="msg-row is-user">
+                <span class="avatar avatar-sm" [class]="'tone-' + conv.avatar_tone">
+                  {{ conv.contact_initials }}
+                </span>
+                <div class="msg-stack">
+                  @if (msg.is_comment) {
+                    <span class="comment-tag">Commentaire public</span>
+                  }
+                  <div class="msg-bubble is-user">{{ msg.body }}</div>
+                  <span class="msg-time">{{ formatMessageTime(msg.created_at) }}</span>
+                </div>
               </div>
-
-              <div class="ai-text">
-                @for (paragraph of draft.paragraphs; track paragraph) {
-                  <p>{{ paragraph }}</p>
-                }
+            } @else {
+              <div class="msg-row is-agent">
+                <div class="msg-stack is-agent">
+                  <span class="agent-validated">
+                    <app-icon name="check" size="sm" />
+                    Validé par {{ msg.sender_name || 'Équipe communication' }}
+                  </span>
+                  <div class="msg-bubble is-agent">{{ msg.body }}</div>
+                  <span class="msg-time is-right">
+                    {{ formatMessageTime(msg.created_at) }} • Envoyé
+                  </span>
+                </div>
               </div>
-
-              <div class="ai-acts">
-                <button class="btn btn-primary" type="button">
-                  <app-icon name="send" size="sm" />
-                  Approuver et envoyer
-                </button>
-                <button class="btn" type="button">Modifier</button>
-                <button class="btn" type="button">Rejeter</button>
-                <span class="ai-warn">rien n'est envoyé sans cette action</span>
-              </div>
-
-              <div class="chips">
-                @for (action of draft.quickActions; track action) {
-                  <button class="chip" type="button">{{ action }}</button>
-                }
-              </div>
-            </div>
-          } @else {
-            <p class="no-draft">
-              Aucune réponse préparée pour cette conversation — répondez à la main ci-dessous.
-            </p>
+            }
           }
         </div>
 
-        <div class="th-foot">
-          @if (conversation.isReplyWindowClosed) {
-            <div class="th-send">
-              <input
-                class="input"
-                type="text"
-                placeholder="Envoi impossible depuis IAGORA — délai de 24 h dépassé"
-                aria-label="Réponse manuelle"
-                disabled
-              />
-              <a
-                class="btn btn-primary"
-                [href]="conversation.platformInboxUrl"
-                target="_blank"
-                rel="noopener"
-              >
-                Répondre sur la plateforme
-                <app-icon name="external" size="sm" />
-              </a>
+        <div class="chat-composer">
+          @if (win.state === 'expired') {
+            <div class="expired-box">
+              <div class="expired-icon">
+                <app-icon name="lock" size="md" />
+              </div>
+              <div>
+                <h4>E-03 : Fenêtre de réponse expirée — Erreur Meta (#10) bloquée</h4>
+                <p>
+                  La fenêtre standard de 24h est fermée. L'envoi via API déclencherait l'erreur
+                  <code>(#10) This message is sent outside of allowed window</code>. La saisie et
+                  l'envoi sont désactivés.
+                </p>
+              </div>
             </div>
-            <p class="th-note">
-              La réponse envoyée depuis la plateforme sera reportée dans l'historique de la
-              conversation.
-            </p>
-          } @else {
-            <div class="th-send">
-              <input
-                class="input"
-                type="text"
-                placeholder="Écrire une réponse manuelle…"
-                aria-label="Réponse manuelle"
-                [ngModel]="manualReply()"
-                (ngModelChange)="manualReply.set($event)"
-              />
-              <button class="btn" type="button">Réponses types</button>
-              <button class="btn btn-primary" type="button" [disabled]="!manualReply().trim()">
-                Envoyer
+            <textarea
+              disabled
+              rows="2"
+              class="composer-textarea is-locked"
+              placeholder="Saisie verrouillée (fenêtre Meta expirée)..."
+            ></textarea>
+            <div class="composer-foot is-end">
+              <button type="button" disabled class="btn-send is-disabled">
+                <app-icon name="lock" size="sm" />
+                <span>Envoyer (verrouillé)</span>
               </button>
             </div>
-            <p class="th-note">
-              Réponse envoyée depuis la page Datum Academy · signée « équipe communication »
-            </p>
+          } @else {
+            <div class="composer-label">
+              <app-icon name="pencil" size="sm" />
+              <span>Éditeur de réponse (relecture &amp; validation humaine obligatoires E-02)</span>
+            </div>
+            <textarea
+              #replyTextarea
+              rows="3"
+              class="composer-textarea"
+              placeholder="Rédigez votre réponse ou insérez la proposition IA depuis le panneau de droite..."
+              [ngModel]="currentComposerDraft()"
+              (ngModelChange)="updateComposerDraft($event)"
+            ></textarea>
+            <div class="composer-foot">
+              <span class="human-guard">
+                <app-icon name="warn" size="sm" />
+                Aucun envoi automatique sans action explicite d'une personne.
+              </span>
+              <div class="composer-actions">
+                @if (currentComposerDraft().trim().length > 0) {
+                  <button type="button" class="btn-ghost-sm" (click)="clearEditor()">
+                    Effacer
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn-send"
+                  [class.is-disabled]="!currentComposerDraft().trim() || isSendingReply()"
+                  [disabled]="!currentComposerDraft().trim() || isSendingReply()"
+                  (click)="sendHumanValidatedReply()"
+                >
+                  <app-icon name="send" size="sm" />
+                  <span>{{ isSendingReply() ? 'Envoi…' : 'Valider et envoyer' }}</span>
+                </button>
+              </div>
+            </div>
           }
         </div>
-      </section>
-    } @else {
-      <section class="panel thread">
-        <div class="empty">
-          <h2>Rien à afficher</h2>
-          <p>Aucune conversation ne correspond à ces filtres.</p>
+      } @else {
+        <div class="empty-chat">
+          <h3>Sélectionnez une conversation</h3>
+          <p>Choisissez un fil dans la liste pour consulter l'historique et préparer une réponse.</p>
         </div>
-      </section>
-    }
-  </div>
-</div>
+      }
+    </section>
+
+    <!-- COLONNE 4 : ASSISTANT IA & BASE DATUM ACADEMY (E-02) -->
+    <aside class="ai-col" aria-label="Assistant IA DATUM">
+      <div class="ai-head">
+        <div class="ai-head-left">
+          <span class="code-pill is-solid">E-02</span>
+          <h2>Assistant IA DATUM</h2>
+        </div>
+        <span class="ai-mode-tag">
+          <app-icon name="cpu" size="sm" />
+          À la demande
+        </span>
+      </div>
+
+      <div class="ai-body">
+        @if (selectedConversation(); as conv) {
+          @let isExpired = getWindowStatus(conv).state === 'expired';
+          @let isGen = isGeneratingFor(conv.id_message_conversations);
+
+          @if (isGen) {
+            <div class="ai-card is-loading">
+              <div class="ai-loading-head">
+                <div class="ai-spinner-box">
+                  <app-icon name="refresh" size="md" class="is-spinning" />
+                </div>
+                <div>
+                  <h3>Génération asynchrone…</h3>
+                  <p>Recherche RAG DATUM Academy</p>
+                </div>
+              </div>
+              <div class="ai-progress-block">
+                <div class="ai-progress-labels">
+                  <span>{{ selectedModelId() }}</span>
+                  <span>{{ progressFor(conv.id_message_conversations) }}%</span>
+                </div>
+                <div class="ai-progress-track">
+                  <div
+                    class="ai-progress-fill"
+                    [style.width.%]="progressFor(conv.id_message_conversations)"
+                  ></div>
+                </div>
+              </div>
+              <p class="ai-async-note">
+                Vous pouvez changer de conversation pendant le chargement : le résultat sera
+                sauvegardé en base sur cette fiche.
+              </p>
+            </div>
+          } @else if (conv.ai_state === 'ready' && conv.ai_data) {
+            <div class="ai-meta-card">
+              <div class="ai-meta-top">
+                <span class="persisted-badge">
+                  <app-icon name="database" size="sm" />
+                  Persisté en base
+                </span>
+                <span class="ai-meta-time">{{ formatMessageTime(conv.ai_data.generated_at) }}</span>
+              </div>
+              <div class="ai-meta-grid">
+                <div>
+                  <span class="meta-k">Tokens consommés</span>
+                  <strong class="meta-v">{{ formatNumber(conv.ai_data.tokens_used) }} tok</strong>
+                </div>
+                <div class="text-right">
+                  <span class="meta-k">Coût estimé</span>
+                  <strong class="meta-v is-accent">
+                    {{ estimatedDraftCost(conv.ai_data.tokens_used) }}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="ai-draft-card">
+              <div class="ai-draft-head">
+                <span>Réponse proposée ({{ conv.ai_data.confidence }}%)</span>
+                <button
+                  type="button"
+                  class="reset-link"
+                  [disabled]="isExpired"
+                  (click)="triggerAiGeneration(conv)"
+                >
+                  Régénérer
+                </button>
+              </div>
+              <div class="ai-draft-text">{{ conv.ai_data.draft }}</div>
+              <button
+                type="button"
+                class="btn-ai-full"
+                [disabled]="isExpired"
+                (click)="insertAiDraftToEditor()"
+              >
+                <app-icon name="arrowRight" size="sm" />
+                <span>Insérer dans l'éditeur</span>
+              </button>
+            </div>
+
+            @if (conv.ai_data.sources.length > 0) {
+              <div class="ai-sources">
+                <h4>Sources DATUM Academy</h4>
+                @for (src of conv.ai_data.sources; track src.title + src.section) {
+                  <div class="source-item">
+                    <app-icon name="files" size="sm" />
+                    <div>
+                      <p class="source-title">{{ src.title }}</p>
+                      <p class="source-section">{{ src.section }}</p>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          } @else {
+            <div class="ai-empty-card">
+              <div class="ai-sparkle-box">
+                <app-icon name="sparkle" size="lg" />
+              </div>
+              <span class="zero-token-pill">0 token consommé</span>
+              <h3>Génération IA à la demande</h3>
+              <p>
+                Aucune requête IA n'est lancée automatiquement à la réception. Cliquez ci-dessous
+                pour interroger la base de connaissances DATUM Academy.
+              </p>
+              <button
+                type="button"
+                class="btn-ai-full"
+                [disabled]="isExpired"
+                (click)="triggerAiGeneration(conv)"
+              >
+                <app-icon name="sparkle" size="sm" />
+                <span>{{ isExpired ? 'Fenêtre expirée' : 'Générer une réponse IA' }}</span>
+              </button>
+            </div>
+          }
+        }
+      </div>
+    </aside>
+  </main>
+}
+
+<!-- ===================================================================== -->
+<!-- ONGLET 2 : STATISTIQUES & ANALYSE + HISTORIQUE PAGINÉ                 -->
+<!-- ===================================================================== -->
+@if (activeView() === 'analytics') {
+  <main class="analytics-shell">
+    <!-- Barre de contrôles -->
+    <section class="analytics-controls">
+      <div class="analytics-title-block">
+        <h1>Statistiques &amp; Analyse Omnicanale</h1>
+        <p>
+          Suivi des volumes, coûts IA, répartition par plateforme et conformité Meta (E-03)
+        </p>
+        <div class="analytics-sync-row">
+          <span class="sync-pill">
+            <span class="live-dot"></span>
+            <span>{{ syncElapsedLabel() }}</span>
+          </span>
+          <button
+            type="button"
+            class="btn-sync-solid"
+            [disabled]="isSyncing()"
+            (click)="refreshData('analytics')"
+          >
+            <app-icon name="refresh" size="sm" [class.is-spinning]="isSyncing()" />
+            <span>Actualiser</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="analytics-inputs">
+        <label class="ctrl-field">
+          <span class="ctrl-label is-accent">Modèle IA utilisé</span>
+          <select
+            class="ctrl-select"
+            [ngModel]="selectedModelId()"
+            (ngModelChange)="onModelChange($event)"
+          >
+            @for (model of availableModels(); track model.model_id) {
+              <option [value]="model.model_id">
+                {{ model.label }} (${{ model.rate_per_million.toFixed(2) }} / 1M tok)
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="ctrl-field">
+          <span class="ctrl-label">Date de début</span>
+          <input
+            type="date"
+            class="ctrl-date"
+            [max]="dateEnd()"
+            [ngModel]="dateStart()"
+            (ngModelChange)="onDateStartChange($event)"
+          />
+        </label>
+
+        <label class="ctrl-field">
+          <span class="ctrl-label">Date de fin</span>
+          <input
+            type="date"
+            class="ctrl-date"
+            [min]="dateStart()"
+            [ngModel]="dateEnd()"
+            (ngModelChange)="onDateEndChange($event)"
+          />
+        </label>
+      </div>
+    </section>
+
+    <!-- 4 Cartes KPI -->
+    <section class="kpi-grid">
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Messages reçus / traités</span>
+          <span class="kpi-ico is-petrol"><app-icon name="chat" size="md" /></span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{ formatNumber(analytics()?.received_count) }}</strong>
+          <span class="kpi-unit">reçus</span>
+          <span class="kpi-badge is-ok">{{ analytics()?.reply_rate_pct ?? 0 }}%</span>
+        </div>
+        <div class="kpi-foot is-split">
+          <span class="txt-ok">Répondus : <strong>{{ formatNumber(analytics()?.replied_count) }}</strong></span>
+          <span class="txt-warn">En attente : <strong>{{ formatNumber(analytics()?.pending_count) }}</strong></span>
+        </div>
+      </article>
+
+      <article class="kpi-card is-highlight">
+        <div class="kpi-top">
+          <span class="kpi-label">Coût IA total &amp; moyen</span>
+          <span class="kpi-ico is-light"><app-icon name="dollar" size="md" /></span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{ formatUsd(analytics()?.total_cost_usd, 2) }}</strong>
+          <span class="kpi-unit">total période</span>
+        </div>
+        <div class="kpi-foot">
+          Coût moyen : <strong>{{ formatUsd(analytics()?.avg_cost_usd, 4) }}</strong> / réponse générée
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Tokens consommés</span>
+          <span class="kpi-ico is-sky"><app-icon name="cpu" size="md" /></span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{ formatTokensM(analytics()?.total_tokens) }}</strong>
+          <span class="kpi-unit">tokens</span>
+          <span class="kpi-badge is-ok">-{{ analytics()?.saved_tokens_pct ?? 27 }}% économisés</span>
+        </div>
+        <div class="kpi-foot">
+          Moyenne : <strong>{{ formatNumber(analytics()?.avg_tokens_per_gen) }} tok</strong>
+          ({{ formatNumber(analytics()?.noise_skipped_count) }} sans IA)
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Réactivité &amp; Fenêtres Meta</span>
+          <span class="kpi-ico is-ok"><app-icon name="shieldCheck" size="md" /></span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{ analytics()?.avg_first_reply_minutes ?? 14 }} min</strong>
+          <span class="kpi-unit">1ère rép.</span>
+          <span class="kpi-badge is-ok">{{ analytics()?.meta_compliance_pct ?? 100 }}% E-03</span>
+        </div>
+        <div class="kpi-foot">
+          Respect des fenêtres Meta (<strong>{{ analytics()?.meta_error_10_count ?? 0 }} erreur #10</strong>)
+        </div>
+      </article>
+    </section>
+
+    <!-- 3 Graphiques ECharts -->
+    <section class="charts-grid">
+      <article class="chart-card span-5">
+        <div class="chart-head">
+          <div>
+            <h3>Évolution des messages</h3>
+            <p>Messages reçus vs répondus sur la période</p>
+          </div>
+          <span class="chart-tag">Flux quotidien</span>
+        </div>
+        <div class="chart-box" [appChart]="dailyMessagesChartOption()" [loading]="isLoadingAnalytics()"></div>
+      </article>
+
+      <article class="chart-card span-4">
+        <div class="chart-head">
+          <div>
+            <h3>Répartition par plateforme</h3>
+            <p>Instagram DM vs Facebook Messenger</p>
+          </div>
+          <span class="chart-tag is-petrol">Réseaux Meta</span>
+        </div>
+        <div class="chart-box is-sm" [appChart]="platformDoughnutChartOption()" [loading]="isLoadingAnalytics()"></div>
+        <div class="platform-summary-row">
+          <div class="plat-stat is-ig">
+            <span><i class="dot-ig"></i> Instagram</span>
+            <strong>
+              {{ analytics()?.platform_breakdown.instagram_pct ?? 58 }}%
+              ({{ formatNumber(analytics()?.platform_breakdown.instagram_count) }})
+            </strong>
+          </div>
+          <div class="plat-stat is-fb">
+            <span><i class="dot-fb"></i> Facebook</span>
+            <strong>
+              {{ analytics()?.platform_breakdown.facebook_pct ?? 42 }}%
+              ({{ formatNumber(analytics()?.platform_breakdown.facebook_count) }})
+            </strong>
+          </div>
+        </div>
+      </article>
+
+      <article class="chart-card span-3">
+        <div class="chart-head">
+          <div>
+            <h3>Origines (Fenêtres E-03)</h3>
+            <p>Durée d'ouverture selon le point d'entrée</p>
+          </div>
+        </div>
+        <div class="chart-box" [appChart]="originsBarChartOption()" [loading]="isLoadingAnalytics()"></div>
+      </article>
+    </section>
+
+    <!-- Tableau Historique paginé -->
+    <section class="history-card">
+      <div class="history-head">
+        <div>
+          <div class="history-title-row">
+            <h3>Historique des conversations</h3>
+            <span class="count-pill">{{ historyTotal() }}</span>
+          </div>
+          <p>
+            Journal des échanges omnicanaux (survolez un message tronqué pour afficher le texte intégral)
+          </p>
+        </div>
+
+        <label class="page-size-ctrl">
+          <span>Éléments par page :</span>
+          <select
+            [ngModel]="historyPageSize()"
+            (ngModelChange)="changeHistoryPageSize($event)"
+          >
+            <option [value]="5">5 / page</option>
+            <option [value]="8">8 / page</option>
+            <option [value]="15">15 / page</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Contact &amp; Plateforme</th>
+              <th>Statut</th>
+              <th>Chargé de comm.</th>
+              <th>Message reçu</th>
+              <th>Message envoyé</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of historyItems(); track row.id_message_conversations) {
+              <tr>
+                <td>
+                  <div class="cell-contact">{{ row.contact_name }}</div>
+                  <span class="plat-badge" [class]="'plat-' + row.platform">
+                    {{ platformLabel(row.platform) }} • {{ channelShortLabel(row.channel) }}
+                  </span>
+                </td>
+                <td>
+                  <span class="status-badge" [class]="'st-' + row.status">
+                    {{ row.status === 'pending' ? 'En attente' : 'Répondu' }}
+                  </span>
+                </td>
+                <td>
+                  @if (row.assigned_agent_name) {
+                    <span class="agent-name">{{ row.assigned_agent_name }}</span>
+                  } @else {
+                    <span class="agent-none">Non assigné</span>
+                  }
+                </td>
+                <td>
+                  <div class="msg-truncate" [title]="row.first_user_message">
+                    {{ row.first_user_message }}
+                  </div>
+                </td>
+                <td>
+                  @if (row.last_agent_message) {
+                    <div class="msg-truncate is-sent" [title]="row.last_agent_message">
+                      {{ row.last_agent_message }}
+                    </div>
+                  } @else {
+                    <span class="status-badge st-pending">En attente</span>
+                  }
+                </td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    class="btn-open"
+                    (click)="openConversationFromHistory(row.id_message_conversations)"
+                  >
+                    <span>Ouvrir</span>
+                    <app-icon name="external" size="sm" />
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="empty-table">
+                  {{ isLoadingHistory() ? 'Chargement de l’historique…' : 'Aucune conversation enregistrée.' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="history-foot">
+        <span class="range-info">{{ historyRangeLabel() }}</span>
+        <div class="pagination-controls">
+          <button
+            type="button"
+            class="page-btn"
+            [disabled]="historyPage() <= 1"
+            (click)="goToHistoryPage(historyPage() - 1)"
+          >
+            <app-icon name="chevronLeft" size="sm" />
+            <span>Précédent</span>
+          </button>
+
+          @for (p of historyPageNumbers(); track p) {
+            <button
+              type="button"
+              class="page-num"
+              [class.is-current]="p === historyPage()"
+              (click)="goToHistoryPage(p)"
+            >
+              {{ p }}
+            </button>
+          }
+
+          <button
+            type="button"
+            class="page-btn"
+            [disabled]="historyPage() >= historyPages()"
+            (click)="goToHistoryPage(historyPage() + 1)"
+          >
+            <span>Suivant</span>
+            <app-icon name="chevronRight" size="sm" />
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+}

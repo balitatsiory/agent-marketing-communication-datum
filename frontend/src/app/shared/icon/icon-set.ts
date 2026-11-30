@@ -56,6 +56,24 @@ export const ICON_SET = {
   columns:
     '<rect x="3.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="9.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="15.5" y="4.5" width="5" height="15" rx="1.6"/>',
   warn: '<path d="M12 4.5 21 19.5H3L12 4.5Z"/><path d="M12 10v4M12 16.6v.1"/>',
+  refresh:
+    '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  eyeOff:
+    '<path d="M17.94 17.94A10.1 10.1 0 0 1 12 20c-7 0-10-8-10-8a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M3 3l18 18"/>',
+  lock:
+    '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  database:
+    '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.66 3.58 3 8 3s8-1.34 8-3v-13"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+  cpu:
+    '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  shieldCheck:
+    '<path d="M12 3l7 3v5c0 4.8-3 8.5-7 10-4-1.5-7-5.2-7-10V6l7-3Z"/><path d="M9 12l2 2 4-4"/>',
+  dollar:
+    '<path d="M12 2.5v19"/><path d="M16.5 7.2c0-1.7-1.9-3-4.5-3s-4.5 1.3-4.5 3 1.5 2.7 4.5 3.3 4.5 1.6 4.5 3.5-1.9 3.3-4.5 3.3-4.5-1.3-4.5-3.1"/>',
+  inbox:
+    '<path d="M3 13l2.4-7.2A2 2 0 0 1 7.3 4.5h9.4a2 2 0 0 1 1.9 1.3L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
+  chevronLeft: '<path d="M15 6.5 9.5 12 15 17.5"/>',
+  chevronRight: '<path d="M9 6.5 14.5 12 9 17.5"/>',
 } as const;
 
 /** Nom d'une icône du jeu — vérifié à la compilation. */
