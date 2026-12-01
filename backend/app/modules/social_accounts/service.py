@@ -1038,6 +1038,30 @@ async def lister_passages_compte(
     ]
 
 
+def _post_read(p: SocialPost, archived_by_name: str | None) -> SocialPostRead:
+    return SocialPostRead(
+        id_social_posts=p.id_social_posts,
+        post_external_id=p.post_external_id,
+        permalink=p.permalink,
+        published_at=p.published_at,
+        title=p.title,
+        caption=p.caption,
+        format_code=p.format_code or "image",
+        media_url=p.media_url,
+        thumbnail_url=p.thumbnail_url,
+        hashtags=list(p.hashtags or []),
+        view_count=int(p.view_count or 0),
+        reaction_count=int(p.reaction_count or 0),
+        comment_count=int(p.comment_count or 0),
+        share_count=int(p.share_count or 0),
+        last_synced_at=p.last_synced_at,
+        archived_on_platform_at=p.archived_on_platform_at,
+        archived_by_name=archived_by_name,
+        deleted_on_platform_at=p.deleted_on_platform_at,
+        created_at=p.created_at,
+    )
+
+
 async def lister_posts_compte(session: AsyncSession, id_compte: int) -> list[SocialPostRead]:
     """Renvoie les publications parues (`social_posts`) sur ce compte."""
     await _charger_compte(session, id_compte)
@@ -1057,16 +1081,7 @@ async def lister_posts_compte(session: AsyncSession, id_compte: int) -> list[Soc
     noms = await _noms_utilisateurs(session, user_ids)
 
     return [
-        SocialPostRead(
-            id_social_posts=p.id_social_posts,
-            post_external_id=p.post_external_id,
-            permalink=p.permalink,
-            published_at=p.published_at,
-            archived_on_platform_at=p.archived_on_platform_at,
-            archived_by_name=noms.get(p.id_users_archived_by) if p.id_users_archived_by else None,
-            deleted_on_platform_at=p.deleted_on_platform_at,
-            created_at=p.created_at,
-        )
+        _post_read(p, noms.get(p.id_users_archived_by) if p.id_users_archived_by else None)
         for p in posts
     ]
 
@@ -1092,16 +1107,7 @@ async def declarer_post_archive(
     await session.commit()
     await session.refresh(post)
 
-    return SocialPostRead(
-        id_social_posts=post.id_social_posts,
-        post_external_id=post.post_external_id,
-        permalink=post.permalink,
-        published_at=post.published_at,
-        archived_on_platform_at=post.archived_on_platform_at,
-        archived_by_name=f"{par.first_name} {par.last_name}".strip(),
-        deleted_on_platform_at=post.deleted_on_platform_at,
-        created_at=post.created_at,
-    )
+    return _post_read(post, f"{par.first_name} {par.last_name}".strip())
 
 
 async def synchroniser_posts_compte(
@@ -1143,9 +1149,47 @@ async def synchroniser_posts_compte(
         )
 
     clair = decrypt_token(jeton.access_token_encrypted)
+
+    # Fermer d'éventuels passages `posts` abandonnés avant d'ouvrir le nouveau.
+    maintenant = datetime.now(UTC)
+    abandonnes = list(
+        (
+            await session.execute(
+                select(SocialAccountSync).where(
+                    SocialAccountSync.id_social_accounts == id_compte,
+                    SocialAccountSync.sync_kind == "posts",
+                    SocialAccountSync.finished_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for anc in abandonnes:
+        anc.finished_at = maintenant
+        anc.sync_outcome = "failed"
+    await session.flush()
+
+    passage = SocialAccountSync(
+        id_social_accounts=id_compte,
+        sync_kind="posts",
+        started_at=maintenant,
+        id_users_triggered_by=par.id_users,
+    )
+    session.add(passage)
+    await session.flush()
+
     res = await importer_posts_meta(plateforme, compte.account_external_id, clair)
+    fin = datetime.now(UTC)
 
     if not res.ok:
+        cause = await _cause_par_code(session, res.cause_code or "unknown")
+        passage.finished_at = fin
+        passage.sync_outcome = "failed"
+        passage.id_social_account_error_causes = (
+            cause.id_social_account_error_causes if cause else None
+        )
+        await session.commit()
         posts_actuels = await lister_posts_compte(session, id_compte)
         return SocialAccountSyncPostsRead(
             ok=False,
@@ -1171,10 +1215,27 @@ async def synchroniser_posts_compte(
     for ext in res.posts:
         deja = existants.get(ext.post_external_id)
         if deja is not None:
-            if not deja.permalink and ext.permalink:
+            if ext.permalink:
                 deja.permalink = ext.permalink
-            if not deja.published_at and ext.published_at:
+            if ext.published_at:
                 deja.published_at = ext.published_at
+            if ext.title:
+                deja.title = ext.title
+            if ext.caption is not None:
+                deja.caption = ext.caption
+            if ext.format_code:
+                deja.format_code = ext.format_code
+            if ext.media_url:
+                deja.media_url = ext.media_url
+            if ext.thumbnail_url:
+                deja.thumbnail_url = ext.thumbnail_url
+            if ext.hashtags:
+                deja.hashtags = ext.hashtags
+            deja.view_count = ext.view_count
+            deja.reaction_count = ext.reaction_count
+            deja.comment_count = ext.comment_count
+            deja.share_count = ext.share_count
+            deja.last_synced_at = fin
         else:
             session.add(
                 SocialPost(
@@ -1182,10 +1243,24 @@ async def synchroniser_posts_compte(
                     post_external_id=ext.post_external_id,
                     permalink=ext.permalink,
                     published_at=ext.published_at,
+                    title=ext.title,
+                    caption=ext.caption,
+                    format_code=ext.format_code,
+                    media_url=ext.media_url,
+                    thumbnail_url=ext.thumbnail_url,
+                    hashtags=ext.hashtags,
+                    view_count=ext.view_count,
+                    reaction_count=ext.reaction_count,
+                    comment_count=ext.comment_count,
+                    share_count=ext.share_count,
+                    last_synced_at=fin,
                 )
             )
             importes += 1
 
+    passage.finished_at = fin
+    passage.sync_outcome = "succeeded" if res.posts else "empty"
+    passage.covered_until_date = date.today()
     await session.commit()
     posts_maj = await lister_posts_compte(session, id_compte)
     msg = (

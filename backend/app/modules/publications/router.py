@@ -12,6 +12,8 @@ from app.modules.publications.schemas import (
     CommentInput,
     PublicationCreate,
     PublicationDetailRead,
+    PublicationImportResultRead,
+    PublicationStatsRead,
     PublicationSummaryRead,
     PublicationUpdate,
     SubmitValidationInput,
@@ -36,14 +38,64 @@ async def lister_validateurs(
     return await service.lister_validateurs(session, utilisateur)
 
 
+@router.get(
+    "/stats",
+    response_model=PublicationStatsRead,
+    summary="Statistiques globales des publications et date de dernière importation",
+)
+async def statistiques(
+    session: SessionDep,
+    _: CurrentUser,
+) -> PublicationStatsRead:
+    return await service.statistiques(session)
+
+
+@router.post(
+    "/import",
+    response_model=PublicationImportResultRead,
+    summary="Importer les publications depuis tous les comptes connectés (Facebook, Instagram)",
+)
+async def importer(
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationImportResultRead:
+    return await service.importer_depuis_plateformes(session, utilisateur)
+
+
 @router.get("", response_model=Page[PublicationSummaryRead], summary="Lister les publications")
 async def lister(
     session: SessionDep,
     _: CurrentUser,
     params: Params,
-    status_code: str | None = Query(None, alias="status", description="Filtrer par statut."),
+    statuses: list[str] | None = Query(None, alias="status", description="Filtrer par statut(s)."),
+    networks: list[str] | None = Query(
+        None, alias="network", description="Filtrer par réseau(x)."
+    ),
+    formats: list[str] | None = Query(None, alias="format", description="Filtrer par format(s)."),
+    source: str | None = Query(None, description="Filtrer par source (workflow | platform)."),
+    author: str | None = Query(None, description="Filtrer par auteur ou compte."),
+    period: str | None = Query(
+        None, description="Fenêtre temporelle (7d, 30d, 90d, 365d, all)."
+    ),
+    include_withdrawn: bool = Query(
+        False, description="Inclure les publications retirées / archivées."
+    ),
+    q: str | None = Query(None, description="Recherche plein texte."),
+    sort: str = Query("recent", description="Tri : recent, views, reactions, comments."),
 ) -> Page[PublicationSummaryRead]:
-    items, total = await service.lister(session, params, status_code=status_code)
+    items, total = await service.lister(
+        session,
+        params,
+        statuses=statuses,
+        networks=networks,
+        formats=formats,
+        source=source,
+        author=author,
+        period=period,
+        include_withdrawn=include_withdrawn,
+        q=q,
+        sort=sort,
+    )
     return Page[PublicationSummaryRead].build(items, total, params)
 
 

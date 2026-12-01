@@ -271,6 +271,23 @@ class SocialPost(Base):
     )
     permalink: Mapped[str | None] = mapped_column(String(1024))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    caption: Mapped[str | None] = mapped_column(Text, nullable=True)
+    format_code: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="image"
+    )
+    media_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    thumbnail_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    hashtags: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    view_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    reaction_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    comment_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    share_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    last_synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     archived_on_platform_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="Retire de la plateforme par une personne."
     )

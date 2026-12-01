@@ -1,5 +1,6 @@
 """Collecte en direct des statistiques de compte auprès de Meta Graph API."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -201,6 +202,9 @@ async def collecter_statistiques_meta(
     )
 
 
+HASHTAG_RE = re.compile(r"#[\wÀ-ÿ-]+")
+
+
 @dataclass
 class PostMetaExterne:
     """Publication lue chez Meta avant insertion dans `social_posts`."""
@@ -208,6 +212,16 @@ class PostMetaExterne:
     post_external_id: str
     permalink: str | None
     published_at: datetime | None
+    title: str | None = None
+    caption: str | None = None
+    format_code: str = "image"
+    media_url: str | None = None
+    thumbnail_url: str | None = None
+    hashtags: list[str] = field(default_factory=list)
+    view_count: int = 0
+    reaction_count: int = 0
+    comment_count: int = 0
+    share_count: int = 0
 
 
 @dataclass
@@ -234,6 +248,126 @@ def _horodatage_meta(valeur: str | None) -> datetime | None:
         return None
 
 
+def _entier_sur(valeur: Any) -> int:
+    if isinstance(valeur, bool):
+        return 0
+    if isinstance(valeur, (int, float)):
+        return max(0, int(valeur))
+    return 0
+
+
+def _extraire_hashtags(caption: str | None) -> list[str]:
+    if not caption:
+        return []
+    return list(dict.fromkeys(HASHTAG_RE.findall(caption)))
+
+
+def _construire_titre(caption: str | None, plateforme_label: str) -> str:
+    if caption:
+        for ligne in caption.splitlines():
+            propre = ligne.strip()
+            if propre:
+                return propre[:117] + "…" if len(propre) > 120 else propre
+    return f"Publication {plateforme_label}"
+
+
+def _format_facebook(item: dict[str, Any]) -> str:
+    attachments = item.get("attachments")
+    if isinstance(attachments, dict):
+        data = attachments.get("data")
+        if isinstance(data, list) and data:
+            premier = data[0] if isinstance(data[0], dict) else {}
+            media_type = str(premier.get("media_type") or "").lower()
+            att_type = str(premier.get("type") or "").lower()
+            if "reel" in att_type:
+                return "reel"
+            if media_type == "video" or "video" in att_type:
+                return "video"
+            if media_type == "album" or "album" in att_type or "multi" in att_type:
+                return "carousel"
+            if media_type == "photo" or "photo" in att_type or "image" in att_type:
+                return "image"
+
+    status_type = str(item.get("status_type") or "").lower()
+    if "video" in status_type:
+        return "video"
+    if "photo" in status_type:
+        return "image"
+    if item.get("full_picture"):
+        return "image"
+    return "text"
+
+
+def _format_instagram(item: dict[str, Any]) -> str:
+    product = str(item.get("media_product_type") or "").upper()
+    if product == "REELS":
+        return "reel"
+    if product == "STORY":
+        return "story"
+    media_type = str(item.get("media_type") or "").upper()
+    if media_type == "VIDEO":
+        return "video"
+    if media_type == "CAROUSEL_ALBUM":
+        return "carousel"
+    return "image"
+
+
+def _parser_post_meta(item: dict[str, Any], plateforme: SocialPlatform) -> PostMetaExterne | None:
+    ext_id = item.get("id")
+    if not ext_id:
+        return None
+
+    if plateforme.code == "facebook":
+        caption = (item.get("message") or item.get("story") or "").strip() or None
+        fmt = _format_facebook(item)
+        media_url = item.get("full_picture")
+        thumbnail_url = media_url
+        reactions_obj = item.get("reactions")
+        reaction_count = (
+            _entier_sur(reactions_obj.get("summary", {}).get("total_count"))
+            if isinstance(reactions_obj, dict) and isinstance(reactions_obj.get("summary"), dict)
+            else 0
+        )
+        comments_obj = item.get("comments")
+        comment_count = (
+            _entier_sur(comments_obj.get("summary", {}).get("total_count"))
+            if isinstance(comments_obj, dict) and isinstance(comments_obj.get("summary"), dict)
+            else 0
+        )
+        shares_obj = item.get("shares")
+        share_count = _entier_sur(shares_obj.get("count")) if isinstance(shares_obj, dict) else 0
+        view_count = 0
+        permalink = item.get("permalink_url") or item.get("permalink")
+        published_at = _horodatage_meta(item.get("created_time"))
+    else:
+        caption = (item.get("caption") or "").strip() or None
+        fmt = _format_instagram(item)
+        media_url = item.get("media_url")
+        thumbnail_url = item.get("thumbnail_url") or media_url
+        reaction_count = _entier_sur(item.get("like_count"))
+        comment_count = _entier_sur(item.get("comments_count"))
+        share_count = 0
+        view_count = 0
+        permalink = item.get("permalink")
+        published_at = _horodatage_meta(item.get("timestamp"))
+
+    return PostMetaExterne(
+        post_external_id=str(ext_id),
+        permalink=permalink,
+        published_at=published_at,
+        title=_construire_titre(caption, plateforme.label),
+        caption=caption,
+        format_code=fmt,
+        media_url=media_url,
+        thumbnail_url=thumbnail_url,
+        hashtags=_extraire_hashtags(caption),
+        view_count=view_count,
+        reaction_count=reaction_count,
+        comment_count=comment_count,
+        share_count=share_count,
+    )
+
+
 async def importer_posts_meta(
     plateforme: SocialPlatform,
     account_external_id: str,
@@ -245,13 +379,32 @@ async def importer_posts_meta(
     version = (plateforme.api_version or "v26.0").strip("/")
 
     if plateforme.code == "facebook":
+        rich_fb = (
+            "id,permalink_url,created_time,message,story,full_picture,status_type,"
+            "attachments{media_type,type},shares,"
+            "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)"
+        )
+        medium_fb = "id,permalink_url,created_time,message,story,full_picture,status_type"
+        basic_fb = "id,permalink_url,created_time"
         endpoints = [
-            (f"{base}/{version}/{account_external_id}/published_posts", "id,permalink_url,created_time"),
-            (f"{base}/{version}/{account_external_id}/posts", "id,permalink_url,created_time"),
+            (f"{base}/{version}/{account_external_id}/published_posts", rich_fb),
+            (f"{base}/{version}/{account_external_id}/published_posts", medium_fb),
+            (f"{base}/{version}/{account_external_id}/published_posts", basic_fb),
+            (f"{base}/{version}/{account_external_id}/posts", rich_fb),
+            (f"{base}/{version}/{account_external_id}/posts", medium_fb),
+            (f"{base}/{version}/{account_external_id}/posts", basic_fb),
         ]
     else:
+        rich_ig = (
+            "id,permalink,timestamp,caption,media_type,media_product_type,"
+            "media_url,thumbnail_url,like_count,comments_count"
+        )
+        medium_ig = "id,permalink,timestamp,caption,media_type,media_url,thumbnail_url"
+        basic_ig = "id,permalink,timestamp"
         endpoints = [
-            (f"{base}/{version}/{account_external_id}/media", "id,permalink,timestamp"),
+            (f"{base}/{version}/{account_external_id}/media", rich_ig),
+            (f"{base}/{version}/{account_external_id}/media", medium_ig),
+            (f"{base}/{version}/{account_external_id}/media", basic_ig),
         ]
 
     derniere_erreur: ResultatImportPosts | None = None
@@ -265,7 +418,10 @@ async def importer_posts_meta(
                 if plateforme.code == "facebook"
                 else access_token
             )
-            for url, fields in endpoints:
+            urls_vides: set[str] = set()
+            for idx, (url, fields) in enumerate(endpoints):
+                if url in urls_vides:
+                    continue
                 rep = await client.get(
                     url,
                     params={"fields": fields, "limit": limite, "access_token": jeton_appel},
@@ -295,24 +451,28 @@ async def importer_posts_meta(
                 donnees = corps.get("data", []) if isinstance(corps, dict) else []
                 posts: list[PostMetaExterne] = []
                 for item in donnees:
-                    ext_id = item.get("id")
-                    if not ext_id:
+                    if not isinstance(item, dict):
                         continue
-                    posts.append(
-                        PostMetaExterne(
-                            post_external_id=str(ext_id),
-                            permalink=item.get("permalink_url") or item.get("permalink"),
-                            published_at=_horodatage_meta(
-                                item.get("created_time") or item.get("timestamp")
-                            ),
-                        )
-                    )
-                if posts or url == endpoints[-1][0]:
+                    parsed = _parser_post_meta(item, plateforme)
+                    if parsed is not None:
+                        posts.append(parsed)
+
+                est_dernier_endpoint = idx == len(endpoints) - 1
+                if posts or est_dernier_endpoint:
                     return ResultatImportPosts(
                         ok=True,
                         message_utilisateur=f"{len(posts)} publication(s) lue(s) depuis {plateforme.label}.",
                         posts=posts,
                     )
+                # Si `/published_posts` a réussi mais renvoyé 0 post, on passe directement à `/posts`.
+                if plateforme.code == "facebook" and url.endswith("/published_posts"):
+                    urls_vides.add(url)
+                    continue
+                return ResultatImportPosts(
+                    ok=True,
+                    message_utilisateur=f"Aucune publication trouvée sur {plateforme.label}.",
+                    posts=[],
+                )
     except httpx.TimeoutException:
         return ResultatImportPosts(
             ok=False,
