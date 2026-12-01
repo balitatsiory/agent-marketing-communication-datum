@@ -1984,12 +1984,33 @@ async def generer_textes_publication(
         )
 
     assign, modele = await _get_task_assignment_with_model(session, TASK_TEXT_GENERATION)
-    if modele is None:
+    override_model_id = (donnees.model_id or "").strip() or None
+    if override_model_id is not None:
+        modele_override = (
+            await session.execute(
+                select(AiModel).where(AiModel.openrouter_model_id == override_model_id)
+            )
+        ).scalar_one_or_none()
+        if modele_override is not None:
+            modele = modele_override
+
+    effective_model_id = override_model_id or (modele.openrouter_model_id if modele else None)
+    if effective_model_id is None:
         raise ApiError(
             "ai_model_not_assigned",
             "Aucun modèle IA n'est affecté à la tâche « Génération de texte ». Configurez-le dans Modèles IA v2.",
             400,
         )
+    effective_model_name = (
+        modele.name
+        if modele is not None and modele.openrouter_model_id == effective_model_id
+        else effective_model_id
+    )
+    effective_effort = (
+        donnees.reasoning_effort
+        if donnees.reasoning_effort is not None
+        else (assign.reasoning_effort if assign else None)
+    )
 
     sys_prompt = await _get_default_prompt(session, PROMPT_KIND_SYSTEM, "publication_description")
     tpl_prompt = await _get_default_prompt(session, PROMPT_KIND_TEMPLATE, "publication_description")
@@ -2076,10 +2097,10 @@ async def generer_textes_publication(
     debut = time.perf_counter()
     corps = await openrouter_client.run_chat_completion(
         api_key,
-        model=modele.openrouter_model_id,
+        model=effective_model_id,
         messages=messages,
         temperature=0.7 if donnees.run_number > 1 else 0.5,
-        reasoning_effort=assign.reasoning_effort if assign else None,
+        reasoning_effort=effective_effort,
         json_object=True,
     )
     latence = int((time.perf_counter() - debut) * 1000)
@@ -2170,18 +2191,20 @@ async def generer_textes_publication(
     raw_cost = usage.get("cost")
     if isinstance(raw_cost, (int, float)):
         cost_usd = round(float(raw_cost), 7)
-    else:
+    elif modele is not None:
         cost_usd = round(
             prompt_tok * _to_float(modele.pricing_prompt)
             + comp_tok * _to_float(modele.pricing_completion),
             7,
         )
+    else:
+        cost_usd = 0.0
 
     return PublicationTextGenerationResponse(
         run_number=donnees.run_number,
-        model_id=modele.openrouter_model_id,
-        model_name=modele.name,
-        reasoning_effort=assign.reasoning_effort if assign else None,  # type: ignore[arg-type]
+        model_id=effective_model_id,
+        model_name=effective_model_name,
+        reasoning_effort=effective_effort,  # type: ignore[arg-type]
         system_prompt_label=_prompt_label(sys_prompt),
         template_prompt_label=_prompt_label(tpl_prompt),
         key_source=key_source,  # type: ignore[arg-type]
@@ -2273,12 +2296,33 @@ async def generer_visuel_publication(
         )
 
     assign, modele = await _get_task_assignment_with_model(session, TASK_IMAGE_GENERATION)
-    if modele is None:
+    override_model_id = (donnees.model_id or "").strip() or None
+    if override_model_id is not None:
+        modele_override = (
+            await session.execute(
+                select(AiModel).where(AiModel.openrouter_model_id == override_model_id)
+            )
+        ).scalar_one_or_none()
+        if modele_override is not None:
+            modele = modele_override
+
+    effective_model_id = override_model_id or (modele.openrouter_model_id if modele else None)
+    if effective_model_id is None:
         raise ApiError(
             "ai_model_not_assigned",
             "Aucun modèle IA n'est affecté à la tâche « Génération d'image ». Configurez-le dans Modèles IA v2.",
             400,
         )
+    effective_model_name = (
+        modele.name
+        if modele is not None and modele.openrouter_model_id == effective_model_id
+        else effective_model_id
+    )
+    effective_effort = (
+        donnees.reasoning_effort
+        if donnees.reasoning_effort is not None
+        else (assign.reasoning_effort if assign else None)
+    )
 
     if donnees.mode == "retouch" and not (donnees.retouch_instruction or "").strip():
         raise ApiError(
@@ -2389,10 +2433,10 @@ async def generer_visuel_publication(
     debut = time.perf_counter()
     corps = await openrouter_client.run_chat_completion(
         api_key,
-        model=modele.openrouter_model_id,
+        model=effective_model_id,
         messages=messages,
         temperature=0.6,
-        reasoning_effort=assign.reasoning_effort if assign else None,
+        reasoning_effort=effective_effort,
         request_image_output=True,
         image_aspect_ratio=donnees.aspect_ratio,
     )
@@ -2411,8 +2455,8 @@ async def generer_visuel_publication(
     if not raw_images:
         raise ApiError(
             "image_generation_empty",
-            f"Le modèle {modele.openrouter_model_id} n'a retourné aucune image. "
-            "Vérifiez qu'un modèle compatible génération d'image est affecté dans Modèles IA v2.",
+            f"Le modèle {effective_model_id} n'a retourné aucune image. "
+            "Vérifiez qu'un modèle compatible génération d'image est sélectionné.",
             502,
         )
 
@@ -2427,14 +2471,14 @@ async def generer_visuel_publication(
         texte_assistant = (
             f"Nouvelle version retouchée selon votre consigne : « {(donnees.retouch_instruction or '').strip()} »."
             if donnees.mode == "retouch"
-            else f"Visuel généré avec {modele.name} ({donnees.aspect_ratio})."
+            else f"Visuel généré avec {effective_model_name} ({donnees.aspect_ratio})."
         )
 
     usage = corps.get("usage") if isinstance(corps.get("usage"), dict) else {}
     raw_cost = usage.get("cost")
     if isinstance(raw_cost, (int, float)):
         cost_usd = round(float(raw_cost), 7)
-    else:
+    elif modele is not None:
         prompt_tok = _to_int(usage.get("prompt_tokens"))
         comp_tok = _to_int(usage.get("completion_tokens"))
         cost_usd = round(
@@ -2442,15 +2486,17 @@ async def generer_visuel_publication(
             + comp_tok * _to_float(modele.pricing_completion),
             7,
         )
+    else:
+        cost_usd = 0.0
 
     return PublicationVisualGenerationResponse(
         image_url=image_url,
         storage_key=storage_key,
         id_media=id_media,
         assistant_message=texte_assistant,
-        model_id=modele.openrouter_model_id,
-        model_name=modele.name,
-        reasoning_effort=assign.reasoning_effort if assign else None,  # type: ignore[arg-type]
+        model_id=effective_model_id,
+        model_name=effective_model_name,
+        reasoning_effort=effective_effort,  # type: ignore[arg-type]
         system_prompt_label=_prompt_label(sys_prompt),
         template_prompt_label=_prompt_label(tpl_prompt),
         key_source=key_source,  # type: ignore[arg-type]

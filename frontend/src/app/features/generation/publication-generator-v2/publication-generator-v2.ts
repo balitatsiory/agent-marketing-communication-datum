@@ -11,6 +11,8 @@ import { RouterLink } from '@angular/router';
 import { toApiError } from '../../../core/api/api-error';
 import { MediaApi } from '../../../core/api/media.api';
 import {
+  AiModelDto,
+  AiReasoningEffort,
   OpenRouterApi,
   PublicationGenerationContextDto,
   PublicationTextGenerationResponseDto,
@@ -107,6 +109,24 @@ const RETOUCH_QUICK_PROMPTS: readonly string[] = [
 
 const ANGLES = ['Annonce', 'Bénéfice', 'Question'] as const;
 
+const REASONING_EFFORT_OPTIONS: readonly {
+  readonly value: AiReasoningEffort | '';
+  readonly label: string;
+}[] = [
+  { value: '', label: 'Par défaut' },
+  { value: 'none', label: 'Aucun (none)' },
+  { value: 'minimal', label: 'Minimal' },
+  { value: 'low', label: 'Faible (low)' },
+  { value: 'medium', label: 'Moyen (medium)' },
+  { value: 'high', label: 'Élevé (high)' },
+];
+
+export interface ModelSelectOption {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: string;
+}
+
 /**
  * Générer une publication — version 2, parcours en cinq étapes branché sur :
  * - Modèles IA & Affectations (`ai_task_assignments` + `reasoning_effort`, OpenRouter)
@@ -135,12 +155,112 @@ export class PublicationGeneratorV2 {
   protected readonly formats = Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[];
   protected readonly angles = ANGLES;
   protected readonly quickPrompts = RETOUCH_QUICK_PROMPTS;
+  protected readonly effortOptions = REASONING_EFFORT_OPTIONS;
 
-  /* ---------- contexte IA actif ---------- */
+  /* ---------- contexte IA actif & accordéon de sélection des modèles ---------- */
 
   protected readonly aiContext = signal<PublicationGenerationContextDto | null>(null);
   protected readonly aiContextError = signal<string | null>(null);
   protected readonly noticeMessage = signal<string | null>(null);
+
+  protected readonly isAiConfigOpen = signal(false);
+  protected readonly availableModels = signal<readonly AiModelDto[]>([]);
+  protected readonly loadingModels = signal(false);
+  protected readonly selectedTextModelId = signal<string>('');
+  protected readonly selectedTextEffort = signal<AiReasoningEffort | ''>('');
+  protected readonly selectedImageModelId = signal<string>('');
+  protected readonly selectedImageEffort = signal<AiReasoningEffort | ''>('');
+
+  protected readonly textModelOptions = computed<readonly ModelSelectOption[]>(() => {
+    const ctx = this.aiContext();
+    const list = this.availableModels();
+    const options: ModelSelectOption[] = [];
+    const seen = new Set<string>();
+
+    const push = (id: string | null | undefined, name: string | null | undefined, provider = '') => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      options.push({ id, name: name || id, provider });
+    };
+
+    if (ctx?.text_model.model_id) {
+      push(ctx.text_model.model_id, ctx.text_model.model_name);
+    }
+    for (const m of list) {
+      const supportsText =
+        m.output_modalities.length === 0 || m.output_modalities.includes('text');
+      if (supportsText) {
+        push(m.openrouter_model_id, m.name, m.provider_slug);
+      }
+    }
+    return options;
+  });
+
+  protected readonly imageModelOptions = computed<readonly ModelSelectOption[]>(() => {
+    const ctx = this.aiContext();
+    const list = this.availableModels();
+    const options: ModelSelectOption[] = [];
+    const seen = new Set<string>();
+
+    const push = (id: string | null | undefined, name: string | null | undefined, provider = '') => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      options.push({ id, name: name || id, provider });
+    };
+
+    if (ctx?.image_model.model_id) {
+      push(ctx.image_model.model_id, ctx.image_model.model_name);
+    }
+    for (const m of list) {
+      if (m.output_modalities.includes('image')) {
+        push(m.openrouter_model_id, m.name, m.provider_slug);
+      }
+    }
+    return options;
+  });
+
+  protected readonly activeTextModelLabel = computed(() => {
+    const id = this.selectedTextModelId() || this.aiContext()?.text_model.model_id;
+    if (!id) return 'Non affecté';
+    return (
+      this.textModelOptions().find((m) => m.id === id)?.name ??
+      this.aiContext()?.text_model.model_name ??
+      id
+    );
+  });
+
+  protected readonly activeImageModelLabel = computed(() => {
+    const id = this.selectedImageModelId() || this.aiContext()?.image_model.model_id;
+    if (!id) return 'Non affecté';
+    return (
+      this.imageModelOptions().find((m) => m.id === id)?.name ??
+      this.aiContext()?.image_model.model_name ??
+      id
+    );
+  });
+
+  protected readonly activeTextEffort = computed<AiReasoningEffort | null>(
+    () => (this.selectedTextEffort() || this.aiContext()?.text_model.reasoning_effort || null) as AiReasoningEffort | null,
+  );
+
+  protected readonly activeImageEffort = computed<AiReasoningEffort | null>(
+    () => (this.selectedImageEffort() || this.aiContext()?.image_model.reasoning_effort || null) as AiReasoningEffort | null,
+  );
+
+  protected readonly hasCustomModelSelection = computed(() => {
+    const ctx = this.aiContext();
+    if (!ctx) return false;
+    const defaultTextId = ctx.text_model.model_id ?? '';
+    const defaultImageId = ctx.image_model.model_id ?? '';
+    const defaultTextEffort = ctx.text_model.reasoning_effort ?? '';
+    const defaultImageEffort = ctx.image_model.reasoning_effort ?? '';
+    return (
+      (this.selectedTextModelId() !== '' && this.selectedTextModelId() !== defaultTextId) ||
+      (this.selectedImageModelId() !== '' && this.selectedImageModelId() !== defaultImageId) ||
+      this.selectedTextEffort() !== defaultTextEffort ||
+      this.selectedImageEffort() !== defaultImageEffort
+    );
+  });
 
   /* ---------- étape courante ---------- */
 
@@ -296,13 +416,45 @@ export class PublicationGeneratorV2 {
   }
 
   private async chargerContexteIA(): Promise<void> {
+    this.loadingModels.set(true);
     try {
-      const ctx = await this.openRouterApi.generationContext();
+      const [ctx, enabledModels] = await Promise.all([
+        this.openRouterApi.generationContext(),
+        this.openRouterApi.listModels({ enabledOnly: true }).catch(() => [] as readonly AiModelDto[]),
+      ]);
       this.aiContext.set(ctx);
       this.aiContextError.set(null);
+      this.selectedTextModelId.set(ctx.text_model.model_id ?? '');
+      this.selectedTextEffort.set(ctx.text_model.reasoning_effort ?? '');
+      this.selectedImageModelId.set(ctx.image_model.model_id ?? '');
+      this.selectedImageEffort.set(ctx.image_model.reasoning_effort ?? '');
+
+      if (enabledModels.length > 0) {
+        this.availableModels.set(enabledModels);
+      } else {
+        const allModels = await this.openRouterApi
+          .listModels()
+          .catch(() => [] as readonly AiModelDto[]);
+        this.availableModels.set(allModels);
+      }
     } catch (err) {
       this.aiContextError.set(toApiError(err).message);
+    } finally {
+      this.loadingModels.set(false);
     }
+  }
+
+  protected toggleAiConfig(): void {
+    this.isAiConfigOpen.update((v) => !v);
+  }
+
+  protected resetModelSelection(): void {
+    const ctx = this.aiContext();
+    if (!ctx) return;
+    this.selectedTextModelId.set(ctx.text_model.model_id ?? '');
+    this.selectedTextEffort.set(ctx.text_model.reasoning_effort ?? '');
+    this.selectedImageModelId.set(ctx.image_model.model_id ?? '');
+    this.selectedImageEffort.set(ctx.image_model.reasoning_effort ?? '');
   }
 
   private async chargerComptesSociaux(): Promise<void> {
@@ -517,6 +669,8 @@ export class PublicationGeneratorV2 {
         use_knowledge_base: this.useKnowledgeBase(),
         run_number: runNum,
         angles: [...ANGLES],
+        model_id: this.selectedTextModelId() || null,
+        reasoning_effort: this.activeTextEffort(),
       });
 
       this.lastTextMeta.set(res);
@@ -677,6 +831,8 @@ export class PublicationGeneratorV2 {
             ? (sourceVersion.sourceForAi ?? sourceVersion.visual.source)
             : null,
         reference_media_ids: Array.from(this.referenceIds()),
+        model_id: this.selectedImageModelId() || null,
+        reasoning_effort: this.activeImageEffort(),
       });
 
       const nextNum = this.versions().length + 1;

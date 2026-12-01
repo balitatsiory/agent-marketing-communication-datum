@@ -500,6 +500,8 @@ class PublicationTextGenerationRequest(BaseModel):
     use_knowledge_base: bool = True
     run_number: int = Field(default=1, ge=1, le=50)
     angles: list[str] = Field(default_factory=lambda: ["Annonce", "Bénéfice", "Question"])
+    model_id: str | None = Field(default=None, max_length=180)
+    reasoning_effort: ReasoningEffort | None = None
 
 
 class PublicationTextProposalRead(BaseModel):
@@ -545,6 +547,8 @@ class PublicationVisualGenerationRequest(BaseModel):
     retouch_instruction: str | None = Field(default=None, max_length=2000)
     source_image_url: str | None = Field(default=None, max_length=12_000_000)
     reference_media_ids: list[int] = Field(default_factory=list, max_length=8)
+    model_id: str | None = Field(default=None, max_length=180)
+    reasoning_effort: ReasoningEffort | None = None
 
 
 class PublicationVisualGenerationResponse(BaseModel):
