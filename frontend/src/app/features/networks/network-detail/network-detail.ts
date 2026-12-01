@@ -345,6 +345,8 @@ export class NetworkDetail {
         return 'Événements';
       case 'token_check':
         return 'Vérification jeton';
+      case 'posts':
+        return 'Import publications';
       default:
         return kind;
     }

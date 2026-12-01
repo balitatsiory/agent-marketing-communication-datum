@@ -1,11 +1,28 @@
 <app-topbar [trail]="['Publier', 'Publications']">
-  <span class="sync-label num">synchronisé {{ lastSyncLabel() }}</span>
-  <button class="btn" type="button" [disabled]="isSyncing()" (click)="synchronise()">
-    <app-icon name="history" size="sm" />
-    {{ isSyncing() ? 'Synchronisation…' : 'Synchroniser les plateformes' }}
-  </button>
-  <button class="btn" type="button">
+  @if (loadingStats()) {
+    <span class="skeleton-inline skeleton-sync" aria-label="Chargement de la dernière importation"></span>
+  } @else {
+    <span class="sync-label num" title="Date de la dernière importation depuis les plateformes">
+      <app-icon name="clock" size="sm" />
+      Dernière importation : {{ lastImportLabel() }}
+    </span>
+  }
+  <button
+    class="btn"
+    type="button"
+    [disabled]="isImporting()"
+    (click)="importFromPlatforms()"
+  >
     <app-icon name="download" size="sm" />
+    {{ isImporting() ? 'Importation…' : 'Importer depuis les plateformes' }}
+  </button>
+  <button
+    class="btn"
+    type="button"
+    [disabled]="loadingList() || items().length === 0"
+    (click)="exportCsv()"
+  >
+    <app-icon name="files" size="sm" />
     Exporter CSV
   </button>
   <a class="btn btn-primary" routerLink="/publications/nouvelle">
@@ -18,17 +35,114 @@
   <div class="page-head">
     <div>
       <h1>Publications</h1>
-      <p class="sub">
-        {{ store.everything().length }} publications ·
-        {{ store.totalDeliveryCount() }} envois sur les réseaux ·
-        {{ store.totalViewCount() | number: '1.0-0' : 'fr' }} vues ·
-        {{ store.totalCommentCount() | number: '1.0-0' : 'fr' }} commentaires
-      </p>
+      @if (loadingStats()) {
+        <div class="skeleton-inline skeleton-sub" aria-hidden="true"></div>
+      } @else if (stats(); as s) {
+        <p class="sub">
+          {{ s.total_publications | number: '1.0-0' : 'fr' }} publications ·
+          {{ s.total_deliveries | number: '1.0-0' : 'fr' }} envois sur les réseaux ·
+          {{ s.total_views | number: '1.0-0' : 'fr' }} vues ·
+          {{ s.total_reactions | number: '1.0-0' : 'fr' }} réactions ·
+          {{ s.total_comments | number: '1.0-0' : 'fr' }} commentaires
+        </p>
+      }
     </div>
   </div>
 
+  <!-- ---------- Bandeau KPI statistiques ---------- -->
+  <div class="kpi-strip" aria-label="Statistiques des publications">
+    @if (loadingStats()) {
+      @for (i of [1, 2, 3, 4]; track i) {
+        <div class="kpi-card kpi-skeleton" aria-hidden="true">
+          <div class="sk-line sk-label"></div>
+          <div class="sk-line sk-value"></div>
+          <div class="sk-line sk-detail"></div>
+        </div>
+      }
+    } @else if (stats(); as s) {
+      <div class="kpi-card">
+        <span class="label">Publications</span>
+        <strong class="kpi-value num">{{ s.total_publications | number: '1.0-0' : 'fr' }}</strong>
+        <span class="kpi-detail">
+          {{ countForSource('platform') }} importées · {{ countForSource('workflow') }} internes
+        </span>
+      </div>
+      <div class="kpi-card">
+        <span class="label">Envois réseaux</span>
+        <strong class="kpi-value num">{{ s.total_deliveries | number: '1.0-0' : 'fr' }}</strong>
+        <span class="kpi-detail">
+          {{ s.connected_accounts_count }} compte(s) Meta connecté(s)
+        </span>
+      </div>
+      <div class="kpi-card">
+        <span class="label">Vues cumulées</span>
+        <strong class="kpi-value num">{{ s.total_views | number: '1.0-0' : 'fr' }}</strong>
+        <span class="kpi-detail">Sur l'ensemble des publications</span>
+      </div>
+      <div class="kpi-card">
+        <span class="label">Interactions</span>
+        <strong class="kpi-value num">{{ totalInteractions() | number: '1.0-0' : 'fr' }}</strong>
+        <span class="kpi-detail">
+          {{ s.total_reactions | number: '1.0-0' : 'fr' }} réactions ·
+          {{ s.total_comments | number: '1.0-0' : 'fr' }} comm. ·
+          {{ s.total_shares | number: '1.0-0' : 'fr' }} partages
+        </span>
+      </div>
+    }
+  </div>
+
   @if (notice(); as message) {
-    <p class="notice"><app-icon name="check" size="sm" />{{ message }}</p>
+    <div class="notice" role="status">
+      <app-icon name="check" size="sm" />
+      <div class="feedback-body">
+        <span>{{ message }}</span>
+        @if (importDetails().length > 1) {
+          <ul class="import-breakdown">
+            @for (item of importDetails(); track item.id_social_accounts) {
+              <li>
+                <strong>{{ item.account_display_name }}</strong> ({{ item.platform_label }}) :
+                {{ item.message }}
+              </li>
+            }
+          </ul>
+        }
+      </div>
+      <button
+        class="btn btn-icon btn-ghost btn-xs"
+        type="button"
+        aria-label="Fermer le message"
+        (click)="dismissFeedback()"
+      >
+        <app-icon name="close" size="sm" />
+      </button>
+    </div>
+  }
+
+  @if (error(); as message) {
+    <div class="notice notice-error" role="alert">
+      <app-icon name="warn" size="sm" />
+      <div class="feedback-body">
+        <span>{{ message }}</span>
+        @if (importDetails().length > 0) {
+          <ul class="import-breakdown">
+            @for (item of importDetails(); track item.id_social_accounts) {
+              <li>
+                <strong>{{ item.account_display_name }}</strong> ({{ item.platform_label }}) :
+                {{ item.message }}
+              </li>
+            }
+          </ul>
+        }
+      </div>
+      <button
+        class="btn btn-icon btn-ghost btn-xs"
+        type="button"
+        aria-label="Fermer l'alerte"
+        (click)="dismissFeedback()"
+      >
+        <app-icon name="close" size="sm" />
+      </button>
+    </div>
   }
 
   <div class="pubs">
@@ -37,44 +151,62 @@
       <div class="fgroup">
         <div class="label">Réseau · envois</div>
         @for (network of networks; track network.code) {
-          <label class="fopt">
+          <label
+            class="fopt"
+            [class.is-empty]="!loadingStats() && countForNetwork(network.code) === 0"
+          >
             <input
               type="checkbox"
-              [checked]="store.selectedNetworks().has(network.code)"
-              (change)="store.toggleNetwork(network.code)"
+              [checked]="selectedNetworks().has(network.code)"
+              (change)="toggleNetwork(network.code)"
             />
-            {{ network.label }}
-            <span class="n">{{ deliveriesFor(network.code) }}</span>
+            <app-network-logo [network]="network.code" />
+            <span>{{ network.label }}</span>
+            @if (loadingStats()) {
+              <span class="sk-count"></span>
+            } @else {
+              <span class="n">{{ countForNetwork(network.code) }}</span>
+            }
           </label>
         }
+      </div>
+
+      <div class="fgroup">
+        <div class="label">Source</div>
+        <select
+          class="fselect"
+          aria-label="Filtrer par source"
+          [value]="selectedSource()"
+          (change)="onSourceChange($any($event.target).value)"
+        >
+          <option value="all">Toutes les sources</option>
+          <option value="platform">
+            Importées des plateformes ({{ countForSource('platform') }})
+          </option>
+          <option value="workflow">
+            Créées dans IAGORA ({{ countForSource('workflow') }})
+          </option>
+        </select>
       </div>
 
       <div class="fgroup">
         <div class="label">Format</div>
         @for (format of formats; track format) {
-          <label class="fopt">
+          <label
+            class="fopt"
+            [class.is-empty]="!loadingStats() && countForFormat(format) === 0"
+          >
             <input
               type="checkbox"
-              [checked]="store.selectedFormats().has(format)"
-              (change)="store.toggleFormat(format)"
+              [checked]="selectedFormats().has(format)"
+              (change)="toggleFormat(format)"
             />
-            {{ formatLabels[format] }}
-          </label>
-        }
-      </div>
-
-      <div class="fgroup">
-        <div class="label">Type de publication</div>
-        @for (type of eventTypes; track type) {
-          <label class="fopt" [class.is-empty]="eventTypeCount(type) === 0">
-            <input
-              type="checkbox"
-              [checked]="store.selectedEventTypes().has(type)"
-              [disabled]="eventTypeCount(type) === 0 && !store.selectedEventTypes().has(type)"
-              (change)="store.toggleEventType(type)"
-            />
-            {{ eventTypeLabels[type] }}
-            <span class="n">{{ eventTypeCount(type) }}</span>
+            <span>{{ formatLabels[format] }}</span>
+            @if (loadingStats()) {
+              <span class="sk-count"></span>
+            } @else {
+              <span class="n">{{ countForFormat(format) }}</span>
+            }
           </label>
         }
       </div>
@@ -82,43 +214,67 @@
       <div class="fgroup">
         <div class="label">Statut</div>
         @for (status of statuses; track status) {
-          <label class="fopt">
+          <label
+            class="fopt"
+            [class.is-empty]="!loadingStats() && countForStatus(status) === 0"
+          >
             <input
               type="checkbox"
-              [checked]="store.selectedStatuses().has(status)"
-              (change)="store.toggleStatus(status)"
+              [checked]="selectedStatuses().has(status)"
+              (change)="toggleStatus(status)"
             />
-            {{ statusLabels[status] }}
+            <span>{{ statusLabels[status] }}</span>
+            @if (loadingStats()) {
+              <span class="sk-count"></span>
+            } @else {
+              <span class="n">{{ countForStatus(status) }}</span>
+            }
           </label>
         }
         <label class="fopt fopt-sep">
           <input
             type="checkbox"
-            [checked]="store.showWithdrawn()"
-            (change)="store.showWithdrawn.set(!store.showWithdrawn())"
+            [checked]="showWithdrawn()"
+            (change)="toggleShowWithdrawn()"
           />
-          Afficher les retirées
+          <span>Afficher les retirées</span>
+          @if (!loadingStats()) {
+            <span class="n">{{ stats()?.withdrawn_count ?? 0 }}</span>
+          }
         </label>
       </div>
 
       <div class="fgroup">
         <div class="label">Période</div>
-        <button class="fselect" type="button">
-          30 derniers jours
-          <app-icon name="chevron" size="sm" />
-        </button>
+        <select
+          class="fselect"
+          aria-label="Filtrer par période"
+          [value]="selectedPeriod()"
+          (change)="onPeriodChange($any($event.target).value)"
+        >
+          @for (opt of periodOptions; track opt.value) {
+            <option [value]="opt.value">{{ opt.label }}</option>
+          }
+        </select>
       </div>
 
       <div class="fgroup">
-        <div class="label">Auteur</div>
-        <button class="fselect" type="button">
-          Tous
-          <app-icon name="chevron" size="sm" />
-        </button>
+        <div class="label">Auteur / Compte</div>
+        <select
+          class="fselect"
+          aria-label="Filtrer par auteur ou compte"
+          [value]="selectedAuthor()"
+          (change)="onAuthorChange($any($event.target).value)"
+        >
+          <option value="">Tous</option>
+          @for (author of stats()?.authors ?? []; track author) {
+            <option [value]="author">{{ author }}</option>
+          }
+        </select>
       </div>
 
-      @if (store.hasActiveFilters()) {
-        <button class="freset" type="button" (click)="store.resetFilters()">Réinitialiser</button>
+      @if (hasActiveFilters()) {
+        <button class="freset" type="button" (click)="resetFilters()">Réinitialiser</button>
       }
     </aside>
 
@@ -129,15 +285,15 @@
           <app-icon name="search" size="sm" />
           <input
             type="search"
-            placeholder="Rechercher une publication, un hashtag, un auteur…"
+            placeholder="Rechercher une publication, un hashtag, un compte…"
             aria-label="Rechercher"
-            [value]="store.searchTerm()"
+            [value]="searchTerm()"
             (input)="onSearch($any($event.target).value)"
           />
         </div>
 
         <button class="btn btn-sm" type="button" (click)="cycleSort()">
-          Trier&nbsp;: {{ sortLabels[store.sort()] }}
+          Trier&nbsp;: {{ sortLabels[sort()] }}
           <app-icon name="chevron" size="sm" />
         </button>
 
@@ -162,24 +318,118 @@
       </div>
 
       <div class="resline">
-        <span class="count">
-          {{ store.resultCount() }}
-          {{ store.resultCount() > 1 ? 'publications' : 'publication' }}
-        </span>
-        @for (label of activeFilterLabels(); track label) {
-          <span class="chip-active">{{ label }}</span>
+        @if (loadingList()) {
+          <span class="skeleton-inline skeleton-resline" aria-hidden="true"></span>
+        } @else {
+          <span class="count">
+            {{ total() | number: '1.0-0' : 'fr' }}
+            {{ total() > 1 ? 'publications' : 'publication' }}
+          </span>
+        }
+        @for (chip of activeChips(); track chip.key) {
+          <button
+            type="button"
+            class="chip-active chip-removable"
+            [attr.aria-label]="'Retirer le filtre ' + chip.label"
+            (click)="chip.remove()"
+          >
+            {{ chip.label }}
+            <app-icon name="close" size="sm" />
+          </button>
         }
       </div>
 
-      @if (store.resultCount() === 0) {
+      <!-- ---------- Skeleton loaders ---------- -->
+      @if (loadingList() || isImporting()) {
+        @if (viewMode() === 'grid') {
+          <div class="grid" aria-busy="true" aria-label="Chargement des publications">
+            @for (n of skeletonCards; track n) {
+              <article class="pcard pcard-skeleton" aria-hidden="true">
+                <div class="pcard-media sk-block"></div>
+                <div class="pcard-body">
+                  <div class="sk-line sk-title"></div>
+                  <div class="sk-line sk-title-short"></div>
+                  <div class="sk-pill"></div>
+                  <div class="sk-metrics">
+                    <div class="sk-line sk-m"></div>
+                    <div class="sk-line sk-m"></div>
+                  </div>
+                  <div class="sk-line sk-foot"></div>
+                </div>
+              </article>
+            }
+          </div>
+        } @else {
+          <div class="panel" aria-busy="true" aria-label="Chargement des publications">
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Publication</th>
+                    <th>Réseaux</th>
+                    <th>Format</th>
+                    <th>Statut</th>
+                    <th>Date</th>
+                    <th class="num">Vues</th>
+                    <th class="num">Réact.</th>
+                    <th class="num">Comm.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (n of skeletonRows; track n) {
+                    <tr class="sk-row" aria-hidden="true">
+                      <td><div class="sk-line sk-cell-wide"></div></td>
+                      <td><div class="sk-line sk-cell-sm"></div></td>
+                      <td><div class="sk-line sk-cell-sm"></div></td>
+                      <td><div class="sk-pill"></div></td>
+                      <td><div class="sk-line sk-cell-sm"></div></td>
+                      <td class="num"><div class="sk-line sk-cell-num"></div></td>
+                      <td class="num"><div class="sk-line sk-cell-num"></div></td>
+                      <td class="num"><div class="sk-line sk-cell-num"></div></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+      } @else if (items().length === 0) {
         <div class="empty">
-          <h2>Aucune publication</h2>
-          <p>Aucune publication ne correspond à ces filtres. Élargissez la sélection ou repartez de zéro.</p>
-          <button class="btn" type="button" (click)="store.resetFilters()">Réinitialiser les filtres</button>
+          @if (hasActiveFilters()) {
+            <h2>Aucune publication</h2>
+            <p>
+              Aucune publication ne correspond à ces filtres. Élargissez la sélection ou repartez de
+              zéro.
+            </p>
+            <button class="btn" type="button" (click)="resetFilters()">
+              Réinitialiser les filtres
+            </button>
+          } @else {
+            <h2>Aucune publication pour le moment</h2>
+            <p>
+              Importez les publications déjà parues depuis vos comptes Facebook et Instagram, ou
+              créez une nouvelle publication.
+            </p>
+            <div class="empty-actions">
+              <button
+                class="btn btn-primary"
+                type="button"
+                [disabled]="isImporting()"
+                (click)="importFromPlatforms()"
+              >
+                <app-icon name="download" size="sm" />
+                Importer depuis les plateformes
+              </button>
+              <a class="btn" routerLink="/publications/nouvelle">
+                <app-icon name="plus" size="sm" />
+                Créer une publication
+              </a>
+            </div>
+          }
         </div>
       } @else if (viewMode() === 'grid') {
         <div class="grid">
-          @for (publication of store.results(); track publication.id) {
+          @for (publication of items(); track publication.id_publications) {
             <article
               class="pcard"
               tabindex="0"
@@ -189,25 +439,43 @@
               (keydown.space)="open(publication); $event.preventDefault()"
             >
               <div class="pcard-media">
+                @if (previewImage(publication); as imgUrl) {
+                  <img
+                    class="pcard-img"
+                    [src]="imgUrl"
+                    [alt]="publication.title"
+                    loading="lazy"
+                    (error)="onImageError(publication)"
+                  />
+                }
                 <span class="pcard-tag">
-                  <app-network-logo [network]="publication.networks[0]" />
-                  {{ formatLabels[publication.format] }}
+                  <app-network-logo [network]="primaryNetwork(publication)" />
+                  {{ formatLabels[publication.format_code] }}
                 </span>
+                @if (publication.source === 'platform') {
+                  <span class="pcard-source" title="Importée depuis la plateforme">Importée</span>
+                }
               </div>
               <div class="pcard-body">
                 <h3 class="pcard-title">{{ publication.title }}</h3>
-                <app-status-badge [status]="publication.status" />
+                <app-status-badge [status]="publication.status_code" />
                 <div class="pcard-metrics">
-                  <span class="metric">
+                  <span class="metric" title="Vues">
                     <app-icon name="chart" size="sm" />
-                    {{ publication.viewCount | number: '1.0-0' : 'fr' }}
+                    {{ publication.view_count | number: '1.0-0' : 'fr' }}
                   </span>
-                  <span class="metric">
+                  <span class="metric" title="Réactions / J'aime">
+                    <app-icon name="sparkle" size="sm" />
+                    {{ publication.reaction_count | number: '1.0-0' : 'fr' }}
+                  </span>
+                  <span class="metric" title="Commentaires">
                     <app-icon name="chat" size="sm" />
-                    {{ publication.commentCount }}
+                    {{ publication.comment_count | number: '1.0-0' : 'fr' }}
                   </span>
                 </div>
-                <div class="pcard-foot">{{ displayDate(publication) }} · {{ publication.authorName }}</div>
+                <div class="pcard-foot">
+                  {{ displayDate(publication) }} · {{ publication.author_name }}
+                </div>
               </div>
             </article>
           }
@@ -224,25 +492,43 @@
                   <th>Statut</th>
                   <th>Date</th>
                   <th class="num">Vues</th>
+                  <th class="num">Réact.</th>
                   <th class="num">Comm.</th>
                 </tr>
               </thead>
               <tbody>
-                @for (publication of store.results(); track publication.id) {
+                @for (publication of items(); track publication.id_publications) {
                   <tr (click)="open(publication)">
-                    <td>{{ publication.title }}</td>
+                    <td>
+                      <div class="tbl-pub">
+                        @if (previewImage(publication); as imgUrl) {
+                          <img
+                            class="tbl-thumb"
+                            [src]="imgUrl"
+                            [alt]="publication.title"
+                            loading="lazy"
+                            (error)="onImageError(publication)"
+                          />
+                        }
+                        <div class="tbl-pub-text">
+                          <span class="tbl-pub-title">{{ publication.title }}</span>
+                          <span class="tbl-pub-author">{{ publication.author_name }}</span>
+                        </div>
+                      </div>
+                    </td>
                     <td>
                       <span class="net-row">
-                        @for (code of publication.networks; track code) {
-                          <app-network-logo [network]="code" />
+                        @for (code of publication.platform_codes; track code) {
+                          <app-network-logo [network]="networkCode(code)" />
                         }
                       </span>
                     </td>
-                    <td>{{ formatLabels[publication.format] }}</td>
-                    <td><app-status-badge [status]="publication.status" /></td>
+                    <td>{{ formatLabels[publication.format_code] }}</td>
+                    <td><app-status-badge [status]="publication.status_code" /></td>
                     <td class="num">{{ displayDate(publication) }}</td>
-                    <td class="num">{{ publication.viewCount | number: '1.0-0' : 'fr' }}</td>
-                    <td class="num">{{ publication.commentCount }}</td>
+                    <td class="num">{{ publication.view_count | number: '1.0-0' : 'fr' }}</td>
+                    <td class="num">{{ publication.reaction_count | number: '1.0-0' : 'fr' }}</td>
+                    <td class="num">{{ publication.comment_count | number: '1.0-0' : 'fr' }}</td>
                   </tr>
                 }
               </tbody>
@@ -250,11 +536,24 @@
           </div>
         </div>
       }
+
+      @if (!loadingList() && !isImporting() && total() > 0) {
+        <app-pager
+          [page]="page()"
+          [pages]="pages()"
+          [total]="total()"
+          [size]="size()"
+          [sizes]="pageSizes"
+          label="Pagination des publications"
+          (pageChange)="onPageChange($event)"
+          (sizeChange)="onSizeChange($event)"
+        />
+      }
     </section>
   </div>
 </div>
 
-<!-- ---------- pop-up de détail ---------- -->
+<!-- ---------- pop-up de détail (publications importées des plateformes) ---------- -->
 @if (openedPublication(); as publication) {
   <div class="modal-back" (click)="close()" (keydown.escape)="close()" tabindex="-1">
     <div
@@ -267,8 +566,9 @@
       <div class="modal-head">
         <div class="pd-head-t">
           <div class="pd-kicker">
-            <app-status-badge [status]="publication.status" />
-            <span class="pd-sub">{{ formatLabels[publication.format] }}</span>
+            <app-status-badge [status]="publication.status_code" />
+            <span class="pd-sub">{{ formatLabels[publication.format_code] }}</span>
+            <span class="pd-sub">· Importée de la plateforme</span>
           </div>
           <h2>{{ publication.title }}</h2>
         </div>
@@ -281,24 +581,28 @@
         <div class="pd-body">
           <!-- ---------- colonne principale ---------- -->
           <div class="pd-main">
-            <!-- le média, pour toute publication qui n'est pas un simple brouillon -->
-            @if (publication.status !== 'draft') {
+            @if (previewImage(publication); as imgUrl) {
               <div class="pd-media">
-                <div class="pd-media-frame" [style.aspect-ratio]="publication.format === 'reel' || publication.format === 'story' ? '9 / 16' : '4 / 5'">
+                <div class="pd-media-frame pd-media-loaded">
+                  <img
+                    class="pd-media-img"
+                    [src]="imgUrl"
+                    [alt]="publication.title"
+                    (error)="onImageError(publication)"
+                  />
                   <span class="pd-media-tag">
-                    <app-network-logo [network]="publication.networks[0]" />
-                    {{ formatLabels[publication.format] }}
+                    <app-network-logo [network]="primaryNetwork(publication)" />
+                    {{ formatLabels[publication.format_code] }}
                   </span>
                 </div>
-                <p class="cap">
-                  Le média sera servi par le backend — ici, son emplacement et son rapport.
-                </p>
               </div>
             }
 
             <div class="block">
               <div class="label">Légende</div>
-              <p class="pd-caption">{{ publication.caption }}</p>
+              <p class="pd-caption">
+                {{ publication.caption || 'Aucune légende renseignée sur la plateforme.' }}
+              </p>
               @if (publication.hashtags.length) {
                 <div class="chips">
                   @for (hashtag of publication.hashtags; track hashtag) {
@@ -308,53 +612,42 @@
               }
             </div>
 
-            <!-- programmée : les réactions attendues et la confirmation -->
-            @if (isPending(publication)) {
-              <div class="block">
-                <div class="label">Réactions</div>
-                <div class="stats">
-                  <div class="stat">
-                    <span class="label">Vues</span>
-                    <span class="v dash">—</span>
-                    <span class="d">rien n'est encore parti</span>
-                  </div>
-                  <div class="stat">
-                    <span class="label">Réactions</span>
-                    <span class="v dash">—</span>
-                    <span class="d">mesurées après le départ</span>
-                  </div>
-                  <div class="stat">
-                    <span class="label">Commentaires</span>
-                    <span class="v dash">—</span>
-                  </div>
+            <div class="block">
+              <div class="label">Statistiques relevées</div>
+              <div class="pd-stats-grid">
+                <div class="pd-stat-tile">
+                  <span class="label">Vues</span>
+                  <strong class="num">{{ publication.view_count | number: '1.0-0' : 'fr' }}</strong>
+                </div>
+                <div class="pd-stat-tile">
+                  <span class="label">Réactions</span>
+                  <strong class="num">
+                    {{ publication.reaction_count | number: '1.0-0' : 'fr' }}
+                  </strong>
+                </div>
+                <div class="pd-stat-tile">
+                  <span class="label">Commentaires</span>
+                  <strong class="num">
+                    {{ publication.comment_count | number: '1.0-0' : 'fr' }}
+                  </strong>
+                </div>
+                <div class="pd-stat-tile">
+                  <span class="label">Partages</span>
+                  <strong class="num">{{ publication.share_count | number: '1.0-0' : 'fr' }}</strong>
                 </div>
               </div>
-            }
-
-            <!-- publiée : vues et réactions jour par jour -->
-            @if (isLive(publication) && publication.dailyStats) {
-              <div class="block">
-                <div class="block-head">
-                  <span class="label">Vues et réactions depuis le départ</span>
-                  <span class="cap">
-                    {{ totalViews(publication) | number: '1.0-0' : 'fr' }} vues ·
-                    {{ totalReactions(publication) | number: '1.0-0' : 'fr' }} réactions
-                  </span>
-                </div>
-                <app-time-bar-chart [bars]="publication.dailyStats" />
-              </div>
-            }
+            </div>
           </div>
 
           <!-- ---------- colonne latérale ---------- -->
           <div class="pd-side">
             <div class="block">
-              <div class="label">Réseaux visés</div>
-              @for (code of publication.networks; track code) {
+              <div class="label">Compte & réseau</div>
+              @for (code of publication.platform_codes; track code) {
                 <div class="pd-net">
-                  <app-network-logo [network]="code" size="lg" />
+                  <app-network-logo [network]="networkCode(code)" size="lg" />
                   <span class="who">
-                    <b>{{ code }}</b>
+                    <b>{{ publication.account_display_name || code }}</b>
                     <span>{{ fullDate(publication) }}</span>
                   </span>
                 </div>
@@ -366,52 +659,56 @@
 
             <hr class="divider" />
 
-            <!-- historique : qui a créé, programmé, modifié, confirmé -->
             <div class="block">
-              <div class="block-head">
-                <span class="label">Historique</span>
-                <span class="cap">{{ publication.history.length }} étapes</span>
-              </div>
-              <div class="pd-history">
-                @for (event of publication.history; track $index) {
-                  <article class="pd-event" [class]="'kind-' + event.kind">
-                    <div class="pd-event-top">
-                      <span class="pd-event-label">{{ event.label }}</span>
-                      <span class="pd-event-when num">{{ event.atLabel }}</span>
-                    </div>
-                    <span class="pd-event-author">
-                      <span class="av">{{ event.authorInitials }}</span>
-                      {{ event.authorName }}
-                    </span>
-                  </article>
-                }
-              </div>
+              <div class="label">Synchronisation</div>
+              <p class="cap">
+                Dernière mise à jour :
+                {{ formatDateTime(publication.last_synced_at ?? publication.created_at) }}
+              </p>
+              @if (publication.social_account_id) {
+                <a
+                  class="btn btn-sm"
+                  [routerLink]="['/reseaux', publication.social_account_id]"
+                  (click)="close()"
+                >
+                  Voir la fiche du compte
+                </a>
+              }
             </div>
           </div>
         </div>
       </div>
 
       <div class="modal-foot">
-        <span class="num foot-note">Aucune action réelle depuis ce prototype.</span>
         <button class="btn" type="button" (click)="close()">Fermer</button>
 
-        @if (publication.status === 'draft') {
-          <button class="btn btn-danger" type="button" (click)="deleteDraft(publication)">
+        @if (
+          canManageSocial() &&
+          publication.status_code !== 'withdrawn' &&
+          publication.social_account_id &&
+          publication.social_post_id
+        ) {
+          <button
+            class="btn btn-danger"
+            type="button"
+            [disabled]="archivingId() !== null"
+            (click)="archivePlatformPost(publication)"
+          >
             <app-icon name="close" size="sm" />
-            Supprimer le brouillon
+            {{ archivingId() !== null ? 'Archivage…' : 'Déclarer retirée' }}
           </button>
         }
 
-        <button class="btn" type="button">
-          <app-icon name="pencil" size="sm" />
-          Modifier
-        </button>
-
-        @if (isPending(publication)) {
-          <button class="btn btn-primary" type="button" (click)="confirmPublication(publication)">
-            <app-icon name="check" size="sm" />
-            Confirmer la publication
-          </button>
+        @if (publication.permalink) {
+          <a
+            class="btn btn-primary"
+            [href]="publication.permalink"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <app-icon name="external" size="sm" />
+            Ouvrir sur la plateforme
+          </a>
         }
       </div>
     </div>

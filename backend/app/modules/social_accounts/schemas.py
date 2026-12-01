@@ -227,6 +227,17 @@ class SocialPostRead(BaseModel):
     post_external_id: str
     permalink: str | None
     published_at: datetime | None
+    title: str | None = None
+    caption: str | None = None
+    format_code: str = "image"
+    media_url: str | None = None
+    thumbnail_url: str | None = None
+    hashtags: list[str] = Field(default_factory=list)
+    view_count: int = 0
+    reaction_count: int = 0
+    comment_count: int = 0
+    share_count: int = 0
+    last_synced_at: datetime | None = None
     archived_on_platform_at: datetime | None
     archived_by_name: str | None = None
     deleted_on_platform_at: datetime | None
