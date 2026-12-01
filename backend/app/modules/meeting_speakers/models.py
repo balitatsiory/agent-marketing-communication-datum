@@ -4,7 +4,7 @@
 (`webinar_meeting_speakers`) vit dans le module Webinaires.
 
 Les contraintes et commentaires sont déclarés ici À L'IDENTIQUE des migrations
-0014 et 0015 (description) : `alembic check` échoue sur le moindre écart. Seuls
+0014 et 0016 (description) : `alembic check` échoue sur le moindre écart. Seuls
 les déclencheurs `updated_at` vivent uniquement dans la migration.
 """
 
