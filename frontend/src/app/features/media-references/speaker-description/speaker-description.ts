@@ -7,6 +7,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -45,11 +46,22 @@ export class SpeakerDescription {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Personne dont la saisie a commencé : le brouillon ne s'enregistre que pour elle. */
+  private editedId: number | null = null;
+
   constructor() {
     effect(() => this.field()?.nativeElement.focus());
+    // Un autre intervenant à l'écran : le brouillon ne le concerne pas.
+    effect(() => {
+      const id = this.speaker().id_meeting_speakers;
+      untracked(() => {
+        if (this.editing() && this.editedId !== id) this.editing.set(false);
+      });
+    });
   }
 
   protected edit(): void {
+    this.editedId = this.speaker().id_meeting_speakers;
     this.draft.set(this.speaker().description ?? '');
     this.error.set(null);
     this.editing.set(true);
@@ -70,14 +82,11 @@ export class SpeakerDescription {
   }
 
   protected async save(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || !this.editing() || this.editedId === null) return;
     this.saving.set(true);
     this.error.set(null);
     try {
-      const updated = await this.api.setDescription(
-        this.speaker().id_meeting_speakers,
-        this.draft().trim(),
-      );
+      const updated = await this.api.setDescription(this.editedId, this.draft().trim());
       this.editing.set(false);
       this.saved.emit(updated);
     } catch (error) {

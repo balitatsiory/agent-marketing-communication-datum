@@ -88,6 +88,8 @@ export class MediaReferenceList {
   private readonly referencesBrutes = signal<readonly MediaReferenceDto[]>([]);
   private readonly bibliotheque = signal<readonly MediaView[]>([]);
   private readonly speakers = signal<readonly SpeakerDto[]>([]);
+  /** Compte les mises à jour locales d'un intervenant, pour qu'une lecture plus ancienne ne les efface pas. */
+  private speakersVersion = 0;
 
   protected readonly chargement = signal(true);
   protected readonly enCours = signal(false);
@@ -296,6 +298,7 @@ export class MediaReferenceList {
   }
 
   private async lire(): Promise<void> {
+    const version = this.speakersVersion;
     const [naturesDto, refsPage, mediasPage, speakers] = await Promise.all([
       this.api.natures(),
       this.api.listReferences({ page: 1, size: TAILLE_PAGE }, false),
@@ -305,7 +308,8 @@ export class MediaReferenceList {
     this.naturesBrutes.set(naturesDto.map(toMediaReferenceNature));
     this.referencesBrutes.set(refsPage.items);
     this.bibliotheque.set(mediasPage.items.map(toMediaView));
-    this.speakers.set(speakers);
+    // Une description enregistrée pendant la lecture est plus récente que cette réponse.
+    if (version === this.speakersVersion) this.speakers.set(speakers);
   }
 
   /** Relit tout sans repasser par l'écran de chargement : les saisies en cours restent. */
@@ -330,6 +334,7 @@ export class MediaReferenceList {
   }
 
   private majIntervenant(speaker: SpeakerDto): void {
+    this.speakersVersion++;
     this.speakers.update((tous) =>
       tous.map((s) => (s.id_meeting_speakers === speaker.id_meeting_speakers ? speaker : s)),
     );
