@@ -13,6 +13,7 @@ from app.modules.ai_models.schemas import (
     AiModelsSyncRead,
     AiModelToggle,
     AiPromptCreate,
+    AiPromptOptionsRead,
     AiPromptRead,
     AiPromptTaskRead,
     AiPromptUpdate,
@@ -343,6 +344,18 @@ async def lister_taches_prompts(
 
 
 @router.get(
+    "/prompts/options",
+    response_model=AiPromptOptionsRead,
+    summary="Lister les langues et les types de publication proposés aux prompts",
+)
+async def lister_options_prompts(
+    session: SessionDep,
+    _: GestionnaireIA,
+) -> AiPromptOptionsRead:
+    return await service.lister_options_prompts(session)
+
+
+@router.get(
     "/prompts",
     response_model=list[AiPromptRead],
     summary="Lister les prompts système ou gabarits pour une tâche métier",
@@ -376,7 +389,7 @@ async def creer_prompt(
 @router.patch(
     "/prompts/{id_prompt}",
     response_model=AiPromptRead,
-    summary="Modifier un prompt système ou gabarit",
+    summary="Modifier un prompt : le texte et les liens créent une nouvelle version",
 )
 async def modifier_prompt(
     id_prompt: int,
@@ -390,7 +403,7 @@ async def modifier_prompt(
 @router.post(
     "/prompts/{id_prompt}/set-default",
     response_model=AiPromptRead,
-    summary="Activer ce prompt/gabarit par défaut pour sa tâche métier",
+    summary="Mettre ce prompt en service pour sa tâche et sa langue",
 )
 async def activer_prompt_par_defaut(
     id_prompt: int,
@@ -426,8 +439,9 @@ async def supprimer_prompt(
 async def obtenir_contexte_generation(
     session: SessionDep,
     _: CurrentUser,
+    language: str = Query("Français", max_length=40, description="Langue du contenu."),
 ) -> PublicationGenerationContextRead:
-    return await service.obtenir_contexte_generation_publication(session)
+    return await service.obtenir_contexte_generation_publication(session, language)
 
 
 @router.post(

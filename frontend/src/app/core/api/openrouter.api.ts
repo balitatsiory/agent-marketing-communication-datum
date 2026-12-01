@@ -15,7 +15,8 @@ export type AiPromptTaskCode =
   | 'image_generation'
   | 'image_description'
   | 'rag_synthesis'
-  | 'newsletter_content';
+  | 'newsletter_content'
+  | 'reference_media_usage';
 export type AiTaskCode =
   | 'text-generation'
   | 'image-description'
@@ -311,6 +312,37 @@ export interface AiPromptTaskDto {
   readonly description: string;
   readonly count: number;
   readonly has_default: boolean;
+  /** Codes des langues qui ont une version en service. */
+  readonly default_language_codes: readonly string[];
+  /** Faux : la génération de publications n'envoie pas les prompts de cette tâche. */
+  readonly is_read_by_generation: boolean;
+}
+
+export interface AiLanguageDto {
+  readonly id_languages: number;
+  readonly code: string;
+  readonly label: string;
+  readonly is_enabled: boolean;
+}
+
+export interface AiPublicationTypeDto {
+  readonly id_publication_types: number;
+  readonly code: string;
+  readonly label: string;
+  readonly is_enabled: boolean;
+}
+
+export interface AiMediaNatureDto {
+  readonly id_media_reference_natures: number;
+  readonly code: string;
+  readonly label: string;
+  readonly is_enabled: boolean;
+}
+
+export interface AiPromptOptionsDto {
+  readonly languages: readonly AiLanguageDto[];
+  readonly publication_types: readonly AiPublicationTypeDto[];
+  readonly media_natures: readonly AiMediaNatureDto[];
 }
 
 export interface AiPromptDto {
@@ -323,6 +355,22 @@ export interface AiPromptDto {
   readonly char_count: number;
   readonly description: string | null;
   readonly is_default: boolean;
+  readonly id_languages: number;
+  readonly language_code: string;
+  readonly language_label: string;
+  readonly id_ai_prompts_system: number | null;
+  readonly system_prompt_label: string | null;
+  readonly is_system_prompt_deleted: boolean;
+  readonly id_publication_types: number | null;
+  readonly publication_type_label: string | null;
+  readonly id_ai_models_default: number | null;
+  readonly default_model_name: string | null;
+  readonly is_default_model_enabled: boolean;
+  /** Consignes des médias de référence : nature visée ; vide = consigne par défaut. */
+  readonly id_media_reference_natures: number | null;
+  readonly media_nature_label: string | null;
+  /** Prompt système : gabarits en service qui le citent. */
+  readonly linked_templates_count: number;
   readonly created_by_name: string | null;
   readonly created_at: string;
   readonly updated_at: string;
@@ -335,12 +383,25 @@ export interface AiPromptCreateRequest {
   readonly content: string;
   readonly description?: string | null;
   readonly is_default?: boolean;
+  readonly id_languages?: number | null;
+  readonly id_ai_prompts_system?: number | null;
+  readonly id_publication_types?: number | null;
+  readonly id_ai_models_default?: number | null;
+  readonly id_media_reference_natures?: number | null;
 }
 
+/** Champ absent : inchangé. Lien à `null` : retiré. */
 export interface AiPromptUpdateRequest {
   readonly title?: string;
   readonly content?: string;
   readonly description?: string | null;
+  readonly id_languages?: number;
+  readonly id_ai_prompts_system?: number | null;
+  readonly id_publication_types?: number | null;
+  readonly id_ai_models_default?: number | null;
+  readonly id_media_reference_natures?: number | null;
+  readonly is_default?: boolean;
+  readonly repoint_linked_templates?: boolean;
 }
 
 /* ---------- Génération de publications v2 ---------- */
@@ -356,6 +417,8 @@ export interface ActiveTaskModelSummaryDto {
   readonly model_id: string | null;
   readonly model_name: string | null;
   readonly reasoning_effort: AiReasoningEffort | null;
+  /** Vrai : le modèle vient du gabarit en service et non de l'affectation. */
+  readonly is_from_template: boolean;
 }
 
 export interface PublicationGenerationContextDto {
@@ -419,6 +482,7 @@ export interface PublicationVisualGenerationRequestDto {
   readonly retouch_instruction?: string | null;
   readonly source_image_url?: string | null;
   readonly reference_media_ids: readonly number[];
+  readonly language: string;
   readonly model_id?: string | null;
   readonly reasoning_effort?: AiReasoningEffort | null;
 }
@@ -573,6 +637,10 @@ export class OpenRouterApi {
     );
   }
 
+  promptOptions(): Promise<AiPromptOptionsDto> {
+    return firstValueFrom(this.http.get<AiPromptOptionsDto>(`${this.base}/prompts/options`));
+  }
+
   listPrompts(kind: AiPromptKind, taskCode?: AiPromptTaskCode | null): Promise<readonly AiPromptDto[]> {
     let params = new HttpParams().set('kind', kind);
     if (taskCode) {
@@ -605,9 +673,10 @@ export class OpenRouterApi {
 
   /* ---------- Génération de publications v2 ---------- */
 
-  generationContext(): Promise<PublicationGenerationContextDto> {
+  generationContext(language: string): Promise<PublicationGenerationContextDto> {
+    const params = new HttpParams().set('language', language);
     return firstValueFrom(
-      this.http.get<PublicationGenerationContextDto>(`${this.base}/generation/context`),
+      this.http.get<PublicationGenerationContextDto>(`${this.base}/generation/context`, { params }),
     );
   }
 

@@ -37,6 +37,9 @@
           <div class="ai-ctx-pill" [class.is-warn]="!(selectedTextModelId() || ctx.text_model.model_id)">
             <span class="ai-ctx-k">Texte</span>
             <b>{{ activeTextModelLabel() }}</b>
+            @if (ctx.text_model.is_from_template && selectedTextModelId() === ctx.text_model.model_id) {
+              <span class="tag">modèle du gabarit</span>
+            }
             @if (activeTextEffort(); as eff) {
               <span class="tag">effort : {{ eff }}</span>
             }
@@ -51,6 +54,9 @@
           <div class="ai-ctx-pill" [class.is-warn]="!(selectedImageModelId() || ctx.image_model.model_id)">
             <span class="ai-ctx-k">Image</span>
             <b>{{ activeImageModelLabel() }}</b>
+            @if (ctx.image_model.is_from_template && selectedImageModelId() === ctx.image_model.model_id) {
+              <span class="tag">modèle du gabarit</span>
+            }
             @if (activeImageEffort(); as eff) {
               <span class="tag">effort : {{ eff }}</span>
             }
@@ -193,7 +199,8 @@
         </div>
       }
     </div>
-  } @else if (aiContextError()) {
+  }
+  @if (aiContextError()) {
     <p class="note note-err" role="alert">{{ aiContextError() }}</p>
   }
 
@@ -390,7 +397,7 @@
               class="select"
               id="language"
               [ngModel]="language()"
-              (ngModelChange)="language.set($event)"
+              (ngModelChange)="changeLanguage($event)"
             >
               <option value="Français">Français</option>
               <option value="Anglais">Anglais</option>

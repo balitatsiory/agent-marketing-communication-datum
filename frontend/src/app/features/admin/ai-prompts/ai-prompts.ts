@@ -7,12 +7,15 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { toApiError } from '../../../core/api/api-error';
 import {
+  AiModelDto,
   AiPromptDto,
   AiPromptKind,
+  AiPromptOptionsDto,
   AiPromptTaskCode,
   AiPromptTaskDto,
   OpenRouterApi,
@@ -23,7 +26,7 @@ import { Icon } from '../../../shared/icon/icon';
 @Component({
   selector: 'app-ai-prompts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Topbar, Icon],
+  imports: [FormsModule, NgTemplateOutlet, Topbar, Icon],
   templateUrl: './ai-prompts.html',
   styleUrl: './ai-prompts.scss',
 })
@@ -62,6 +65,21 @@ export class AiPrompts {
   protected readonly formDescription = signal<string>('');
   protected readonly formContent = signal<string>('');
   protected readonly formIsDefault = signal<boolean>(false);
+  protected readonly formLanguageId = signal<number | null>(null);
+  protected readonly formSystemPromptId = signal<number | null>(null);
+  protected readonly formPublicationTypeId = signal<number | null>(null);
+  protected readonly formModelId = signal<number | null>(null);
+  protected readonly formRepoint = signal<boolean>(true);
+  protected readonly formNatureId = signal<number | null>(null);
+
+  /* ---------- Listes de choix ---------- */
+  protected readonly options = signal<AiPromptOptionsDto>({
+    languages: [],
+    publication_types: [],
+    media_natures: [],
+  });
+  private readonly models = signal<readonly AiModelDto[]>([]);
+  private readonly systemPrompts = signal<readonly AiPromptDto[]>([]);
 
   /* ---------- Sélecteurs dérivés ---------- */
   protected readonly isSystemKind = computed(() => this.kind() === 'system');
@@ -76,6 +94,97 @@ export class AiPrompts {
       : 'Créez et versionnez vos gabarits de prompts réutilisables (avec variables {{...}}) par tâche métier.',
   );
 
+  /** Version en cours de modification ; `null` pour une création. */
+  protected readonly editedPrompt = computed(
+    () => this.prompts().find((p) => p.id_ai_prompts === this.editingPromptId()) ?? null,
+  );
+
+  /** Vrai si l'enregistrement ajoutera une version au lieu de mettre à jour celle-ci. */
+  protected readonly createsVersion = computed(() => {
+    const edited = this.editedPrompt();
+    if (!edited) return true;
+    return (
+      this.formContent().trim() !== edited.content ||
+      this.formLanguageId() !== edited.id_languages ||
+      this.formSystemPromptId() !== edited.id_ai_prompts_system ||
+      this.formPublicationTypeId() !== edited.id_publication_types ||
+      this.formModelId() !== edited.id_ai_models_default ||
+      this.formNatureId() !== edited.id_media_reference_natures
+    );
+  });
+
+  /** Gabarits à faire suivre quand un prompt système lié reçoit une nouvelle version. */
+  protected readonly templatesToRepoint = computed(() => {
+    const edited = this.editedPrompt();
+    if (!edited || !this.createsVersion() || this.formLanguageId() !== edited.id_languages) {
+      return 0;
+    }
+    return edited.linked_templates_count;
+  });
+
+  /** Tâche dont les gabarits se rangent par nature de média de référence. */
+  protected readonly isReferenceTask = computed(
+    () => this.selectedTaskCode() === 'reference_media_usage',
+  );
+
+  protected readonly natureChoices = computed(() =>
+    this.options().media_natures.filter(
+      (n) => n.is_enabled || n.id_media_reference_natures === this.editedPrompt()?.id_media_reference_natures,
+    ),
+  );
+
+  protected readonly languageChoices = computed(() =>
+    this.options().languages.filter(
+      (l) => l.is_enabled || l.id_languages === this.editedPrompt()?.id_languages,
+    ),
+  );
+
+  protected readonly publicationTypeChoices = computed(() =>
+    this.options().publication_types.filter(
+      (t) => t.is_enabled || t.id_publication_types === this.editedPrompt()?.id_publication_types,
+    ),
+  );
+
+  /** Prompts système de la tâche, dans la langue choisie. */
+  protected readonly systemPromptChoices = computed(() => {
+    const choices = this.systemPrompts()
+      .filter((p) => p.id_languages === this.formLanguageId())
+      .map((p) => ({
+        id: p.id_ai_prompts,
+        label: `v${p.version_number} · ${p.title}${p.is_default ? ' (en service)' : ''}`,
+      }));
+    // Un lien vers un prompt supprimé reste affiché tant qu'on ne le change pas.
+    const edited = this.editedPrompt();
+    const linked = this.formSystemPromptId();
+    if (
+      edited?.is_system_prompt_deleted &&
+      linked &&
+      linked === edited.id_ai_prompts_system &&
+      this.formLanguageId() === edited.id_languages
+    ) {
+      choices.push({ id: linked, label: `${edited.system_prompt_label} (supprimé)` });
+    }
+    return choices;
+  });
+
+  /** Modèles activés capables de servir la tâche. */
+  protected readonly modelChoices = computed(() => {
+    const expected = this.selectedTaskCode() === 'image_generation' ? 'image' : 'text';
+    const choices = this.models()
+      .filter((m) =>
+        (m.output_modalities.length ? m.output_modalities : ['text']).includes(expected),
+      )
+      .map((m) => ({ id: m.id_ai_models, label: m.name }));
+    const edited = this.editedPrompt();
+    const current = this.formModelId();
+    if (current && edited && current === edited.id_ai_models_default) {
+      if (!choices.some((c) => c.id === current)) {
+        choices.unshift({ id: current, label: `${edited.default_model_name} (désactivé)` });
+      }
+    }
+    return choices;
+  });
+
   protected readonly selectedTask = computed(
     () => this.tasks().find((t) => t.code === this.selectedTaskCode()) ?? null,
   );
@@ -89,12 +198,32 @@ export class AiPrompts {
         p.title.toLowerCase().includes(term) ||
         p.content.toLowerCase().includes(term) ||
         (p.description?.toLowerCase().includes(term) ?? false) ||
+        p.language_label.toLowerCase().includes(term) ||
         `v${p.version_number}`.includes(term),
     );
   });
 
   private loadSeq = 0;
   private lastTaskLoadFailed = false;
+  private modelsSeq = 0;
+  private systemPromptsSeq = 0;
+
+  protected readonly modelsError = signal<string | null>(null);
+  protected readonly modelsLoading = signal<boolean>(false);
+
+  protected async loadModels(): Promise<void> {
+    const seq = ++this.modelsSeq;
+    this.modelsLoading.set(true);
+    this.modelsError.set(null);
+    try {
+      const models = await this.api.listModels({ enabledOnly: true });
+      if (seq === this.modelsSeq) this.models.set(models);
+    } catch (err) {
+      if (seq === this.modelsSeq) this.modelsError.set(toApiError(err).message);
+    } finally {
+      if (seq === this.modelsSeq) this.modelsLoading.set(false);
+    }
+  }
 
   protected async loadAll(kindOverride?: AiPromptKind): Promise<void> {
     const seq = ++this.loadSeq;
@@ -106,9 +235,15 @@ export class AiPrompts {
     this.showEditorModal.set(false);
     try {
       const kind = kindOverride ?? this.kind();
-      const tasks = await this.api.listPromptTasks(kind);
+      const [tasks, options] = await Promise.all([
+        this.api.listPromptTasks(kind),
+        this.api.promptOptions(),
+      ]);
       if (seq !== this.loadSeq) return;
       this.tasks.set(tasks);
+      this.options.set(options);
+      // Le catalogue ne bloque pas l'écran : son échec s'affiche près du choix du modèle.
+      void this.loadModels();
 
       const currentCode = this.selectedTaskCode();
       const targetCode = tasks.some((t) => t.code === currentCode)
@@ -163,9 +298,14 @@ export class AiPrompts {
     this.formTitle.set('');
     this.formDescription.set('');
     this.formContent.set('');
-    this.formIsDefault.set(this.prompts().length === 0);
-    this.showEditorModal.set(true);
-    this.errorMessage.set(null);
+    const french = this.options().languages.find((l) => l.code === 'fr')?.id_languages ?? null;
+    this.formLanguageId.set(french);
+    this.formNatureId.set(null);
+    this.formIsDefault.set(!this.hasPromptInService(french));
+    this.formSystemPromptId.set(null);
+    this.formPublicationTypeId.set(null);
+    this.formModelId.set(null);
+    this.openEditor();
   }
 
   protected openEditModal(prompt: AiPromptDto): void {
@@ -175,8 +315,8 @@ export class AiPrompts {
     this.formDescription.set(prompt.description ?? '');
     this.formContent.set(prompt.content);
     this.formIsDefault.set(prompt.is_default);
-    this.showEditorModal.set(true);
-    this.errorMessage.set(null);
+    this.copyLinks(prompt);
+    this.openEditor();
   }
 
   protected openDuplicateAsNewVersion(prompt: AiPromptDto): void {
@@ -186,8 +326,83 @@ export class AiPrompts {
     this.formDescription.set(prompt.description ?? '');
     this.formContent.set(prompt.content);
     this.formIsDefault.set(false);
+    this.copyLinks(prompt);
+    // Un prompt système supprimé ou un modèle désactivé ne se recopie pas.
+    if (prompt.is_system_prompt_deleted) this.formSystemPromptId.set(null);
+    if (!prompt.is_default_model_enabled) this.formModelId.set(null);
+    const { languages, publication_types } = this.options();
+    if (!languages.find((l) => l.id_languages === prompt.id_languages)?.is_enabled) {
+      this.formLanguageId.set(languages.find((l) => l.code === 'fr')?.id_languages ?? null);
+    }
+    const type = publication_types.find((t) => t.id_publication_types === prompt.id_publication_types);
+    if (type && !type.is_enabled) this.formPublicationTypeId.set(null);
+    this.openEditor();
+  }
+
+  /** Changer de langue retire un prompt système qui n'est pas dans cette langue. */
+  protected changeLanguage(idLanguage: number): void {
+    this.formLanguageId.set(idLanguage);
+    const linked = this.formSystemPromptId();
+    if (linked && !this.systemPromptChoices().some((c) => c.id === linked)) {
+      this.formSystemPromptId.set(null);
+    }
+    this.resetInServiceChoice();
+  }
+
+  /** Changer de nature de média place la version dans une autre série. */
+  protected changeNature(idNature: number | null): void {
+    this.formNatureId.set(idNature);
+    this.resetInServiceChoice();
+  }
+
+  /** La case « en service » suit la série visée : langue et nature. */
+  private resetInServiceChoice(): void {
+    const edited = this.editedPrompt();
+    if (edited) {
+      this.formIsDefault.set(
+        edited.is_default &&
+          this.formLanguageId() === edited.id_languages &&
+          this.formNatureId() === edited.id_media_reference_natures,
+      );
+    } else if (this.editingPromptId() === null) {
+      this.formIsDefault.set(!this.hasPromptInService(this.formLanguageId()));
+    }
+  }
+
+  private hasPromptInService(idLanguage: number | null): boolean {
+    return this.prompts().some(
+      (p) =>
+        p.is_default &&
+        p.id_languages === idLanguage &&
+        p.id_media_reference_natures === this.formNatureId(),
+    );
+  }
+
+  private copyLinks(prompt: AiPromptDto): void {
+    this.formLanguageId.set(prompt.id_languages);
+    this.formSystemPromptId.set(prompt.id_ai_prompts_system);
+    this.formPublicationTypeId.set(prompt.id_publication_types);
+    this.formModelId.set(prompt.id_ai_models_default);
+    this.formNatureId.set(prompt.id_media_reference_natures);
+  }
+
+  private openEditor(): void {
+    this.formRepoint.set(true);
     this.showEditorModal.set(true);
     this.errorMessage.set(null);
+    if (!this.isSystemKind()) void this.loadSystemPrompts();
+  }
+
+  private async loadSystemPrompts(): Promise<void> {
+    const task = this.selectedTaskCode();
+    const seq = ++this.systemPromptsSeq;
+    this.systemPrompts.set([]);
+    try {
+      const prompts = await this.api.listPrompts('system', task);
+      if (seq === this.systemPromptsSeq) this.systemPrompts.set(prompts);
+    } catch (err) {
+      if (seq === this.systemPromptsSeq) this.errorMessage.set(toApiError(err).message);
+    }
   }
 
   protected async submitEditor(): Promise<void> {
@@ -202,6 +417,15 @@ export class AiPrompts {
     this.errorMessage.set(null);
     try {
       const editId = this.editingPromptId();
+      const idLanguage = this.formLanguageId();
+      const links = this.isSystemKind()
+        ? {}
+        : {
+            id_ai_prompts_system: this.formSystemPromptId(),
+            id_publication_types: this.formPublicationTypeId(),
+            id_ai_models_default: this.formModelId(),
+            id_media_reference_natures: this.formNatureId(),
+          };
       if (editId === null) {
         const created = await this.api.createPrompt({
           prompt_kind: this.kind(),
@@ -210,15 +434,38 @@ export class AiPrompts {
           content,
           description: this.formDescription().trim() || null,
           is_default: this.formIsDefault(),
+          id_languages: idLanguage,
+          ...links,
         });
         this.flashNotice(`Version v${created.version_number} « ${created.title} » créée.`);
       } else {
-        const updated = await this.api.updatePrompt(editId, {
+        const previous = this.editedPrompt();
+        const repointed = this.formRepoint() ? this.templatesToRepoint() : 0;
+        const saved = await this.api.updatePrompt(editId, {
           title,
           content,
-          description: this.formDescription().trim() || null,
+          // Une chaîne vide efface la description.
+          description: this.formDescription().trim(),
+          ...(idLanguage === null ? {} : { id_languages: idLanguage }),
+          ...links,
+          is_default: this.formIsDefault(),
+          repoint_linked_templates: repointed > 0,
         });
-        this.flashNotice(`Version v${updated.version_number} « ${updated.title} » mise à jour.`);
+        if (saved.id_ai_prompts === editId) {
+          this.flashNotice(`Version v${saved.version_number} « ${saved.title} » mise à jour.`);
+        } else {
+          const parts = [
+            `Version v${saved.version_number} « ${saved.title} » créée.`,
+            `La v${previous?.version_number} est conservée.`,
+          ];
+          if (!saved.is_default) {
+            parts.push('Elle n’est pas la version en service de la tâche.');
+          }
+          if (saved.linked_templates_count > 0) {
+            parts.push('Le gabarit en service qui la citait utilise la nouvelle version.');
+          }
+          this.flashNotice(parts.join(' '));
+        }
       }
 
       this.showEditorModal.set(false);
@@ -240,7 +487,9 @@ export class AiPrompts {
       if (this.expandedPrompt()?.id_ai_prompts === updated.id_ai_prompts) {
         this.expandedPrompt.set(updated);
       }
-      this.flashNotice(`v${updated.version_number} « ${updated.title} » activé par défaut.`);
+      this.flashNotice(
+        `v${updated.version_number} « ${updated.title} » en service (${updated.language_label}).`,
+      );
     } catch (err) {
       this.errorMessage.set(toApiError(err).message);
     } finally {

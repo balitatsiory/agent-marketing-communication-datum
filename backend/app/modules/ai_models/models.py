@@ -286,18 +286,39 @@ class AiPrompt(Base):
             name="task_code",
         ),
         CheckConstraint("version_number >= 1", name="version_positive"),
-        UniqueConstraint(
+        CheckConstraint(
+            "prompt_kind = 'template' OR (id_ai_prompts_system IS NULL "
+            "AND id_publication_types IS NULL AND id_ai_models_default IS NULL)",
+            name="liens_reserves_aux_gabarits",
+        ),
+        CheckConstraint(
+            "id_media_reference_natures IS NULL "
+            "OR (prompt_kind = 'template' AND task_code = 'reference_media_usage')",
+            name="nature_reservee_aux_consignes_medias",
+        ),
+        CheckConstraint(
+            "task_code <> 'reference_media_usage' OR prompt_kind = 'template'",
+            name="consignes_medias_reservees_aux_gabarits",
+        ),
+        # Une série de versions par nature ; les nulls comptent comme une valeur.
+        Index(
+            "uq_ai_prompts_version",
             "prompt_kind",
             "task_code",
+            "id_media_reference_natures",
             "version_number",
-            name="uq_ai_prompts_kind_task_version",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
         ),
         Index(
             "uq_ai_prompts_defaut_actif",
             "prompt_kind",
             "task_code",
+            "id_languages",
+            "id_media_reference_natures",
             unique=True,
             postgresql_where=text("is_default IS TRUE AND deleted_at IS NULL"),
+            postgresql_nulls_not_distinct=True,
         ),
         Index("ix_ai_prompts_kind_task", "prompt_kind", "task_code"),
         {
@@ -319,6 +340,41 @@ class AiPrompt(Base):
     content: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(String(300))
     is_default: Mapped[bool] = mapped_column(Boolean, server_default=func.false())
+    id_languages: Mapped[int] = mapped_column(
+        ForeignKey("languages.id_languages", name="fk_ai_prompts_id_languages_languages"),
+        comment="Langue du texte de cette version.",
+    )
+    id_ai_prompts_system: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "ai_prompts.id_ai_prompts", name="fk_ai_prompts_id_ai_prompts_system_ai_prompts"
+        ),
+        comment="Gabarit seulement : version de prompt systeme a employer avec lui.",
+    )
+    id_publication_types: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "publication_types.id_publication_types",
+            name="fk_ai_prompts_id_publication_types_publication_types",
+        ),
+        comment="Gabarit seulement : type de publication vise.",
+    )
+    id_ai_models_default: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "ai_models.id_ai_models",
+            name="fk_ai_prompts_id_ai_models_default_ai_models",
+            ondelete="SET NULL",
+        ),
+        comment="Gabarit seulement : modele a employer a la place de celui de la tache.",
+    )
+    id_media_reference_natures: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "media_reference_natures.id_media_reference_natures",
+            name="fk_ai_prompts_media_reference_nature",
+        ),
+        comment=(
+            "Gabarit de consignes des medias de reference seulement : nature de media "
+            "visee. Vide : consigne par defaut pour les natures sans consigne propre."
+        ),
+    )
     id_users_created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id_users", name="fk_ai_prompts_id_users_created_by_users")
     )
