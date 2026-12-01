@@ -94,6 +94,10 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 26/11 | Un webinaire **déjà validé ne passe plus** d'un lien fourni à « Zoom » | la réunion ne se crée qu'à la validation d'un brouillon |
 | 26/11 | Export CSV des inscrits réservé à **`manage_webinars`**, **sans** les lignes effacées ni le lien Zoom personnel ; les valeurs commençant comme une formule sont neutralisées | le fichier sort d'IAGORA : le lien donne accès à la réunion, et un tableur exécuterait un prénom saisi dans le formulaire public |
 | 26/11 | Visuel d'un webinaire **importé depuis le poste** (PNG, JPEG, WebP, 10 Mo), droit `manage_webinars` ; la fiche perd son adresse d'origine et compte comme modifiée à la main ; l'ancien fichier n'est pas supprimé du stockage | ni un nouvel import du site ni un rapatriement ne doivent écraser un visuel choisi ; une clé peut servir à plusieurs bases |
+| 30/11 | Intervenants : `meeting_speakers`, référentiel `meeting_speaker_statuses` (confirmé, à valider), rattachement `webinar_meeting_speakers` | un intervenant participe à plusieurs webinaires ; un autre type d'événement aura sa propre table de rattachement |
+| 30/11 | La photo est une **référence média de nature « personne »**, portée par `meeting_speakers.id_media_references` (facultative) ; elle se saisit par son lien sur « Médias de référence » | `media_references.id_media` est obligatoire : une personne sans photo ne peut pas avoir de référence |
+| 30/11 | `scripts/import_intervenants.py` est **rejouable** : le fichier fait foi pour la fiche, la photo n'est jamais touchée, et chaque couple (personne, webinaire) n'est rattaché qu'une fois | un intervenant retiré à l'écran ne doit pas revenir |
+| 01/12 | La migration des intervenants est la **`0014`, à la suite de la `0013` de la messagerie**, dont le fichier est repris à l'identique sur la branche | la base de développement est déjà à `0013` : sans ce fichier, `alembic upgrade head` échoue |
 
 ## 5. Faits vérifiés
 

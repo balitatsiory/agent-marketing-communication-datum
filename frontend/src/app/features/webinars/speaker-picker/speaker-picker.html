@@ -1,0 +1,74 @@
+@if (loading()) {
+  <p class="cap"><span class="spinner" aria-hidden="true"></span> Lecture des intervenants…</p>
+} @else if (error(); as message) {
+  <p class="cap err" role="alert">
+    Les intervenants n’ont pas pu être lus. {{ message }}
+    <button class="btn btn-sm" type="button" (click)="load()">Réessayer</button>
+  </p>
+} @else if (!speakers().length) {
+  <p class="cap">Aucun intervenant n’est encore enregistré.</p>
+} @else {
+  @if (chosen().length) {
+    <ul class="chosen" aria-label="Intervenants sélectionnés">
+      @for (speaker of chosen(); track speaker.id_meeting_speakers) {
+        <li>
+          <app-speaker-avatar size="sm" [name]="speaker.full_name" [photoUrl]="speaker.photo_url" />
+          {{ name(speaker) }}
+          <button
+            class="remove"
+            type="button"
+            [attr.aria-label]="'Retirer ' + name(speaker)"
+            (click)="toggle(speaker.id_meeting_speakers)"
+          >
+            <app-icon name="close" size="sm" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+
+  <label class="searchbox">
+    <app-icon name="search" size="sm" />
+    <span class="sr-only">Rechercher un intervenant</span>
+    <input
+      type="search"
+      placeholder="Rechercher un nom, une fonction, une organisation"
+      maxlength="160"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+      (keydown.enter)="$event.preventDefault()"
+    />
+  </label>
+
+  <div class="options" role="group" aria-label="Choisir les intervenants">
+    @for (speaker of results(); track speaker.id_meeting_speakers) {
+      <button
+        class="option"
+        type="button"
+        [class.is-on]="isSelected(speaker.id_meeting_speakers)"
+        [attr.aria-pressed]="isSelected(speaker.id_meeting_speakers)"
+        (click)="toggle(speaker.id_meeting_speakers)"
+      >
+        <app-speaker-avatar [name]="speaker.full_name" [photoUrl]="speaker.photo_url" />
+        <span class="who">
+          <b>{{ name(speaker) }}</b>
+          @if (subtitle(speaker); as line) {
+            <span>{{ line }}</span>
+          }
+          @if (speaker.status_code === 'to_review') {
+            <span class="review">{{ speaker.status_label }}</span>
+          }
+        </span>
+        @if (isSelected(speaker.id_meeting_speakers)) {
+          <app-icon class="tick" name="check" size="sm" />
+        }
+      </button>
+    } @empty {
+      <p class="cap">Aucun intervenant ne correspond à cette recherche.</p>
+    }
+  </div>
+  <p class="cap" role="status">
+    {{ selected().length }} {{ selected().length > 1 ? 'sélectionnés' : 'sélectionné' }} sur
+    {{ speakers().length }}
+  </p>
+}

@@ -22,6 +22,7 @@ from app.modules.ai_models import models as ai_models_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.email_accounts import models as email_accounts_models  # noqa: F401
 from app.modules.media import models as media_models  # noqa: F401
+from app.modules.meeting_speakers import models as meeting_speakers_models  # noqa: F401
 from app.modules.newsletter import models as newsletter_models  # noqa: F401
 from app.modules.notifications import models as notifications_models  # noqa: F401
 from app.modules.platforms import models as platforms_models  # noqa: F401

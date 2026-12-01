@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import uuid
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import BinaryIO
@@ -59,6 +61,14 @@ EXTENSIONS = {
 # Taille lue pour reconnaître le type. Douze octets suffisent à toutes les
 # signatures connues ; on en lit un peu plus par prudence.
 OCTETS_DE_RECONNAISSANCE = 32
+
+
+@dataclass(frozen=True)
+class ReferenceImage:
+    """Ce qu'un autre module a besoin de savoir de l'image d'une référence."""
+
+    id_media: int
+    url: str
 
 
 def fabriquer_cle(type_mime: str, quand: datetime | None = None) -> str:
@@ -419,6 +429,81 @@ async def replace_reference_image(
     if reference.deleted_at is not None:
         raise ConflictError("Cette référence est archivée.")
 
+    media = await _import_image_from_url(
+        session, storage, url, reference.label, by, transport=transport, resolve=resolve
+    )
+    reference.id_media = media.id_media
+    try:
+        await session.flush()
+    except Exception:
+        await storage.supprimer(media.storage_key)
+        raise
+    return reference
+
+
+async def create_reference_from_url(
+    session: AsyncSession,
+    storage: Stockage,
+    url: str,
+    nature_code: str,
+    label: str,
+    by: User,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    resolve: HostResolver = resolve_host,
+) -> MediaReference:
+    """Rapatrie l'image servie à cette adresse et la déclare comme nouvelle référence.
+
+    Raises:
+        ApiError: adresse refusée ou injoignable (`image_link_refused`), fichier qui
+            n'est pas une image lisible, image trop grande ou nature inconnue.
+    """
+    media = await _import_image_from_url(
+        session, storage, url, label, by, transport=transport, resolve=resolve
+    )
+    try:
+        return await declarer_reference(
+            session,
+            MediaReferenceCreate(id_media=media.id_media, nature_code=nature_code, label=label),
+            by,
+        )
+    except Exception:
+        await storage.supprimer(media.storage_key)
+        raise
+
+
+async def list_reference_images(
+    session: AsyncSession, storage: Stockage, reference_ids: Collection[int]
+) -> dict[int, ReferenceImage]:
+    """Image de chaque référence encore en service. Une référence archivée est absente."""
+    if not reference_ids:
+        return {}
+    rows = await session.execute(
+        select(MediaReference.id_media_references, Media.id_media, Media.storage_key)
+        .join(Media, Media.id_media == MediaReference.id_media)
+        .where(
+            MediaReference.id_media_references.in_(reference_ids),
+            MediaReference.deleted_at.is_(None),
+            Media.deleted_at.is_(None),
+        )
+    )
+    return {
+        id_reference: ReferenceImage(id_media, storage.url_publique(key))
+        for id_reference, id_media, key in rows.all()
+    }
+
+
+async def _import_image_from_url(
+    session: AsyncSession,
+    storage: Stockage,
+    url: str,
+    fallback_name: str,
+    by: User,
+    *,
+    transport: httpx.AsyncBaseTransport | None,
+    resolve: HostResolver,
+) -> Media:
+    """Contrôle l'image servie à cette adresse, puis en fait un nouveau média."""
     settings = get_settings()
     url = url.strip()
     try:
@@ -442,16 +527,9 @@ async def replace_reference_image(
             "Collez l'adresse directe de l'image, pas celle d'une page."
         ) from error
 
-    media = await deposer(
-        session, storage, io.BytesIO(content), _name_from_url(url, reference.label), by
+    return await deposer(
+        session, storage, io.BytesIO(content), _name_from_url(url, fallback_name), by
     )
-    reference.id_media = media.id_media
-    try:
-        await session.flush()
-    except Exception:
-        await storage.supprimer(media.storage_key)
-        raise
-    return reference
 
 
 async def archiver_reference(session: AsyncSession, id_reference: int, par: User) -> None:

@@ -223,6 +223,9 @@
                 · {{ categorie.label }}
               }
             </span>
+            @if (webinar.speakers.length) {
+              <app-speaker-strip [speakers]="webinar.speakers" />
+            }
             <div class="wflags">
               <span class="status" [class]="statusModifier(webinar.status_code)">{{ webinar.status_label }}</span>
               @if (!webinar.is_date_confirmed) {
@@ -278,6 +281,9 @@
             <span class="when">{{ longSchedule(webinar) }}</span>
             <h3>{{ webinar.title }}</h3>
             <span class="by">{{ webinar.zoom_account_label ?? webinar.type_label }}</span>
+            @if (webinar.speakers.length) {
+              <app-speaker-strip [speakers]="webinar.speakers" />
+            }
             <div class="foot">
               <span>{{ webinar.registration_count === null ? 'Inscrits inconnus' : webinar.registration_count + ' inscrit(s)' }}</span>
               <span>{{ durationLabel(webinar.duration_minutes) }}</span>

@@ -2,11 +2,11 @@
 
 Quatre référentiels (`webinar_statuses`, `webinar_types`, `webinar_categories`,
 `webinar_publication_types`), la fiche (`webinars`) et ses rattachements :
-catégories, pages d'inscription, inscrits, publications liées.
+catégories, intervenants, pages d'inscription, inscrits, publications liées.
 
-Les contraintes, index et commentaires sont déclarés ici À L'IDENTIQUE de la
-migration 0011 : `alembic check` échoue sur le moindre écart. Seuls les
-déclencheurs `updated_at` vivent uniquement dans la migration.
+Les contraintes, index et commentaires sont déclarés ici À L'IDENTIQUE des
+migrations 0011 et 0014 (intervenants) : `alembic check` échoue sur le moindre
+écart. Seuls les déclencheurs `updated_at` vivent uniquement dans la migration.
 """
 
 from datetime import date, datetime
@@ -320,6 +320,44 @@ class WebinarCategoryLink(Base):
         ),
         comment="Categorie.",
     )
+    created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
+    updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
+
+
+class WebinarMeetingSpeaker(Base):
+    """Intervention d'une personne dans un webinaire."""
+
+    __tablename__ = "webinar_meeting_speakers"
+    __table_args__ = (
+        UniqueConstraint(
+            "id_webinars",
+            "id_meeting_speakers",
+            name="uq_webinar_meeting_speakers_id_webinars",
+        ),
+        Index("ix_webinar_meeting_speakers_id_meeting_speakers", "id_meeting_speakers"),
+        {"comment": "Intervenants de chaque webinaire."},
+    )
+
+    id_webinar_meeting_speakers: Mapped[int] = mapped_column(
+        Integer, primary_key=True, comment="Identifiant du rattachement."
+    )
+    id_webinars: Mapped[int] = mapped_column(
+        ForeignKey(
+            "webinars.id_webinars",
+            name="fk_webinar_meeting_speakers_id_webinars_webinars",
+            ondelete="CASCADE",
+        ),
+        comment="Webinaire.",
+    )
+    id_meeting_speakers: Mapped[int] = mapped_column(
+        ForeignKey(
+            "meeting_speakers.id_meeting_speakers",
+            name="fk_webinar_meeting_speakers_speaker",
+            ondelete="CASCADE",
+        ),
+        comment="Intervenant.",
+    )
+    sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
     created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
     updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
 

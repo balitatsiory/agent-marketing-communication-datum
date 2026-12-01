@@ -30,6 +30,7 @@ import { CountUp } from '../../../shared/count-up/count-up';
 import { Dialog } from '../../../shared/dialog/dialog';
 import { Icon } from '../../../shared/icon/icon';
 import { Pager } from '../../../shared/pager/pager';
+import { SpeakerStrip } from '../speaker-strip/speaker-strip';
 import { WebinarDetailDialog } from '../webinar-detail/webinar-detail';
 import { WebinarImportDialog } from '../webinar-import/webinar-import';
 import { WebinarStatsDialog } from '../webinar-stats/webinar-stats';
@@ -87,6 +88,7 @@ function lirePreferences(): { view: View; size: number } {
     Pager,
     CountUp,
     Dialog,
+    SpeakerStrip,
     WebinarDetailDialog,
     WebinarImportDialog,
     WebinarStatsDialog,

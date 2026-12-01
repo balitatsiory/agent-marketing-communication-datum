@@ -149,6 +149,30 @@
               </div>
 
               <div>
+                <div class="block">
+                  <span class="label">
+                    Intervenants{{ fiche.speakers.length ? ' · ' + fiche.speakers.length : '' }}
+                  </span>
+                  @for (speaker of fiche.speakers; track speaker.id_meeting_speakers) {
+                    <div class="speaker">
+                      <app-speaker-avatar [name]="speaker.full_name" [photoUrl]="speaker.photo_url" />
+                      <span class="who">
+                        <b>{{ speakerName(speaker) }}</b>
+                        @if (speakerSubtitle(speaker); as line) {
+                          <span>{{ line }}</span>
+                        }
+                      </span>
+                      @if (speaker.status_code === 'to_review') {
+                        <span class="status status-draft">{{ speaker.status_label }}</span>
+                      }
+                    </div>
+                  } @empty {
+                    <p class="cap">
+                      Aucun intervenant.{{ canManage() ? ' Ils se choisissent avec « Modifier ».' : '' }}
+                    </p>
+                  }
+                </div>
+
                 @if (fiche.join_url) {
                   <div class="block">
                     <span class="label">Lien de la séance</span>

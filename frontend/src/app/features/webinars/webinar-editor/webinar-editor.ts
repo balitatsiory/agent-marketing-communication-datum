@@ -26,6 +26,7 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Dialog } from '../../../shared/dialog/dialog';
 import { Icon } from '../../../shared/icon/icon';
+import { SpeakerPicker } from '../speaker-picker/speaker-picker';
 import { VisualPicker } from '../visual-picker/visual-picker';
 import { longSchedule } from '../webinar-format';
 
@@ -73,7 +74,7 @@ type BooleanSetting =
 @Component({
   selector: 'app-webinar-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, Dialog, VisualPicker],
+  imports: [RouterLink, Topbar, Icon, Dialog, VisualPicker, SpeakerPicker],
   templateUrl: './webinar-editor.html',
   styleUrl: './webinar-editor.scss',
 })
@@ -108,6 +109,7 @@ export class WebinarEditor implements OnInit {
   protected readonly title = signal('');
   protected readonly description = signal('');
   protected readonly categories = signal<ReadonlySet<string>>(new Set());
+  protected readonly speakerIds = signal<readonly number[]>([]);
   protected readonly date = signal('');
   protected readonly time = signal('');
   protected readonly duration = signal<number | null>(60);
@@ -248,6 +250,7 @@ export class WebinarEditor implements OnInit {
     this.title.set(fiche.title);
     this.description.set(fiche.description ?? '');
     this.categories.set(new Set(fiche.categories.map((c) => c.code)));
+    this.speakerIds.set(fiche.speakers.map((speaker) => speaker.id_meeting_speakers));
     const debut = fiche.starts_at ? new Date(fiche.starts_at).toISOString() : '';
     this.date.set(debut.slice(0, 10));
     this.time.set(debut && fiche.is_time_known ? debut.slice(11, 16) : '');
@@ -329,6 +332,7 @@ export class WebinarEditor implements OnInit {
     const manuel = this.linkMode() === 'manual';
     const commun: WebinarInput = {
       category_codes: [...this.categories()],
+      speaker_ids: this.speakerIds(),
       registration_mode: this.registrationMode(),
       ...(this.registrationMode() === 'external'
         ? { registration_url: this.registrationUrl().trim() || null }

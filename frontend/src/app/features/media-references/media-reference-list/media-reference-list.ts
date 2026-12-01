@@ -12,6 +12,8 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { MediaApi, MediaReferenceDto } from '../../../core/api/media.api';
+import { MeetingSpeakersApi, SpeakerDto } from '../../../core/api/meeting-speakers.api';
+import { matchesSpeaker, speakerName } from '../../../core/models/speaker';
 import {
   MediaReferenceNature,
   MediaReferenceView,
@@ -25,7 +27,10 @@ import {
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
+import { PersonReferenceGrid } from '../person-reference-grid/person-reference-grid';
 
+/** Nature sous laquelle les intervenants sont présentés. */
+const PERSON_NATURE = 'personne';
 const TAILLE_PAGE = 200;
 const LIEN_ACCEPTE = /^https:\/\/\S+$/i;
 /** Attente après la dernière frappe avant de charger l'aperçu d'un lien. */
@@ -52,11 +57,15 @@ type SourceMediaReference = 'bibliotheque' | 'importer';
  * - ou en important directement un nouveau fichier : le client enchaîne alors
  *   `POST /api/v1/media` puis `POST /api/v1/media-references` sans inventer de
  *   route combinée côté serveur.
+ *
+ * Les intervenants (`/api/v1/meeting-speakers`) s'affichent comme personnes,
+ * avec ou sans photo ; leur référence ne se montre donc pas une seconde fois
+ * dans la grille.
  */
 @Component({
   selector: 'app-media-reference-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon],
+  imports: [RouterLink, Topbar, Icon, PersonReferenceGrid],
   templateUrl: './media-reference-list.html',
   styleUrl: './media-reference-list.scss',
   host: {
@@ -67,6 +76,7 @@ type SourceMediaReference = 'bibliotheque' | 'importer';
 })
 export class MediaReferenceList {
   private readonly api = inject(MediaApi);
+  private readonly speakersApi = inject(MeetingSpeakersApi);
   private readonly session = inject(Session);
   private readonly premierChampModale =
     viewChild<ElementRef<HTMLElement>>('premierChampModale');
@@ -76,6 +86,7 @@ export class MediaReferenceList {
   private readonly naturesBrutes = signal<readonly MediaReferenceNature[]>([]);
   private readonly referencesBrutes = signal<readonly MediaReferenceDto[]>([]);
   private readonly bibliotheque = signal<readonly MediaView[]>([]);
+  private readonly speakers = signal<readonly SpeakerDto[]>([]);
 
   protected readonly chargement = signal(true);
   protected readonly enCours = signal(false);
@@ -148,23 +159,38 @@ export class MediaReferenceList {
       .map((dto) => toMediaReferenceView(dto, mediasParId, naturesParCode));
   });
 
+  /** Références hors photos d'intervenants, montrées par leur carte de personne. */
+  private readonly autresReferences = computed<readonly MediaReferenceView[]>(() => {
+    const photos = new Set(this.speakers().map((speaker) => speaker.id_media_references));
+    return this.references().filter((ref) => !photos.has(ref.idMediaReferences));
+  });
+
   protected readonly optionsFiltreNature = computed(() => {
-    const toutes = this.references();
+    const autres = this.autresReferences();
+    const personnes = this.speakers().length;
     return [
-      { code: 'tous', label: 'Toutes', count: toutes.length },
+      { code: 'tous', label: 'Toutes', count: autres.length + personnes },
       ...this.natures().map((nature) => ({
         code: nature.code,
         label: nature.label,
-        count: toutes.filter((r) => r.natureCode === nature.code).length,
+        count:
+          autres.filter((r) => r.natureCode === nature.code).length +
+          (nature.code === PERSON_NATURE ? personnes : 0),
       })),
     ];
+  });
+
+  protected readonly intervenants = computed<readonly SpeakerDto[]>(() => {
+    const nature = this.filtreNature();
+    if (nature !== 'tous' && nature !== PERSON_NATURE) return [];
+    return this.speakers().filter((speaker) => matchesSpeaker(speaker, this.recherche()));
   });
 
   protected readonly resultats = computed<readonly MediaReferenceView[]>(() => {
     const nature = this.filtreNature();
     const terme = this.recherche().trim().toLowerCase();
 
-    return this.references().filter((ref) => {
+    return this.autresReferences().filter((ref) => {
       if (nature !== 'tous' && ref.natureCode !== nature) return false;
       if (!terme) return true;
       return (
@@ -253,19 +279,47 @@ export class MediaReferenceList {
     this.chargement.set(true);
     this.erreur.set(null);
     try {
-      const [naturesDto, refsPage, mediasPage] = await Promise.all([
-        this.api.natures(),
-        this.api.listReferences({ page: 1, size: TAILLE_PAGE }, false),
-        this.api.list({ page: 1, size: TAILLE_PAGE }, true),
-      ]);
-      this.naturesBrutes.set(naturesDto.map(toMediaReferenceNature));
-      this.referencesBrutes.set(refsPage.items);
-      this.bibliotheque.set(mediasPage.items.map(toMediaView));
+      await this.lire();
     } catch (erreur) {
       this.erreur.set(traduireErreurMedia(erreur));
     } finally {
       this.chargement.set(false);
     }
+  }
+
+  private async lire(): Promise<void> {
+    const [naturesDto, refsPage, mediasPage, speakers] = await Promise.all([
+      this.api.natures(),
+      this.api.listReferences({ page: 1, size: TAILLE_PAGE }, false),
+      this.api.list({ page: 1, size: TAILLE_PAGE }, true),
+      this.speakersApi.listAll(),
+    ]);
+    this.naturesBrutes.set(naturesDto.map(toMediaReferenceNature));
+    this.referencesBrutes.set(refsPage.items);
+    this.bibliotheque.set(mediasPage.items.map(toMediaView));
+    this.speakers.set(speakers);
+  }
+
+  /** Relit tout sans repasser par l'écran de chargement : les saisies en cours restent. */
+  private async actualiser(): Promise<void> {
+    try {
+      await this.lire();
+    } catch (erreur) {
+      this.erreur.set(traduireErreurMedia(erreur));
+    }
+  }
+
+  protected async apresPhoto(speaker: SpeakerDto): Promise<void> {
+    this.avis.set(`La photo de ${speakerName(speaker)} est enregistrée.`);
+    // La carte change tout de suite ; la référence et son média suivent.
+    this.speakers.update((tous) =>
+      tous.map((s) => (s.id_meeting_speakers === speaker.id_meeting_speakers ? speaker : s)),
+    );
+    await this.actualiser();
+  }
+
+  protected ouvrirReference(idMediaReferences: number): void {
+    this.detailId.set(idMediaReferences);
   }
 
   protected recharger(): void {
@@ -490,6 +544,8 @@ export class MediaReferenceList {
             ? `Référence « ${modifiee.label} » mise à jour. Sa nouvelle image est enregistrée.`
             : `Référence « ${modifiee.label} » mise à jour.`,
         );
+        // La référence est peut-être la photo d'un intervenant.
+        if (imageRemplacee) await this.actualiser();
       }
     } catch (erreur) {
       this.erreurModale.set(traduireErreurMedia(erreur));
@@ -546,6 +602,7 @@ export class MediaReferenceList {
       this.avis.set(
         `La qualité de référence a été retirée pour « ${reference.label} ». Le fichier reste dans la médiathèque.`,
       );
+      await this.actualiser();
     } catch (erreur) {
       this.erreur.set(traduireErreurMedia(erreur));
     } finally {

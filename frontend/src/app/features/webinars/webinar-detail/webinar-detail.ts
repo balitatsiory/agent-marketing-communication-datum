@@ -19,11 +19,13 @@ import {
   WebinarReferenceDto,
   WebinarsApi,
 } from '../../../core/api/webinars.api';
+import { speakerName, speakerSubtitle } from '../../../core/models/speaker';
 import { Session } from '../../../core/services/session';
 import { Dialog } from '../../../shared/dialog/dialog';
 import { downloadFile, fileSlug } from '../../../shared/download';
 import { Icon } from '../../../shared/icon/icon';
 import { Pager } from '../../../shared/pager/pager';
+import { SpeakerAvatar } from '../../../shared/speaker-avatar/speaker-avatar';
 import { RegistrationChart } from '../registration-chart/registration-chart';
 import {
   ANOMALY_LABELS,
@@ -83,7 +85,7 @@ function valeurReglage(nom: string, valeur: string | number | boolean): string {
 @Component({
   selector: 'app-webinar-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Dialog, Icon, Pager, RegistrationChart],
+  imports: [DatePipe, RouterLink, Dialog, Icon, Pager, RegistrationChart, SpeakerAvatar],
   templateUrl: './webinar-detail.html',
   styleUrl: './webinar-detail.scss',
 })
@@ -101,6 +103,8 @@ export class WebinarDetailDialog {
   protected readonly longSchedule = longSchedule;
   protected readonly statusModifier = statusModifier;
   protected readonly publicFormUrl = publicFormUrl;
+  protected readonly speakerName = speakerName;
+  protected readonly speakerSubtitle = speakerSubtitle;
 
   protected readonly canManage = computed(() => this.session.has('manage_webinars'));
   protected readonly canCreateMeetings = computed(() =>
