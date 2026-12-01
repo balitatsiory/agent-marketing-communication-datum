@@ -202,6 +202,13 @@
 .version-hint {
   margin: 0;
 }
+.field-error {
+  color: var(--danger, #dc2626);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 
 /* Zone principale */
 .prompts-main {

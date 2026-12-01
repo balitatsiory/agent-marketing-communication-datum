@@ -232,12 +232,17 @@
 <!-- Réglages liés à une version : cartes et pop-up -->
 <ng-template #links let-prompt>
   @if (
+    prompt.task_code === 'reference_media_usage' ||
     prompt.id_ai_prompts_system ||
     prompt.id_publication_types ||
     prompt.id_ai_models_default ||
     prompt.linked_templates_count
   ) {
     <dl class="pc-links">
+      @if (prompt.task_code === 'reference_media_usage') {
+        <dt>Nature</dt>
+        <dd>{{ prompt.media_nature_label ?? 'Toutes (par défaut)' }}</dd>
+      }
       @if (prompt.id_ai_prompts_system) {
         <dt>Prompt système</dt>
         <dd [class.is-warn]="prompt.is_system_prompt_deleted">
@@ -366,6 +371,14 @@
             }
           </h3>
           <p class="sub">Tâche : <b>{{ selectedTask()?.label }}</b></p>
+          @if (isReferenceTask()) {
+            <p class="field-hint">
+              Variables : <code class="var-pill" ngNonBindable>{{medias}}</code>
+              <code class="var-pill" ngNonBindable>{{nature}}</code>
+              <code class="var-pill" ngNonBindable>{{nombre}}</code>
+              <code class="var-pill" ngNonBindable>{{sujet}}</code>
+            </p>
+          }
         </div>
         <button type="button" class="btn btn-sm" (click)="showEditorModal.set(false)">
           <app-icon name="close" size="sm" />
@@ -416,7 +429,28 @@
             </select>
           </div>
 
-          @if (!isSystemKind()) {
+          @if (isReferenceTask()) {
+            <div class="field">
+              <label for="prompt-nature">Nature de média</label>
+              <select
+                id="prompt-nature"
+                class="input"
+                [ngModel]="formNatureId()"
+                (ngModelChange)="changeNature($event)"
+              >
+                <option [ngValue]="null">Toutes les natures (consigne par défaut)</option>
+                @for (nature of natureChoices(); track nature.id_media_reference_natures) {
+                  <option [ngValue]="nature.id_media_reference_natures">{{ nature.label }}</option>
+                }
+              </select>
+              <span class="field-hint">
+                Ajoutée au visuel quand un média de cette nature est joint. Sans consigne propre,
+                une nature reçoit la consigne par défaut, s'il y en a une.
+              </span>
+            </div>
+          }
+
+          @if (!isSystemKind() && !isReferenceTask()) {
             <div class="field">
               <label for="prompt-system">Prompt système lié</label>
               <select
@@ -461,7 +495,21 @@
                   <option [ngValue]="choice.id">{{ choice.label }}</option>
                 }
               </select>
-              <span class="field-hint">Seuls les modèles activés dans Modèles IA sont proposés.</span>
+              @if (modelsError(); as error) {
+                <span class="field-hint field-error" role="alert">
+                  Catalogue indisponible : {{ error }}
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="modelsLoading()"
+                    (click)="loadModels()"
+                  >
+                    Réessayer
+                  </button>
+                </span>
+              } @else {
+                <span class="field-hint">Seuls les modèles activés dans Modèles IA sont proposés.</span>
+              }
             </div>
           }
         </div>

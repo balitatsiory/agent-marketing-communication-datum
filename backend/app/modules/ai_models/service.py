@@ -39,6 +39,7 @@ from app.modules.ai_models.constants import (
     PROMPT_KIND_SYSTEM,
     PROMPT_KIND_TEMPLATE,
     PROMPT_TASK_OUTPUT_MODALITY,
+    PROMPT_TASK_REFERENCE_MEDIA,
     PROMPT_TASKS_META,
     PROMPT_TASKS_READ_BY_GENERATION,
     TASK_CODES,
@@ -94,6 +95,7 @@ from app.modules.ai_models.schemas import (
     PublicationVisualGenerationRequest,
     PublicationVisualGenerationResponse,
     LanguageRead,
+    MediaNatureRead,
     PublicationTypeRead,
 )
 from app.modules.media.models import Media, MediaReference, MediaReferenceNature
@@ -1599,6 +1601,7 @@ class _ReferencesPrompts:
     system_prompts: dict[int, AiPrompt]
     models: dict[int, AiModel]
     linked_templates: dict[int, int]
+    natures: dict[int, MediaReferenceNature]
 
 
 async def _charger_references_prompts(
@@ -1636,7 +1639,10 @@ async def _charger_references_prompts(
             if id_systeme is not None:
                 gabarits_lies[id_systeme] = total
 
+    natures = (await session.execute(select(MediaReferenceNature))).scalars().all()
+
     return _ReferencesPrompts(
+        natures={n.id_media_reference_natures: n for n in natures},
         languages={langue.id_languages: langue for langue in languages},
         publication_types={t.id_publication_types: t for t in publication_types},
         system_prompts=lies,
@@ -1652,6 +1658,7 @@ def _prompt_to_read(
     systeme = references.system_prompts.get(p.id_ai_prompts_system or 0)
     type_publication = references.publication_types.get(p.id_publication_types or 0)
     modele = references.models.get(p.id_ai_models_default or 0)
+    nature = references.natures.get(p.id_media_reference_natures or 0)
     return AiPromptRead(
         id_ai_prompts=p.id_ai_prompts,
         prompt_kind=p.prompt_kind,  # type: ignore[arg-type]
@@ -1673,6 +1680,8 @@ def _prompt_to_read(
         id_ai_models_default=p.id_ai_models_default,
         default_model_name=modele.name if modele else None,
         is_default_model_enabled=modele.is_enabled if modele else True,
+        id_media_reference_natures=p.id_media_reference_natures,
+        media_nature_label=nature.label if nature else None,
         linked_templates_count=references.linked_templates.get(p.id_ai_prompts, 0),
         created_by_name=_nom_utilisateur(auteur),
         created_at=p.created_at,
@@ -1750,6 +1759,8 @@ async def _verifier_prompt_systeme_lie(
                 AiPrompt.prompt_kind == PROMPT_KIND_SYSTEM,
                 AiPrompt.deleted_at.is_(None),
             )
+            # Verrou partagé : un archivage simultané attend la fin de cette transaction.
+            .with_for_update(key_share=True)
         )
     ).scalar_one_or_none()
     if systeme is None:
@@ -1758,6 +1769,43 @@ async def _verifier_prompt_systeme_lie(
         raise _refus("Le prompt système lié doit appartenir à la même tâche que le gabarit.")
     if systeme.id_languages != id_langue:
         raise _refus("Le prompt système lié doit être dans la même langue que le gabarit.")
+
+
+async def _exiger_lien_vivant(session: AsyncSession, gabarit: AiPrompt | dict[str, Any]) -> None:
+    """Refuse la mise en service d'un gabarit dont le prompt système lié est archivé.
+
+    Le lien archivé reste lisible dans l'historique ; il faut le changer ou le retirer
+    pour que le gabarit passe en service.
+    """
+    if isinstance(gabarit, dict):
+        genre, id_systeme = gabarit["prompt_kind"], gabarit["id_ai_prompts_system"]
+    else:
+        genre, id_systeme = gabarit.prompt_kind, gabarit.id_ai_prompts_system
+    if genre != PROMPT_KIND_TEMPLATE or id_systeme is None:
+        return
+    systeme = await session.get(AiPrompt, id_systeme)
+    if systeme is None or systeme.deleted_at is not None:
+        raise ApiError(
+            "conflict",
+            "Le prompt système lié à ce gabarit a été supprimé. "
+            "Changez ou retirez ce lien avant de le mettre en service.",
+            status_code=409,
+        )
+
+
+async def _verifier_nature_media(
+    session: AsyncSession, prompt_kind: str, task_code: str, id_nature: int | None
+) -> None:
+    """Les consignes des médias se saisissent en gabarit ; la nature ne sert qu'à elles."""
+    if task_code == PROMPT_TASK_REFERENCE_MEDIA and prompt_kind != PROMPT_KIND_TEMPLATE:
+        raise _refus("Les consignes des médias de référence se saisissent en gabarit.")
+    if id_nature is None:
+        return
+    if task_code != PROMPT_TASK_REFERENCE_MEDIA:
+        raise _refus("Une nature de média ne se choisit que pour les consignes des médias.")
+    nature = await session.get(MediaReferenceNature, id_nature)
+    if nature is None or not nature.is_enabled:
+        raise _refus("Cette nature de média n'est pas proposée.")
 
 
 async def _verifier_type_publication(session: AsyncSession, id_type: int) -> None:
@@ -1783,15 +1831,21 @@ async def _verifier_modele_par_defaut(
 
 
 async def _retirer_du_service(
-    session: AsyncSession, prompt_kind: str, task_code: str, id_langue: int, id_par: int
+    session: AsyncSession,
+    prompt_kind: str,
+    task_code: str,
+    id_langue: int,
+    id_par: int,
+    id_nature: int | None = None,
 ) -> None:
-    """Libère la place « en service » d'une tâche pour une langue."""
+    """Libère la place « en service » d'une tâche, d'une langue et d'une nature de média."""
     await session.execute(
         update(AiPrompt)
         .where(
             AiPrompt.prompt_kind == prompt_kind,
             AiPrompt.task_code == task_code,
             AiPrompt.id_languages == id_langue,
+            AiPrompt.id_media_reference_natures.is_not_distinct_from(id_nature),
             AiPrompt.deleted_at.is_(None),
             AiPrompt.is_default.is_(True),
         )
@@ -1808,6 +1862,9 @@ async def _ajouter_version(
             select(func.coalesce(func.max(AiPrompt.version_number), 0)).where(
                 AiPrompt.prompt_kind == champs["prompt_kind"],
                 AiPrompt.task_code == champs["task_code"],
+                AiPrompt.id_media_reference_natures.is_not_distinct_from(
+                    champs["id_media_reference_natures"]
+                ),
             )
         )
     ).scalar_one()
@@ -1818,6 +1875,7 @@ async def _ajouter_version(
             champs["task_code"],
             champs["id_languages"],
             id_par,
+            champs["id_media_reference_natures"],
         )
     version = AiPrompt(
         **champs,
@@ -1841,6 +1899,7 @@ _CHAMPS_COPIES = (
     "id_ai_prompts_system",
     "id_publication_types",
     "id_ai_models_default",
+    "id_media_reference_natures",
 )
 
 # Ce qui change le texte envoyé au modèle : le modifier crée une version.
@@ -1850,6 +1909,7 @@ _CHAMPS_VERSIONNES = (
     "id_ai_prompts_system",
     "id_publication_types",
     "id_ai_models_default",
+    "id_media_reference_natures",
 )
 
 
@@ -1861,7 +1921,20 @@ async def lister_options_prompts(session: AsyncSession) -> AiPromptOptionsRead:
     """Listes de choix des écrans Prompts."""
     languages = await referentials_service.list_languages(session)
     publication_types = await referentials_service.list_publication_types(session)
+    natures = (
+        (
+            await session.execute(
+                select(MediaReferenceNature).order_by(
+                    MediaReferenceNature.sort_order,
+                    MediaReferenceNature.id_media_reference_natures,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
     return AiPromptOptionsRead(
+        media_natures=[MediaNatureRead.model_validate(n, from_attributes=True) for n in natures],
         languages=[LanguageRead.model_validate(la, from_attributes=True) for la in languages],
         publication_types=[
             PublicationTypeRead.model_validate(t, from_attributes=True) for t in publication_types
@@ -1903,6 +1976,7 @@ async def lister_taches_prompts(
             is_read_by_generation=meta["code"] in PROMPT_TASKS_READ_BY_GENERATION,
         )
         for meta in PROMPT_TASKS_META
+        if meta.get("kind", prompt_kind) == prompt_kind
     ]
 
 
@@ -1950,7 +2024,11 @@ async def creer_prompt(
         "id_ai_prompts_system": donnees.id_ai_prompts_system,
         "id_publication_types": donnees.id_publication_types,
         "id_ai_models_default": donnees.id_ai_models_default,
+        "id_media_reference_natures": donnees.id_media_reference_natures,
     }
+    await _verifier_nature_media(
+        session, donnees.prompt_kind, donnees.task_code, donnees.id_media_reference_natures
+    )
     liens = (
         donnees.id_ai_prompts_system,
         donnees.id_publication_types,
@@ -2028,7 +2106,12 @@ async def _appliquer_modification(
     if donnees.id_languages is not None and donnees.id_languages != source.id_languages:
         demandes["id_languages"] = await _langue_choisie(session, donnees.id_languages)
     # Pour un lien, « absent » et « null » diffèrent : null le retire.
-    for champ in ("id_ai_prompts_system", "id_publication_types", "id_ai_models_default"):
+    for champ in (
+        "id_ai_prompts_system",
+        "id_publication_types",
+        "id_ai_models_default",
+        "id_media_reference_natures",
+    ):
         if champ in donnees.model_fields_set:
             demandes[champ] = getattr(donnees, champ)
 
@@ -2047,6 +2130,10 @@ async def _appliquer_modification(
         await _verifier_prompt_systeme_lie(
             session, id_systeme, source.task_code, demandes["id_languages"]
         )
+    if change("id_media_reference_natures"):
+        await _verifier_nature_media(
+            session, source.prompt_kind, source.task_code, demandes["id_media_reference_natures"]
+        )
     if demandes["id_publication_types"] is not None and change("id_publication_types"):
         await _verifier_type_publication(session, demandes["id_publication_types"])
     if demandes["id_ai_models_default"] is not None and change("id_ai_models_default"):
@@ -2059,8 +2146,14 @@ async def _appliquer_modification(
         if not (activer or change("title") or change("description")):
             return source.id_ai_prompts
         if activer:
+            await _exiger_lien_vivant(session, source)
             await _retirer_du_service(
-                session, source.prompt_kind, source.task_code, source.id_languages, id_par
+                session,
+                source.prompt_kind,
+                source.task_code,
+                source.id_languages,
+                id_par,
+                source.id_media_reference_natures,
             )
             source.is_default = True
         source.title = demandes["title"]
@@ -2075,6 +2168,8 @@ async def _appliquer_modification(
         if donnees.is_default is not None
         else source.is_default and meme_langue
     )
+    if en_service:
+        await _exiger_lien_vivant(session, demandes)
     nouvelle = await _ajouter_version(session, demandes, en_service=en_service, id_par=id_par)
 
     if (
@@ -2109,8 +2204,14 @@ async def activer_prompt_par_defaut(
     """Met ce prompt en service pour sa tâche et sa langue."""
     prompt = await _get_prompt(session, id_prompt)
     if not prompt.is_default:
+        await _exiger_lien_vivant(session, prompt)
         await _retirer_du_service(
-            session, prompt.prompt_kind, prompt.task_code, prompt.id_languages, par.id_users
+            session,
+            prompt.prompt_kind,
+            prompt.task_code,
+            prompt.id_languages,
+            par.id_users,
+            prompt.id_media_reference_natures,
         )
         prompt.is_default = True
         prompt.id_users_changed_by = par.id_users
@@ -2124,6 +2225,13 @@ async def supprimer_prompt(
     """Archive (soft-delete) un prompt/gabarit."""
     prompt = await _get_prompt(session, id_prompt)
     if prompt.prompt_kind == PROMPT_KIND_SYSTEM:
+        # Verrou exclusif avant le décompte : un gabarit en cours de création qui
+        # cite ce prompt est vu, ou attend la fin de cet archivage.
+        await session.execute(
+            select(AiPrompt.id_ai_prompts)
+            .where(AiPrompt.id_ai_prompts == id_prompt)
+            .with_for_update()
+        )
         references = await _charger_references_prompts(session, [prompt])
         if references.linked_templates.get(prompt.id_ai_prompts):
             raise ConflictError(
@@ -2301,6 +2409,69 @@ def _interpoler_gabarit(texte: str, variables: dict[str, str]) -> tuple[str, lis
         return UNFILLED_VARIABLE_TEXT
 
     return _VARIABLE_RE.sub(remplacer, texte), non_remplies
+
+
+async def _consignes_medias_reference(
+    session: AsyncSession,
+    groupes: dict[int, tuple[str, list[str]]],
+    langue: str,
+    variables: dict[str, str],
+) -> tuple[list[str], list[str]]:
+    """Consignes facultatives selon la nature des médias de référence joints.
+
+    Pour chaque nature présente : la consigne en service dans la langue demandée, sinon
+    en français ; à défaut, celle sans nature (par défaut) ; à défaut, rien. Renvoie les
+    textes remplis et les variables restées vides.
+    """
+    languages = await referentials_service.list_languages(session)
+    francaise = referentials_service.find_language(
+        languages, referentials_service.DEFAULT_LANGUAGE_CODE
+    )
+    demandee = referentials_service.find_language(languages, langue) or francaise
+    preferences = list(
+        dict.fromkeys(la.id_languages for la in (demandee, francaise) if la is not None)
+    )
+    en_service = (
+        (
+            await session.execute(
+                select(AiPrompt).where(
+                    AiPrompt.task_code == PROMPT_TASK_REFERENCE_MEDIA,
+                    AiPrompt.is_default.is_(True),
+                    AiPrompt.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    par_place = {(p.id_languages, p.id_media_reference_natures): p for p in en_service}
+
+    textes: list[str] = []
+    non_remplies: list[str] = []
+    for id_nature, (nature, medias) in groupes.items():
+        consigne = next(
+            (
+                par_place[(la, cible)]
+                for cible in (id_nature, None)
+                for la in preferences
+                if (la, cible) in par_place
+            ),
+            None,
+        )
+        if consigne is None:
+            continue
+        texte, manquantes = _interpoler_gabarit(
+            consigne.content,
+            {
+                **variables,
+                "medias": ", ".join(medias),
+                "nature": nature,
+                "nombre": str(len(medias)),
+            },
+        )
+        textes.append(texte)
+        non_remplies += [nom for nom in manquantes if nom not in non_remplies]
+    return textes, non_remplies
 
 
 def _extraire_json_bloc(texte: str) -> dict[str, Any]:
@@ -2594,7 +2765,7 @@ async def generer_textes_publication(
     raw_cost = usage.get("cost")
     if isinstance(raw_cost, (int, float)):
         cost_usd = round(float(raw_cost), 7)
-    elif modele is not None:
+    elif modele is not None and modele.openrouter_model_id == effective_model_id:
         cost_usd = round(
             prompt_tok * _to_float(modele.pricing_prompt)
             + comp_tok * _to_float(modele.pricing_completion),
@@ -2698,31 +2869,8 @@ async def generer_visuel_publication(
             400,
         )
 
-    assign, modele = await _get_task_assignment_with_model(session, TASK_IMAGE_GENERATION)
+    assign, modele_tache = await _get_task_assignment_with_model(session, TASK_IMAGE_GENERATION)
     prompts = await _resoudre_prompts_generation(session, "image_generation", donnees.language)
-    modele = prompts.modele_gabarit or modele
-    override_model_id = (donnees.model_id or "").strip() or None
-    if override_model_id is not None:
-        modele_override = (
-            await session.execute(
-                select(AiModel).where(AiModel.openrouter_model_id == override_model_id)
-            )
-        ).scalar_one_or_none()
-        if modele_override is not None:
-            modele = modele_override
-
-    effective_model_id = override_model_id or (modele.openrouter_model_id if modele else None)
-    if effective_model_id is None:
-        raise ApiError(
-            "ai_model_not_assigned",
-            "Aucun modèle IA n'est affecté à la tâche « Génération d'image ». Configurez-le dans Modèles IA v2.",
-            400,
-        )
-    effective_model_name = (
-        modele.name
-        if modele is not None and modele.openrouter_model_id == effective_model_id
-        else effective_model_id
-    )
     effective_effort = (
         donnees.reasoning_effort
         if donnees.reasoning_effort is not None
@@ -2741,6 +2889,8 @@ async def generer_visuel_publication(
     # Résoudre les médias de référence IAGORA (URLs R2 + descriptions)
     ref_urls: list[str] = []
     ref_notes: list[str] = []
+    # nature -> (libellé, noms des médias de cette nature)
+    ref_par_nature: dict[int, tuple[str, list[str]]] = {}
     if donnees.reference_media_ids:
         lignes_ref = (
             await session.execute(
@@ -2762,6 +2912,9 @@ async def generer_visuel_publication(
             nature_lbl = nature.label if nature else "Référence"
             desc = f" — {ref.description}" if ref.description else ""
             ref_notes.append(f"- [{nature_lbl}] {ref.label}{desc}")
+            ref_par_nature.setdefault(ref.id_media_reference_natures, (nature_lbl, []))[1].append(
+                ref.label
+            )
             if stockage is not None:
                 url = stockage.url_publique(media.storage_key)
                 if url and url not in ref_urls:
@@ -2790,6 +2943,16 @@ async def generer_visuel_publication(
     ]
     if ref_notes:
         system_blocks.append("Médias de référence à respecter :\n" + "\n".join(ref_notes))
+    if ref_par_nature and donnees.mode == "create":
+        consignes, manquantes_medias = await _consignes_medias_reference(
+            session, ref_par_nature, donnees.language, tpl_vars
+        )
+        non_remplies += [nom for nom in manquantes_medias if nom not in non_remplies]
+        if consignes:
+            system_blocks.append(
+                "Consignes pour les médias de référence :\n"
+                + "\n".join(f"- {texte}" for texte in consignes)
+            )
 
     if donnees.mode == "retouch":
         user_text = (
@@ -2826,6 +2989,36 @@ async def generer_visuel_publication(
     for u in ref_urls:
         if u not in image_inputs:
             image_inputs.append(u)
+
+    # Le modèle est choisi une fois les images connues : celui du gabarit ne sert que
+    # s'il sait les lire, sinon la tâche garde le sien.
+    modele = modele_tache
+    if prompts.modele_gabarit is not None and (
+        not image_inputs or "image" in (prompts.modele_gabarit.input_modalities_json or ["text"])
+    ):
+        modele = prompts.modele_gabarit
+    override_model_id = (donnees.model_id or "").strip() or None
+    if override_model_id is not None:
+        modele_override = (
+            await session.execute(
+                select(AiModel).where(AiModel.openrouter_model_id == override_model_id)
+            )
+        ).scalar_one_or_none()
+        if modele_override is not None:
+            modele = modele_override
+
+    effective_model_id = override_model_id or (modele.openrouter_model_id if modele else None)
+    if effective_model_id is None:
+        raise ApiError(
+            "ai_model_not_assigned",
+            "Aucun modèle IA n'est affecté à la tâche « Génération d'image ». Configurez-le dans Modèles IA v2.",
+            400,
+        )
+    effective_model_name = (
+        modele.name
+        if modele is not None and modele.openrouter_model_id == effective_model_id
+        else effective_model_id
+    )
 
     if image_inputs:
         content_parts: list[dict[str, Any]] = [{"type": "text", "text": user_text}]
@@ -2893,7 +3086,7 @@ async def generer_visuel_publication(
     raw_cost = usage.get("cost")
     if isinstance(raw_cost, (int, float)):
         cost_usd = round(float(raw_cost), 7)
-    elif modele is not None:
+    elif modele is not None and modele.openrouter_model_id == effective_model_id:
         prompt_tok = _to_int(usage.get("prompt_tokens"))
         comp_tok = _to_int(usage.get("completion_tokens"))
         cost_usd = round(

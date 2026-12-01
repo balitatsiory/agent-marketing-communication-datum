@@ -19,6 +19,7 @@ from app.modules.ai_models.models import (
     AiTaskAssignment,
     OpenRouterApiKey,
 )
+from app.modules.media.models import Media, MediaReference, MediaReferenceNature
 from app.modules.referentials.models import Language, PublicationType
 from tests.conftest import entete
 
@@ -82,18 +83,55 @@ class Api:
         ).scalar_one()
 
     async def modele(
-        self, identifiant: str, sorties: tuple[str, ...] = ("text",), active: bool = True
+        self,
+        identifiant: str,
+        sorties: tuple[str, ...] = ("text",),
+        active: bool = True,
+        entrees: tuple[str, ...] = ("text",),
+        tarif: str | None = None,
     ) -> int:
         modele = AiModel(
             openrouter_model_id=identifiant,
             name=identifiant.upper(),
             provider_slug="essai",
+            input_modalities_json=list(entrees),
             output_modalities_json=list(sorties),
+            pricing_prompt=tarif,
+            pricing_completion=tarif,
             is_enabled=active,
         )
         self.session.add(modele)
         await self.session.flush()
         return modele.id_ai_models
+
+    async def nature(self, code: str) -> int:
+        return (
+            await self.session.execute(
+                select(MediaReferenceNature.id_media_reference_natures).where(
+                    MediaReferenceNature.code == code
+                )
+            )
+        ).scalar_one()
+
+    async def reference(self, nom: str, nature: str) -> int:
+        """Un média de référence de cette nature, tel que le générateur le propose."""
+        media = Media(
+            storage_key=f"essai/{nom}.png",
+            file_type="image/png",
+            source="generated",
+            display_name=nom,
+            size_bytes=10,
+        )
+        self.session.add(media)
+        await self.session.flush()
+        reference = MediaReference(
+            id_media=media.id_media,
+            id_media_reference_natures=await self.nature(nature),
+            label=nom,
+        )
+        self.session.add(reference)
+        await self.session.flush()
+        return reference.id_media_references
 
     async def preparer_generation(self) -> None:
         """Une clé Standard factice et un modèle affecté à chaque génération."""
@@ -120,9 +158,13 @@ class Api:
                 affectation.id_ai_models = id_modele
         await self.session.flush()
 
-    async def generer_textes(self, **champs: Any) -> tuple[dict[str, Any], str, str, str]:
+    async def generer_textes(
+        self, usage: dict[str, Any] | None = None, **champs: Any
+    ) -> tuple[dict[str, Any], str, str, str]:
         """Génère et renvoie la réponse, le message système, le message utilisateur, le modèle."""
-        faux = AsyncMock(return_value={"choices": [{"message": {"content": "{}"}}]})
+        faux = AsyncMock(
+            return_value={"choices": [{"message": {"content": "{}"}}], "usage": usage or {}}
+        )
         with patch(APPEL, new=faux):
             reponse = await self.client.post(
                 f"{BASE}/generation/texts",
@@ -134,8 +176,12 @@ class Api:
         systeme, utilisateur = envoi["messages"]
         return reponse.json(), systeme["content"], utilisateur["content"], envoi["model"]
 
-    async def generer_visuel(self, **champs: Any) -> tuple[str, str, str]:
-        faux = AsyncMock(return_value={"choices": [{"message": {"images": [IMAGE]}}]})
+    async def generer_visuel(
+        self, usage: dict[str, Any] | None = None, **champs: Any
+    ) -> tuple[str, str, str]:
+        faux = AsyncMock(
+            return_value={"choices": [{"message": {"images": [IMAGE]}}], "usage": usage or {}}
+        )
         with patch(APPEL, new=faux):
             reponse = await self.client.post(
                 f"{BASE}/generation/visual",
@@ -477,7 +523,9 @@ async def test_l_anglais_prefere_son_prompt_systeme_au_lien_du_gabarit_francais(
 
 async def test_la_retouche_suit_aussi_le_modele_du_gabarit(api: Api) -> None:
     await api.preparer_generation()
-    id_modele = await api.modele("essai/image-du-gabarit", ("image", "text"))
+    id_modele = await api.modele(
+        "essai/image-du-gabarit", ("image", "text"), entrees=("text", "image")
+    )
     await api.cree(
         task_code="image_generation",
         content="Visuel {{ratio}}",
@@ -587,6 +635,269 @@ async def test_les_taches_disent_si_la_generation_les_lit(api: Api) -> None:
     assert {code for code, t in taches.items() if t["is_read_by_generation"]} == {
         "publication_description",
         "image_generation",
+        "reference_media_usage",
     }
     assert taches["publication_description"]["default_language_codes"] == ["fr"]
     assert taches["rag_synthesis"]["default_language_codes"] == []
+
+
+# --- Retours de revue (PR 44) -----------------------------------------------
+
+
+async def test_un_modele_de_gabarit_qui_ne_lit_pas_les_images_cede_la_place(api: Api) -> None:
+    await api.preparer_generation()
+    texte_seul = await api.modele("essai/image-sans-entree", ("image",), entrees=("text",))
+    await api.cree(
+        task_code="image_generation",
+        content="Visuel {{ratio}}",
+        id_ai_models_default=texte_seul,
+        is_default=True,
+    )
+
+    _, _, sans_image = await api.generer_visuel()
+    _, _, retouche = await api.generer_visuel(
+        mode="retouch", retouch_instruction="Plus clair", source_image_url=IMAGE
+    )
+
+    assert sans_image == "essai/image-sans-entree"
+    assert retouche == "essai/image-affecte"
+
+
+async def test_le_cout_n_est_estime_que_pour_le_modele_appele(api: Api) -> None:
+    await api.preparer_generation()
+    cher = await api.modele("essai/cher", tarif="0.01")
+    await api.cree(content="x", id_ai_models_default=cher, is_default=True)
+    usage = {"prompt_tokens": 100, "completion_tokens": 50}
+
+    reponse_gabarit, *_ = await api.generer_textes(usage=usage)
+    reponse_inconnu, *_ = await api.generer_textes(usage=usage, model_id="ailleurs/inconnu")
+
+    assert reponse_gabarit["cost_usd"] == pytest.approx(1.5)
+    # Un modèle absent du catalogue ne reçoit pas le tarif du gabarit.
+    assert reponse_inconnu["cost_usd"] == 0.0
+
+
+async def _gabarit_lie_a_un_systeme_archive(api: Api) -> dict[str, Any]:
+    """Un gabarit hors service dont le prompt système lié est ensuite archivé."""
+    systeme = await api.cree(prompt_kind="system", content="Rôle")
+    gabarit = await api.cree(content="Texte", id_ai_prompts_system=systeme["id_ai_prompts"])
+    supprime = await api.client.delete(
+        f"{BASE}/prompts/{systeme['id_ai_prompts']}", headers=api.entetes
+    )
+    assert supprime.status_code == 204, supprime.text
+    return gabarit
+
+
+async def test_un_gabarit_au_lien_archive_ne_passe_pas_en_service(api: Api) -> None:
+    gabarit = await _gabarit_lie_a_un_systeme_archive(api)
+
+    par_activation = await api.client.post(
+        f"{BASE}/prompts/{gabarit['id_ai_prompts']}/set-default", headers=api.entetes
+    )
+    par_modification = await api.modifier(gabarit["id_ai_prompts"], is_default=True)
+    par_nouvelle_version = await api.modifier(
+        gabarit["id_ai_prompts"], content="Autre texte", is_default=True
+    )
+
+    assert [r.status_code for r in (par_activation, par_modification, par_nouvelle_version)] == [
+        409,
+        409,
+        409,
+    ]
+    assert "supprimé" in par_activation.json()["error"]["message"]
+    assert (await api.en_service("template", "publication_description"))["id_ai_prompts"] != (
+        gabarit["id_ai_prompts"]
+    )
+
+
+async def test_le_lien_archive_reste_lisible_et_se_retire_pour_mettre_en_service(
+    api: Api,
+) -> None:
+    gabarit = await _gabarit_lie_a_un_systeme_archive(api)
+
+    lu = next(
+        p
+        for p in await api.lister("template", "publication_description")
+        if p["id_ai_prompts"] == gabarit["id_ai_prompts"]
+    )
+    sans_lien = await api.modifie(
+        gabarit["id_ai_prompts"], id_ai_prompts_system=None, is_default=True
+    )
+
+    assert lu["is_system_prompt_deleted"] is True
+    assert sans_lien["is_default"] is True
+    assert sans_lien["id_ai_prompts_system"] is None
+
+
+# --- Consignes des médias de référence --------------------------------------
+
+CONSIGNES = "reference_media_usage"
+
+
+async def test_les_consignes_de_depart_existent_pour_les_logos_et_les_personnes(api: Api) -> None:
+    consignes = await api.lister("template", CONSIGNES)
+
+    assert {c["media_nature_label"]: c["is_default"] for c in consignes} == {
+        "Logo": True,
+        "Personne": True,
+    }
+    assert {c["language_code"] for c in consignes} == {"fr"}
+    assert {c["version_number"] for c in consignes} == {1}
+
+
+async def test_cette_tache_n_existe_que_pour_les_gabarits(api: Api) -> None:
+    gabarits = await api.client.get(
+        f"{BASE}/prompts/tasks", params={"kind": "template"}, headers=api.entetes
+    )
+    systemes = await api.client.get(
+        f"{BASE}/prompts/tasks", params={"kind": "system"}, headers=api.entetes
+    )
+    refus = await api.creer(prompt_kind="system", task_code=CONSIGNES)
+
+    tache = next(t for t in gabarits.json() if t["code"] == CONSIGNES)
+    assert tache["is_read_by_generation"] is True
+    assert CONSIGNES not in [t["code"] for t in systemes.json()]
+    assert refus.status_code == 422
+
+
+async def test_la_nature_ne_se_choisit_que_pour_ces_consignes(api: Api) -> None:
+    logo = await api.nature("logo")
+
+    refus = [
+        await api.creer(id_media_reference_natures=logo),
+        await api.creer(task_code=CONSIGNES, id_media_reference_natures=999_999),
+        await api.modifier(
+            (await api.en_service("template", "publication_description"))["id_ai_prompts"],
+            id_media_reference_natures=logo,
+        ),
+    ]
+
+    assert [r.status_code for r in refus] == [422, 422, 422]
+
+
+async def test_chaque_nature_a_sa_serie_de_versions_et_sa_version_en_service(api: Api) -> None:
+    logo = await api.nature("logo")
+    personne = await api.nature("personne")
+    v1_logo = next(
+        c for c in await api.lister("template", CONSIGNES) if c["media_nature_label"] == "Logo"
+    )
+
+    v2_logo = await api.modifie(v1_logo["id_ai_prompts"], content="Logos : {{medias}}")
+    v3_personne = await api.cree(
+        task_code=CONSIGNES, content="Gens : {{medias}}", id_media_reference_natures=personne
+    )
+
+    assert v2_logo["version_number"] == 2
+    assert v2_logo["id_media_reference_natures"] == logo
+    # La série des personnes continue la sienne, sans se mélanger à celle des logos.
+    assert v3_personne["version_number"] == 2
+    assert v3_personne["is_default"] is False
+    en_service = [c for c in await api.lister("template", CONSIGNES) if c["is_default"]]
+    assert sorted(c["media_nature_label"] for c in en_service) == ["Logo", "Personne"]
+    assert next(c for c in en_service if c["media_nature_label"] == "Logo")["version_number"] == 2
+
+
+async def test_la_base_garde_une_consigne_en_service_par_nature(api: Api) -> None:
+    logo = await api.nature("logo")
+    francais = await api.langue("fr")
+    with pytest.raises(IntegrityError):
+        await api.session.execute(
+            text(
+                "INSERT INTO ai_prompts (prompt_kind, task_code, title, version_number, content,"
+                " is_default, id_languages, id_media_reference_natures) VALUES ('template',"
+                " 'reference_media_usage', 'x', 99, 'x', true, :langue, :nature)"
+            ),
+            {"langue": francais, "nature": logo},
+        )
+
+
+async def test_les_consignes_s_ajoutent_selon_la_nature_des_medias_joints(api: Api) -> None:
+    await api.preparer_generation()
+    partenaires = [
+        await api.reference("Logo Acme", "logo"),
+        await api.reference("Logo Beta", "logo"),
+    ]
+    animateur = await api.reference("Dr Rakoto", "personne")
+
+    systeme, utilisateur, _ = await api.generer_visuel(
+        reference_media_ids=[*partenaires, animateur]
+    )
+
+    assert "Consignes pour les médias de référence" in systeme
+    assert "Les logos fournis (Logo Acme, Logo Beta) sont ceux de partenaires" in systeme
+    assert "doivent tous apparaître sur le flyer de « Atelier data »" in systeme
+    assert "Les photos fournies (Dr Rakoto) montrent les animateurs ou intervenants" in systeme
+    assert "{{" not in systeme + utilisateur
+    # La liste des médias existante reste, avec les noms.
+    assert "[Logo] Logo Acme" in systeme
+
+
+async def test_sans_consigne_pour_la_nature_rien_n_est_ajoute(api: Api) -> None:
+    await api.preparer_generation()
+    lieu = await api.reference("Salle Nord", "lieu")
+
+    systeme, _, _ = await api.generer_visuel(reference_media_ids=[lieu])
+    sans_media, _, _ = await api.generer_visuel()
+
+    assert "Consignes pour les médias de référence" not in systeme
+    assert "[Lieu] Salle Nord" in systeme
+    assert "Consignes pour les médias de référence" not in sans_media
+
+
+async def test_une_consigne_sans_nature_sert_aux_natures_sans_consigne_propre(api: Api) -> None:
+    await api.preparer_generation()
+    await api.cree(
+        task_code=CONSIGNES, content="Intégrer {{nombre}} élément(s) : {{medias}}.", is_default=True
+    )
+    lieu = await api.reference("Salle Nord", "lieu")
+    logo = await api.reference("Logo Acme", "logo")
+
+    systeme, _, _ = await api.generer_visuel(reference_media_ids=[lieu, logo])
+
+    assert "Intégrer 1 élément(s) : Salle Nord." in systeme
+    # Le logo garde sa consigne propre, pas celle par défaut.
+    assert "Les logos fournis (Logo Acme)" in systeme
+    assert "Intégrer 1 élément(s) : Logo Acme." not in systeme
+
+
+async def test_une_consigne_archivee_n_est_plus_ajoutee(api: Api) -> None:
+    await api.preparer_generation()
+    logo = await api.reference("Logo Acme", "logo")
+    consigne = next(
+        c for c in await api.lister("template", CONSIGNES) if c["media_nature_label"] == "Logo"
+    )
+    supprime = await api.client.delete(
+        f"{BASE}/prompts/{consigne['id_ai_prompts']}", headers=api.entetes
+    )
+
+    systeme, _, _ = await api.generer_visuel(reference_media_ids=[logo])
+
+    assert supprime.status_code == 204
+    assert "Consignes pour les médias de référence" not in systeme
+
+
+async def test_la_retouche_n_ajoute_pas_de_consigne_de_medias(api: Api) -> None:
+    await api.preparer_generation()
+    logo = await api.reference("Logo Acme", "logo")
+
+    systeme, _, _ = await api.generer_visuel(
+        mode="retouch",
+        retouch_instruction="Plus clair",
+        source_image_url=IMAGE,
+        reference_media_ids=[logo],
+    )
+
+    assert "Consignes pour les médias de référence" not in systeme
+    assert "[Logo] Logo Acme" in systeme
+
+
+async def test_les_options_listent_les_natures_de_medias(api: Api) -> None:
+    corps = (await api.client.get(f"{BASE}/prompts/options", headers=api.entetes)).json()
+
+    assert [n["code"] for n in corps["media_natures"]] == [
+        "logo",
+        "personne",
+        "lieu",
+        "objet",
+        "fond",
+    ]

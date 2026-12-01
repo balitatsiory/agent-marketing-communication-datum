@@ -291,19 +291,34 @@ class AiPrompt(Base):
             "AND id_publication_types IS NULL AND id_ai_models_default IS NULL)",
             name="liens_reserves_aux_gabarits",
         ),
-        UniqueConstraint(
+        CheckConstraint(
+            "id_media_reference_natures IS NULL "
+            "OR (prompt_kind = 'template' AND task_code = 'reference_media_usage')",
+            name="nature_reservee_aux_consignes_medias",
+        ),
+        CheckConstraint(
+            "task_code <> 'reference_media_usage' OR prompt_kind = 'template'",
+            name="consignes_medias_reservees_aux_gabarits",
+        ),
+        # Une série de versions par nature ; les nulls comptent comme une valeur.
+        Index(
+            "uq_ai_prompts_version",
             "prompt_kind",
             "task_code",
+            "id_media_reference_natures",
             "version_number",
-            name="uq_ai_prompts_kind_task_version",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
         ),
         Index(
             "uq_ai_prompts_defaut_actif",
             "prompt_kind",
             "task_code",
             "id_languages",
+            "id_media_reference_natures",
             unique=True,
             postgresql_where=text("is_default IS TRUE AND deleted_at IS NULL"),
+            postgresql_nulls_not_distinct=True,
         ),
         Index("ix_ai_prompts_kind_task", "prompt_kind", "task_code"),
         {
@@ -349,6 +364,16 @@ class AiPrompt(Base):
             ondelete="SET NULL",
         ),
         comment="Gabarit seulement : modele a employer a la place de celui de la tache.",
+    )
+    id_media_reference_natures: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "media_reference_natures.id_media_reference_natures",
+            name="fk_ai_prompts_media_reference_nature",
+        ),
+        comment=(
+            "Gabarit de consignes des medias de reference seulement : nature de media "
+            "visee. Vide : consigne par defaut pour les natures sans consigne propre."
+        ),
     )
     id_users_created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id_users", name="fk_ai_prompts_id_users_created_by_users")

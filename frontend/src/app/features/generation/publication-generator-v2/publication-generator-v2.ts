@@ -418,6 +418,7 @@ export class PublicationGeneratorV2 {
 
   /** Les prompts et le modèle du gabarit dépendent de la langue. */
   protected async changeLanguage(language: string): Promise<void> {
+    const previousLanguage = this.language();
     this.language.set(language);
     const seq = ++this.contextSeq;
     try {
@@ -434,7 +435,11 @@ export class PublicationGeneratorV2 {
       this.aiContext.set(ctx);
       this.aiContextError.set(null);
     } catch (err) {
-      if (seq === this.contextSeq) this.aiContextError.set(toApiError(err).message);
+      if (seq === this.contextSeq) {
+        // Le contexte affiché reste celui de la langue précédente : on y revient.
+        this.language.set(previousLanguage);
+        this.aiContextError.set(toApiError(err).message);
+      }
     }
   }
 
@@ -448,17 +453,21 @@ export class PublicationGeneratorV2 {
 
   private async chargerContexteIA(): Promise<void> {
     this.loadingModels.set(true);
+    // Un changement de langue pendant le chargement rend ce contexte caduc.
+    const seq = ++this.contextSeq;
     try {
       const [ctx, enabledModels] = await Promise.all([
         this.openRouterApi.generationContext(this.language()),
         this.openRouterApi.listModels({ enabledOnly: true }).catch(() => [] as readonly AiModelDto[]),
       ]);
-      this.aiContext.set(ctx);
-      this.aiContextError.set(null);
-      this.selectedTextModelId.set(ctx.text_model.model_id ?? '');
-      this.selectedTextEffort.set(ctx.text_model.reasoning_effort ?? '');
-      this.selectedImageModelId.set(ctx.image_model.model_id ?? '');
-      this.selectedImageEffort.set(ctx.image_model.reasoning_effort ?? '');
+      if (seq === this.contextSeq) {
+        this.aiContext.set(ctx);
+        this.aiContextError.set(null);
+        this.selectedTextModelId.set(ctx.text_model.model_id ?? '');
+        this.selectedTextEffort.set(ctx.text_model.reasoning_effort ?? '');
+        this.selectedImageModelId.set(ctx.image_model.model_id ?? '');
+        this.selectedImageEffort.set(ctx.image_model.reasoning_effort ?? '');
+      }
 
       if (enabledModels.length > 0) {
         this.availableModels.set(enabledModels);
@@ -469,7 +478,7 @@ export class PublicationGeneratorV2 {
         this.availableModels.set(allModels);
       }
     } catch (err) {
-      this.aiContextError.set(toApiError(err).message);
+      if (seq === this.contextSeq) this.aiContextError.set(toApiError(err).message);
     } finally {
       this.loadingModels.set(false);
     }

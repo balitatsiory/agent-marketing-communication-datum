@@ -7,6 +7,10 @@ Correction IA-5 du plan par modules.
   le prompt système lié, le type de publication et le modèle par défaut.
 - La version « en service » devient unique par (nature, tâche, langue) au lieu
   de (nature, tâche).
+- Nouvelle tâche `reference_media_usage` : consignes facultatives sur ce que le
+  visuel doit faire des médias de référence, une par nature de média (logo,
+  personne…). Gabarits seulement. Les numéros de version se comptent alors par
+  nature, et la version en service est unique par nature aussi.
 
 Les prompts existants sont tous en français : ils reçoivent cette langue.
 
@@ -31,6 +35,36 @@ depends_on: str | Sequence[str] | None = None
 LANGUAGES = (
     ("fr", "Français", 10),
     ("en", "Anglais", 20),
+)
+
+PROMPT_TASK_CODES_BEFORE = (
+    "publication_description",
+    "message_reply",
+    "image_generation",
+    "image_description",
+    "rag_synthesis",
+    "newsletter_content",
+)
+PROMPT_TASK_CODES_AFTER = (*PROMPT_TASK_CODES_BEFORE, "reference_media_usage")
+
+# Consignes de départ, en français. Une nature absente de la base est ignorée.
+REFERENCE_PROMPTS = (
+    (
+        "logo",
+        "Logos de partenaires",
+        "Ajoutée au visuel quand des logos sont fournis comme médias de référence.",
+        "Les logos fournis ({{medias}}) sont ceux de partenaires de l'entreprise. "
+        "Ils doivent tous apparaître sur le flyer de « {{sujet}} », bien lisibles, "
+        "posés tels quels : ni déformés, ni recolorés, ni rognés.",
+    ),
+    (
+        "personne",
+        "Intervenants et animateurs",
+        "Ajoutée au visuel quand des photos de personnes sont fournies comme médias de référence.",
+        "Les photos fournies ({{medias}}) montrent les animateurs ou intervenants de "
+        "l'événement « {{sujet}} ». Chacune doit apparaître sur le flyer, visage "
+        "reconnaissable et non retouché, avec son nom si celui-ci est connu.",
+    ),
 )
 
 PUBLICATION_TYPES = (
@@ -203,6 +237,43 @@ def upgrade() -> None:
     op.execute("ALTER TABLE ai_prompts ENABLE TRIGGER trg_ai_prompts_updated_at")
     op.alter_column("ai_prompts", "id_languages", existing_type=sa.Integer, nullable=False)
 
+    op.add_column(
+        "ai_prompts",
+        sa.Column(
+            "id_media_reference_natures",
+            sa.Integer,
+            nullable=True,
+            comment=(
+                "Gabarit de consignes des medias de reference seulement : nature de media "
+                "visee. Vide : consigne par defaut pour les natures sans consigne propre."
+            ),
+        ),
+    )
+    op.create_foreign_key(
+        "fk_ai_prompts_media_reference_nature",
+        "ai_prompts",
+        "media_reference_natures",
+        ["id_media_reference_natures"],
+        ["id_media_reference_natures"],
+    )
+    op.drop_constraint("task_code", "ai_prompts", type_="check")
+    op.create_check_constraint(
+        "task_code",
+        "ai_prompts",
+        "task_code IN ('" + "', '".join(PROMPT_TASK_CODES_AFTER) + "')",
+    )
+    op.create_check_constraint(
+        "nature_reservee_aux_consignes_medias",
+        "ai_prompts",
+        "id_media_reference_natures IS NULL "
+        "OR (prompt_kind = 'template' AND task_code = 'reference_media_usage')",
+    )
+    op.create_check_constraint(
+        "consignes_medias_reservees_aux_gabarits",
+        "ai_prompts",
+        "task_code <> 'reference_media_usage' OR prompt_kind = 'template'",
+    )
+
     op.create_foreign_key(
         "fk_ai_prompts_id_languages_languages",
         "ai_prompts",
@@ -243,13 +314,54 @@ def upgrade() -> None:
     op.create_index(
         "uq_ai_prompts_defaut_actif",
         "ai_prompts",
-        ["prompt_kind", "task_code", "id_languages"],
+        ["prompt_kind", "task_code", "id_languages", "id_media_reference_natures"],
         unique=True,
         postgresql_where=sa.text("is_default IS TRUE AND deleted_at IS NULL"),
+        postgresql_nulls_not_distinct=True,
     )
+
+    # Une série de versions par nature : « v1 » des logos et « v1 » des personnes
+    # coexistent. Les nulls comptent comme une valeur, sinon deux « v1 » d'une
+    # tâche sans nature seraient permises.
+    op.drop_constraint("uq_ai_prompts_kind_task_version", "ai_prompts", type_="unique")
+    op.create_index(
+        "uq_ai_prompts_version",
+        "ai_prompts",
+        ["prompt_kind", "task_code", "id_media_reference_natures", "version_number"],
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+    )
+
+    for code, title, description, content in REFERENCE_PROMPTS:
+        op.execute(
+            sa.text(
+                "INSERT INTO ai_prompts (prompt_kind, task_code, title, version_number, content,"
+                " description, is_default, id_languages, id_media_reference_natures)"
+                " SELECT 'template', 'reference_media_usage', :title, 1, :content, :description,"
+                " TRUE, (SELECT id_languages FROM languages WHERE code = 'fr'),"
+                " id_media_reference_natures"
+                " FROM media_reference_natures WHERE code = :code"
+            ).bindparams(title=title, content=content, description=description, code=code)
+        )
 
 
 def downgrade() -> None:
+    op.execute("DELETE FROM ai_prompts WHERE task_code = 'reference_media_usage'")
+    op.drop_index("uq_ai_prompts_version", table_name="ai_prompts")
+    op.create_unique_constraint(
+        "uq_ai_prompts_kind_task_version",
+        "ai_prompts",
+        ["prompt_kind", "task_code", "version_number"],
+    )
+    op.drop_constraint("nature_reservee_aux_consignes_medias", "ai_prompts", type_="check")
+    op.drop_constraint("consignes_medias_reservees_aux_gabarits", "ai_prompts", type_="check")
+    op.drop_constraint("task_code", "ai_prompts", type_="check")
+    op.create_check_constraint(
+        "task_code",
+        "ai_prompts",
+        "task_code IN ('" + "', '".join(PROMPT_TASK_CODES_BEFORE) + "')",
+    )
+
     # L'ancien index n'admet qu'une version en service par (nature, tâche) : on
     # garde la française, à défaut la plus récente.
     op.drop_index("uq_ai_prompts_defaut_actif", table_name="ai_prompts")
@@ -275,6 +387,7 @@ def downgrade() -> None:
 
     op.drop_constraint("liens_reserves_aux_gabarits", "ai_prompts", type_="check")
     for colonne in (
+        "id_media_reference_natures",
         "id_ai_models_default",
         "id_publication_types",
         "id_ai_prompts_system",

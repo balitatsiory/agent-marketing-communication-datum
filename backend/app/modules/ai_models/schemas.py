@@ -18,6 +18,7 @@ PromptTaskCode = Literal[
     "image_description",
     "rag_synthesis",
     "newsletter_content",
+    "reference_media_usage",
 ]
 TaskCode = Literal[
     "text-generation",
@@ -430,11 +431,21 @@ class PublicationTypeRead(BaseModel):
     is_enabled: bool
 
 
+class MediaNatureRead(BaseModel):
+    """Nature de média de référence qu'une consigne peut viser."""
+
+    id_media_reference_natures: int
+    code: str
+    label: str
+    is_enabled: bool
+
+
 class AiPromptOptionsRead(BaseModel):
     """Listes de choix des écrans Prompts."""
 
     languages: list[LanguageRead]
     publication_types: list[PublicationTypeRead]
+    media_natures: list[MediaNatureRead]
 
 
 class AiPromptCreate(BaseModel):
@@ -452,6 +463,7 @@ class AiPromptCreate(BaseModel):
     id_ai_prompts_system: int | None = None
     id_publication_types: int | None = None
     id_ai_models_default: int | None = None
+    id_media_reference_natures: int | None = None
 
 
 class AiPromptUpdate(BaseModel):
@@ -471,6 +483,7 @@ class AiPromptUpdate(BaseModel):
     id_ai_prompts_system: int | None = None
     id_publication_types: int | None = None
     id_ai_models_default: int | None = None
+    id_media_reference_natures: int | None = None
     is_default: bool | None = Field(
         default=None,
         description=(
@@ -507,6 +520,8 @@ class AiPromptRead(BaseModel):
     id_ai_models_default: int | None = None
     default_model_name: str | None = None
     is_default_model_enabled: bool = True
+    id_media_reference_natures: int | None = None
+    media_nature_label: str | None = None
     linked_templates_count: int = 0
     created_by_name: str | None = None
     created_at: datetime

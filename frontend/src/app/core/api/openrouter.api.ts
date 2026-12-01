@@ -15,7 +15,8 @@ export type AiPromptTaskCode =
   | 'image_generation'
   | 'image_description'
   | 'rag_synthesis'
-  | 'newsletter_content';
+  | 'newsletter_content'
+  | 'reference_media_usage';
 export type AiTaskCode =
   | 'text-generation'
   | 'image-description'
@@ -331,9 +332,17 @@ export interface AiPublicationTypeDto {
   readonly is_enabled: boolean;
 }
 
+export interface AiMediaNatureDto {
+  readonly id_media_reference_natures: number;
+  readonly code: string;
+  readonly label: string;
+  readonly is_enabled: boolean;
+}
+
 export interface AiPromptOptionsDto {
   readonly languages: readonly AiLanguageDto[];
   readonly publication_types: readonly AiPublicationTypeDto[];
+  readonly media_natures: readonly AiMediaNatureDto[];
 }
 
 export interface AiPromptDto {
@@ -357,6 +366,9 @@ export interface AiPromptDto {
   readonly id_ai_models_default: number | null;
   readonly default_model_name: string | null;
   readonly is_default_model_enabled: boolean;
+  /** Consignes des médias de référence : nature visée ; vide = consigne par défaut. */
+  readonly id_media_reference_natures: number | null;
+  readonly media_nature_label: string | null;
   /** Prompt système : gabarits en service qui le citent. */
   readonly linked_templates_count: number;
   readonly created_by_name: string | null;
@@ -375,6 +387,7 @@ export interface AiPromptCreateRequest {
   readonly id_ai_prompts_system?: number | null;
   readonly id_publication_types?: number | null;
   readonly id_ai_models_default?: number | null;
+  readonly id_media_reference_natures?: number | null;
 }
 
 /** Champ absent : inchangé. Lien à `null` : retiré. */
@@ -386,6 +399,7 @@ export interface AiPromptUpdateRequest {
   readonly id_ai_prompts_system?: number | null;
   readonly id_publication_types?: number | null;
   readonly id_ai_models_default?: number | null;
+  readonly id_media_reference_natures?: number | null;
   readonly is_default?: boolean;
   readonly repoint_linked_templates?: boolean;
 }

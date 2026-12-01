@@ -11,7 +11,7 @@ migration 0017 : `alembic check` échoue sur le moindre écart.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Identity, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,7 +27,9 @@ class Language(Base):
         {"comment": "Langues proposees pour un contenu. Referentiel commun a plusieurs modules."},
     )
 
-    id_languages: Mapped[int] = mapped_column(Integer, primary_key=True, comment="Identifiant.")
+    id_languages: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
     code: Mapped[str] = mapped_column(String(10), comment="Code ISO : fr, en.")
     label: Mapped[str] = mapped_column(String(80), comment="Libelle affiche.")
     is_enabled: Mapped[bool] = mapped_column(
@@ -54,7 +56,7 @@ class PublicationType(Base):
     )
 
     id_publication_types: Mapped[int] = mapped_column(
-        Integer, primary_key=True, comment="Identifiant."
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
     )
     code: Mapped[str] = mapped_column(
         String(40), comment="Code technique lu par le code Python. Ne change jamais."

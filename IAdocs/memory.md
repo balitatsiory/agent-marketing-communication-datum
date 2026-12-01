@@ -102,6 +102,7 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 01/12 | Prompts : changer le texte, la langue ou un lien **crée une version** ; titre et description se mettent à jour sur place | on doit pouvoir relire le texte qui a produit un contenu |
 | 01/12 | Une version **en service par tâche et par langue** ; la génération retombe sur le français | `languages` et `publication_types` ouvrent le socle commun (migration `0017`) |
 | 01/12 | Une variable de prompt non remplie devient **« [non précisé] »**, avec la consigne de ne rien inventer | un `{{...}}` brut partait au modèle |
+| 01/12 | **Consignes des médias de référence** : une consigne facultative par nature de média (tâche `reference_media_usage`, gabarits seulement), ajoutée au visuel quand un média de cette nature est joint ; à défaut, la consigne sans nature ; la retouche n'en reçoit pas | « ces logos sont ceux de partenaires et doivent figurer sur le flyer » ; la nature était déjà connue, mais son effet n'était écrit nulle part |
 
 ## 5. Faits vérifiés
 

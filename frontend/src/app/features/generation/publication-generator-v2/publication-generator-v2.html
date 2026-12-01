@@ -199,7 +199,8 @@
         </div>
       }
     </div>
-  } @else if (aiContextError()) {
+  }
+  @if (aiContextError()) {
     <p class="note note-err" role="alert">{{ aiContextError() }}</p>
   }
 

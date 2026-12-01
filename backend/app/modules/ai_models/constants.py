@@ -24,7 +24,11 @@ PROMPT_TASK_CODES = (
     "image_description",
     "rag_synthesis",
     "newsletter_content",
+    "reference_media_usage",
 )
+
+# Tâche dont les gabarits se rangent par nature de média de référence.
+PROMPT_TASK_REFERENCE_MEDIA = "reference_media_usage"
 
 PROMPT_TASKS_META: tuple[dict[str, str], ...] = (
     {
@@ -57,11 +61,25 @@ PROMPT_TASKS_META: tuple[dict[str, str], ...] = (
         "label": "Rédaction Newsletter",
         "description": "Création d'objets, chapeaux et contenus éditoriaux pour les envois email.",
     },
+    {
+        "code": "reference_media_usage",
+        "label": "Médias de référence",
+        "description": (
+            "Ce que le visuel doit faire des médias fournis : logos de partenaires, "
+            "intervenants, lieu… Une consigne par nature de média, ajoutée seulement "
+            "quand un média de cette nature est joint."
+        ),
+        "kind": "template",
+    },
 )
 
 # Tâches dont la génération de publications lit les prompts. Les autres peuvent
 # être administrées, mais rien ne les envoie encore à un modèle.
-PROMPT_TASKS_READ_BY_GENERATION = ("publication_description", "image_generation")
+PROMPT_TASKS_READ_BY_GENERATION = (
+    "publication_description",
+    "image_generation",
+    "reference_media_usage",
+)
 
 # Ce qu'un modèle doit savoir produire pour servir une tâche ; « text » sinon.
 PROMPT_TASK_OUTPUT_MODALITY = {"image_generation": "image"}
