@@ -50,7 +50,7 @@ from app.modules.publications.schemas import (
     ValidatorOptionRead,
 )
 from app.modules.social_accounts import service as social_accounts_service
-from app.modules.social_accounts.constants import STATUT_DECONNECTE
+from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import (
     SocialAccount,
     SocialAccountStatus,
@@ -489,7 +489,7 @@ async def statistiques(session: AsyncSession) -> PublicationStatsRead:
             .where(
                 SocialAccount.deleted_at.is_(None),
                 SocialPlatform.code.in_(("facebook", "instagram")),
-                SocialAccountStatus.code != STATUT_DECONNECTE,
+                SocialAccountStatus.code != STATUT_DEBRANCHE,
             )
         )
     ).scalar_one()
@@ -531,7 +531,7 @@ async def importer_depuis_plateformes(
             .where(
                 SocialAccount.deleted_at.is_(None),
                 SocialPlatform.code.in_(("facebook", "instagram")),
-                SocialAccountStatus.code != STATUT_DECONNECTE,
+                SocialAccountStatus.code != STATUT_DEBRANCHE,
             )
             .order_by(SocialPlatform.sort_order.asc(), SocialAccount.id_social_accounts.asc())
         )
