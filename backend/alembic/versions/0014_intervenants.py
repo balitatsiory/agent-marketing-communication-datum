@@ -13,15 +13,15 @@ pas avoir de référence.
 Les personnes elles-mêmes ne sont pas insérées ici : voir
 `scripts/import_intervenants.py`.
 
-La révision 0013 appartient à la branche « messagerie unifiée », pas encore
-fusionnée. Dès que les deux sont dans `main`, la 0014 doit suivre la 0013
-(`down_revision = "0013"`), quel que soit l'ordre des fusions : la base de
-développement a déjà reçu la 0013.
+Elle suit la 0013 de la branche « messagerie unifiée », dont le fichier est
+repris tel quel ici : la base de développement l'a déjà reçue, et Alembic doit
+le connaître pour aller plus loin. Les deux branches doivent garder ce fichier
+identique.
 
 `set_updated_at()` vient de la migration 0001.
 
 Révision : 0014
-Révision précédente : 0012
+Révision précédente : 0013
 """
 
 from collections.abc import Sequence
@@ -32,7 +32,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "0014"
-down_revision: str | None = "0012"
+down_revision: str | None = "0013"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
