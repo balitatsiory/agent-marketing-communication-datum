@@ -23,6 +23,8 @@ export interface SpeakerCardDto {
 /** La fiche complète d'une personne, avec ses webinaires. */
 export interface SpeakerDto extends SpeakerCardDto {
   readonly code: string;
+  /** Présentation saisie à l'écran, distincte de la description de la photo. */
+  readonly description: string | null;
   readonly name_variants: readonly string[];
   readonly is_name_partial: boolean;
   /** Référence média qui porte la photo. */
@@ -50,6 +52,13 @@ export class MeetingSpeakersApi {
       speakers.push(...result.items);
       if (page >= result.pages) return speakers;
     }
+  }
+
+  /** Enregistre la présentation de la personne ; un texte vide l'efface. */
+  setDescription(idSpeaker: number, description: string): Promise<SpeakerDto> {
+    return firstValueFrom(
+      this.http.patch<SpeakerDto>(`${this.base}/${idSpeaker}`, { description }),
+    );
   }
 
   /**

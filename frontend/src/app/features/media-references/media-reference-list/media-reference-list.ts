@@ -28,6 +28,7 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { PersonReferenceGrid } from '../person-reference-grid/person-reference-grid';
+import { SpeakerDescription } from '../speaker-description/speaker-description';
 
 /** Nature sous laquelle les intervenants sont présentés. */
 const PERSON_NATURE = 'personne';
@@ -65,7 +66,7 @@ type SourceMediaReference = 'bibliotheque' | 'importer';
 @Component({
   selector: 'app-media-reference-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, PersonReferenceGrid],
+  imports: [RouterLink, Topbar, Icon, PersonReferenceGrid, SpeakerDescription],
   templateUrl: './media-reference-list.html',
   styleUrl: './media-reference-list.scss',
   host: {
@@ -206,6 +207,13 @@ export class MediaReferenceList {
     () => this.references().find((r) => r.idMediaReferences === this.detailId()) ?? null,
   );
 
+  /** L'intervenant dont la référence ouverte est la photo, s'il y en a un. */
+  protected readonly intervenantDetail = computed<SpeakerDto | null>(() => {
+    const id = this.referenceDetail()?.idMediaReferences;
+    if (id === undefined) return null;
+    return this.speakers().find((s) => s.id_media_references === id) ?? null;
+  });
+
   protected readonly indexDetail = computed<number>(() => {
     const id = this.detailId();
     if (id === null) return -1;
@@ -312,10 +320,19 @@ export class MediaReferenceList {
   protected async apresPhoto(speaker: SpeakerDto): Promise<void> {
     this.avis.set(`La photo de ${speakerName(speaker)} est enregistrée.`);
     // La carte change tout de suite ; la référence et son média suivent.
+    this.majIntervenant(speaker);
+    await this.actualiser();
+  }
+
+  protected apresDescription(speaker: SpeakerDto): void {
+    this.avis.set(`La description de ${speakerName(speaker)} est enregistrée.`);
+    this.majIntervenant(speaker);
+  }
+
+  private majIntervenant(speaker: SpeakerDto): void {
     this.speakers.update((tous) =>
       tous.map((s) => (s.id_meeting_speakers === speaker.id_meeting_speakers ? speaker : s)),
     );
-    await this.actualiser();
   }
 
   protected ouvrirReference(idMediaReferences: number): void {

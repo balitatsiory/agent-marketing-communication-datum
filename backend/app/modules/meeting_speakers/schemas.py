@@ -1,6 +1,8 @@
 """Formats d'entrée et de sortie du module Intervenants."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.modules.meeting_speakers.constants import DESCRIPTION_MAX
 
 
 class SpeakerCard(BaseModel):
@@ -27,6 +29,7 @@ class SpeakerRead(SpeakerCard):
     """La fiche complète d'une personne."""
 
     code: str
+    description: str | None
     name_variants: list[str]
     is_name_partial: bool
     id_media_references: int | None = Field(
@@ -37,6 +40,16 @@ class SpeakerRead(SpeakerCard):
 
 class SpeakerDirectoryItem(SpeakerRead):
     webinars: list[SpeakerWebinar]
+
+
+class SpeakerUpdate(BaseModel):
+    """Ce qui se saisit sur la fiche d'une personne."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: str | None = Field(
+        ..., max_length=DESCRIPTION_MAX, description="`null` ou vide efface la description."
+    )
 
 
 class SpeakerPhotoReplace(BaseModel):

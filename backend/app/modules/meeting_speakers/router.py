@@ -13,7 +13,11 @@ from app.modules.media.constants import MANAGE_MEDIA, MANAGE_MEDIA_REFERENCE
 from app.modules.media.dependencies import get_host_resolver, get_image_link_transport
 from app.modules.meeting_speakers import directory, service
 from app.modules.meeting_speakers.constants import SpeakerStatus
-from app.modules.meeting_speakers.schemas import SpeakerDirectoryItem, SpeakerPhotoReplace
+from app.modules.meeting_speakers.schemas import (
+    SpeakerDirectoryItem,
+    SpeakerPhotoReplace,
+    SpeakerUpdate,
+)
 from app.modules.users.deps import CurrentUser, require
 from app.modules.users.models import User
 
@@ -39,6 +43,23 @@ async def list_directory(
     status_code: Annotated[SpeakerStatus | None, Query(alias="status")] = None,
 ) -> Page[SpeakerDirectoryItem]:
     return await directory.list_directory(session, storage, pagination, search, status_code)
+
+
+@router.patch(
+    "/{id_meeting_speakers}",
+    response_model=SpeakerDirectoryItem,
+    summary="Modifier la description d'un intervenant",
+    description="Demande le droit « manage_media_reference ».",
+)
+async def set_description(
+    id_meeting_speakers: int,
+    body: SpeakerUpdate,
+    session: SessionDep,
+    storage: StorageDep,
+    _: ReferenceManager,
+) -> SpeakerDirectoryItem:
+    speaker = await service.set_description(session, storage, id_meeting_speakers, body.description)
+    return await directory.get_directory_item(session, speaker)
 
 
 @router.post(

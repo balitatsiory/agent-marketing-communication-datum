@@ -186,13 +186,28 @@ async def set_photo(
     return (await _read_speakers(session, storage, [speaker]))[0]
 
 
+async def set_description(
+    session: AsyncSession, storage: Stockage, id_meeting_speakers: int, description: str | None
+) -> SpeakerRead:
+    """Enregistre la présentation d'une personne. Un texte vide l'efface.
+
+    Raises:
+        NotFoundError: personne inconnue.
+    """
+    speaker = await _load(session, id_meeting_speakers)
+    speaker.description = description or None
+    await session.flush()
+    logger.info("Description de l'intervenant %s enregistrée", id_meeting_speakers)
+    return (await _read_speakers(session, storage, [speaker]))[0]
+
+
 async def save_imported_speaker(
     session: AsyncSession, data: SpeakerData, details: dict[str, Any]
 ) -> tuple[int, SaveOutcome]:
     """Crée la personne, ou met sa fiche à jour d'après le relevé.
 
-    Retrouvée par son code : rejouer un import ne la double pas. La photo n'est
-    jamais touchée.
+    Retrouvée par son code : rejouer un import ne la double pas. La photo et la
+    description ne sont jamais touchées.
     """
     id_status = (
         await session.execute(
@@ -288,6 +303,7 @@ async def _read_speakers(
             SpeakerRead(
                 id_meeting_speakers=speaker.id_meeting_speakers,
                 code=speaker.code,
+                description=speaker.description,
                 full_name=speaker.full_name,
                 honorific=speaker.honorific,
                 organizations=speaker.organizations_json,

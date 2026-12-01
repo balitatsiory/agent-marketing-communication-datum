@@ -1,0 +1,46 @@
+:host,
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.text {
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+  line-height: var(--lh-base);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.text.is-muted {
+  color: var(--muted);
+  font-style: italic;
+}
+.text.is-compact {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.textarea {
+  width: 100%;
+  font-size: var(--t-xs);
+  resize: vertical;
+}
+
+.edit {
+  align-self: flex-start;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.error {
+  font-size: var(--t-xs);
+  color: var(--err);
+}

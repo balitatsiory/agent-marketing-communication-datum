@@ -1,0 +1,39 @@
+@if (editing()) {
+  <form (submit)="$event.preventDefault(); save()">
+    <textarea
+      #field
+      class="textarea"
+      rows="5"
+      maxlength="4000"
+      placeholder="Qui est cette personne ?"
+      [attr.aria-label]="'Description de ' + name(speaker())"
+      [value]="draft()"
+      [disabled]="saving()"
+      (input)="draft.set($any($event.target).value)"
+      (keydown)="onKey($event)"
+    ></textarea>
+    @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+    <div class="actions">
+      <button class="btn btn-sm btn-primary" type="submit" [disabled]="saving()">
+        {{ saving() ? 'Enregistrement…' : 'Enregistrer' }}
+      </button>
+      <button class="btn btn-sm" type="button" [disabled]="saving()" (click)="cancel()">
+        Annuler
+      </button>
+    </div>
+  </form>
+} @else {
+  @if (speaker().description; as text) {
+    <p class="text" [class.is-compact]="compact()" [title]="compact() ? text : ''">{{ text }}</p>
+  } @else if (!compact()) {
+    <p class="text is-muted">Aucune description renseignée.</p>
+  }
+  @if (canEdit()) {
+    <button class="btn btn-sm btn-ghost edit" type="button" (click)="edit()">
+      <app-icon name="pencil" size="sm" />
+      {{ speaker().description ? 'Modifier la description' : 'Ajouter une description' }}
+    </button>
+  }
+}
