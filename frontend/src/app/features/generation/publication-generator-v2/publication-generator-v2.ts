@@ -161,6 +161,7 @@ export class PublicationGeneratorV2 {
 
   protected readonly aiContext = signal<PublicationGenerationContextDto | null>(null);
   protected readonly aiContextError = signal<string | null>(null);
+  private contextSeq = 0;
   protected readonly noticeMessage = signal<string | null>(null);
 
   protected readonly isAiConfigOpen = signal(false);
@@ -415,11 +416,41 @@ export class PublicationGeneratorV2 {
     ]);
   }
 
+  /** Les prompts et le modèle du gabarit dépendent de la langue. */
+  protected async changeLanguage(language: string): Promise<void> {
+    this.language.set(language);
+    const seq = ++this.contextSeq;
+    try {
+      const ctx = await this.openRouterApi.generationContext(language);
+      if (seq !== this.contextSeq) return;
+      const previous = this.aiContext();
+      // Un modèle choisi à la main est gardé ; sinon on suit le nouveau contexte.
+      if (this.selectedTextModelId() === (previous?.text_model.model_id ?? '')) {
+        this.selectedTextModelId.set(ctx.text_model.model_id ?? '');
+      }
+      if (this.selectedImageModelId() === (previous?.image_model.model_id ?? '')) {
+        this.selectedImageModelId.set(ctx.image_model.model_id ?? '');
+      }
+      this.aiContext.set(ctx);
+      this.aiContextError.set(null);
+    } catch (err) {
+      if (seq === this.contextSeq) this.aiContextError.set(toApiError(err).message);
+    }
+  }
+
+  /**
+   * Modèle à imposer au serveur : seulement s'il a été choisi à la main. Sinon le
+   * serveur applique celui du gabarit en service ou de l'affectation.
+   */
+  private modelOverride(selected: string, byDefault: string | null | undefined): string | null {
+    return selected && selected !== byDefault ? selected : null;
+  }
+
   private async chargerContexteIA(): Promise<void> {
     this.loadingModels.set(true);
     try {
       const [ctx, enabledModels] = await Promise.all([
-        this.openRouterApi.generationContext(),
+        this.openRouterApi.generationContext(this.language()),
         this.openRouterApi.listModels({ enabledOnly: true }).catch(() => [] as readonly AiModelDto[]),
       ]);
       this.aiContext.set(ctx);
@@ -669,7 +700,10 @@ export class PublicationGeneratorV2 {
         use_knowledge_base: this.useKnowledgeBase(),
         run_number: runNum,
         angles: [...ANGLES],
-        model_id: this.selectedTextModelId() || null,
+        model_id: this.modelOverride(
+          this.selectedTextModelId(),
+          this.aiContext()?.text_model.model_id,
+        ),
         reasoning_effort: this.activeTextEffort(),
       });
 
@@ -831,7 +865,11 @@ export class PublicationGeneratorV2 {
             ? (sourceVersion.sourceForAi ?? sourceVersion.visual.source)
             : null,
         reference_media_ids: Array.from(this.referenceIds()),
-        model_id: this.selectedImageModelId() || null,
+        language: this.language(),
+        model_id: this.modelOverride(
+          this.selectedImageModelId(),
+          this.aiContext()?.image_model.model_id,
+        ),
         reasoning_effort: this.activeImageEffort(),
       });
 

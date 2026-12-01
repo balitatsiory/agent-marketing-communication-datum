@@ -59,6 +59,16 @@ PROMPT_TASKS_META: tuple[dict[str, str], ...] = (
     },
 )
 
+# Tâches dont la génération de publications lit les prompts. Les autres peuvent
+# être administrées, mais rien ne les envoie encore à un modèle.
+PROMPT_TASKS_READ_BY_GENERATION = ("publication_description", "image_generation")
+
+# Ce qu'un modèle doit savoir produire pour servir une tâche ; « text » sinon.
+PROMPT_TASK_OUTPUT_MODALITY = {"image_generation": "image"}
+
+# Remplace dans un prompt une variable que la génération ne sait pas remplir.
+UNFILLED_VARIABLE_TEXT = "[non précisé]"
+
 PROVIDER_SORTS = ("price", "throughput", "latency", "exacto")
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 

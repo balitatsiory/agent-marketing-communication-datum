@@ -58,9 +58,14 @@
             </div>
             <div class="ti-bottom">
               @if (task.has_default) {
-                <span class="ti-default-dot">● Défaut actif</span>
+                <span class="ti-default-dot">
+                  ● En service · {{ task.default_language_codes.join(', ').toUpperCase() }}
+                </span>
               } @else {
-                <span class="text-muted">Aucun défaut</span>
+                <span class="text-muted">Aucune version en service</span>
+              }
+              @if (!task.is_read_by_generation) {
+                <span class="ti-unread">Non lu par la génération</span>
               }
             </div>
           </button>
@@ -95,6 +100,18 @@
         </div>
       }
 
+      @if (selectedTask(); as task) {
+        @if (!task.is_read_by_generation) {
+          <p class="notice notice-warn" role="note">
+            <app-icon name="warn" size="sm" />
+            <span>
+              La génération ne lit pas les prompts de cette tâche. Les modifier ne change encore
+              rien au contenu produit.
+            </span>
+          </p>
+        }
+      }
+
       @if (loading()) {
         <div class="prompts-grid" aria-busy="true" aria-label="Chargement des gabarits">
           @for (i of [1, 2, 3]; track i) {
@@ -119,8 +136,9 @@
               <div class="pc-head">
                 <div class="pc-badges">
                   <span class="version-badge num">v{{ prompt.version_number }}</span>
+                  <span class="lang-badge">{{ prompt.language_label }}</span>
                   @if (prompt.is_default) {
-                    <span class="status status-published">● Actif par défaut</span>
+                    <span class="status status-published">● En service</span>
                   }
                 </div>
                 <span class="char-badge num" title="Nombre de caractères et estimation tokens">
@@ -136,6 +154,10 @@
               </div>
 
               <div class="pc-preview">{{ prompt.content }}</div>
+
+              <ng-container
+                *ngTemplateOutlet="links; context: { $implicit: prompt }"
+              ></ng-container>
 
               @if (extractVariables(prompt.content); as vars) {
                 @if (vars.length > 0) {
@@ -167,7 +189,7 @@
                 @if (prompt.is_default) {
                   <button type="button" class="btn btn-sm btn-active-default" disabled>
                     <app-icon name="check" size="sm" />
-                    Actif par défaut
+                    En service
                   </button>
                 } @else {
                   <button
@@ -177,14 +199,15 @@
                     (click)="activateDefault(prompt)"
                   >
                     <app-icon name="check" size="sm" />
-                    Activer par défaut
+                    Mettre en service
                   </button>
                 }
 
                 <button
                   type="button"
                   class="btn btn-sm"
-                  title="Modifier ce gabarit"
+                  title="Modifier"
+                  aria-label="Modifier"
                   (click)="openEditModal(prompt)"
                 >
                   <app-icon name="pencil" size="sm" />
@@ -206,6 +229,39 @@
   </div>
 </div>
 
+<!-- Réglages liés à une version : cartes et pop-up -->
+<ng-template #links let-prompt>
+  @if (
+    prompt.id_ai_prompts_system ||
+    prompt.id_publication_types ||
+    prompt.id_ai_models_default ||
+    prompt.linked_templates_count
+  ) {
+    <dl class="pc-links">
+      @if (prompt.id_ai_prompts_system) {
+        <dt>Prompt système</dt>
+        <dd [class.is-warn]="prompt.is_system_prompt_deleted">
+          {{ prompt.system_prompt_label }}{{ prompt.is_system_prompt_deleted ? ' (supprimé)' : '' }}
+        </dd>
+      }
+      @if (prompt.id_publication_types) {
+        <dt>Type</dt>
+        <dd>{{ prompt.publication_type_label }}</dd>
+      }
+      @if (prompt.id_ai_models_default) {
+        <dt>Modèle</dt>
+        <dd [class.is-warn]="!prompt.is_default_model_enabled">
+          {{ prompt.default_model_name }}{{ prompt.is_default_model_enabled ? '' : ' (désactivé)' }}
+        </dd>
+      }
+      @if (prompt.linked_templates_count) {
+        <dt>Cité par</dt>
+        <dd>le gabarit en service</dd>
+      }
+    </dl>
+  }
+</ng-template>
+
 <!-- ==========================================================================
      POP-UP AGRANDI D'UN GABARIT
      ========================================================================== -->
@@ -216,8 +272,9 @@
         <div>
           <div class="pc-badges">
             <span class="version-badge num">v{{ p.version_number }}</span>
+            <span class="lang-badge">{{ p.language_label }}</span>
             @if (p.is_default) {
-              <span class="status status-published">● Actif par défaut</span>
+              <span class="status status-published">● En service</span>
             }
             <span class="char-badge num">
               {{ p.char_count.toLocaleString('fr-FR') }} caractères · ~{{ estimateTokens(p.char_count) }} tokens
@@ -236,6 +293,8 @@
 
       <div class="modal-body modal-scroll">
         <pre class="prompt-full-content">{{ p.content }}</pre>
+
+        <ng-container *ngTemplateOutlet="links; context: { $implicit: p }"></ng-container>
 
         @if (extractVariables(p.content); as vars) {
           @if (vars.length > 0) {
@@ -260,7 +319,7 @@
           </button>
           <button type="button" class="btn btn-sm" (click)="openDuplicateAsNewVersion(p)">
             <app-icon name="plus" size="sm" />
-            Nouvelle version
+            Dupliquer
           </button>
           <button
             type="button"
@@ -280,10 +339,10 @@
               (click)="activateDefault(p)"
             >
               <app-icon name="check" size="sm" />
-              Activer par défaut
+              Mettre en service
             </button>
           } @else {
-            <span class="status status-published">● Actif par défaut</span>
+            <span class="status status-published">● En service</span>
           }
         </div>
       </div>
@@ -300,11 +359,11 @@
       <div class="modal-head">
         <div>
           <h3>
-            {{
-              editingPromptId() === null
-                ? (isSystemKind() ? 'Nouvelle version de prompt système' : 'Nouvelle version de gabarit')
-                : 'Modifier le gabarit'
-            }}
+            @if (editedPrompt(); as edited) {
+              Modifier {{ isSystemKind() ? 'le prompt système' : 'le gabarit' }} v{{ edited.version_number }}
+            } @else {
+              {{ isSystemKind() ? 'Nouvelle version de prompt système' : 'Nouvelle version de gabarit' }}
+            }
           </h3>
           <p class="sub">Tâche : <b>{{ selectedTask()?.label }}</b></p>
         </div>
@@ -342,6 +401,71 @@
           />
         </div>
 
+        <div class="form-grid">
+          <div class="field">
+            <label for="prompt-language">Langue *</label>
+            <select
+              id="prompt-language"
+              class="input"
+              [ngModel]="formLanguageId()"
+              (ngModelChange)="changeLanguage($event)"
+            >
+              @for (language of languageChoices(); track language.id_languages) {
+                <option [ngValue]="language.id_languages">{{ language.label }}</option>
+              }
+            </select>
+          </div>
+
+          @if (!isSystemKind()) {
+            <div class="field">
+              <label for="prompt-system">Prompt système lié</label>
+              <select
+                id="prompt-system"
+                class="input"
+                [ngModel]="formSystemPromptId()"
+                (ngModelChange)="formSystemPromptId.set($event)"
+              >
+                <option [ngValue]="null">Celui en service pour la tâche</option>
+                @for (choice of systemPromptChoices(); track choice.id) {
+                  <option [ngValue]="choice.id">{{ choice.label }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="prompt-type">Type de publication</label>
+              <select
+                id="prompt-type"
+                class="input"
+                [ngModel]="formPublicationTypeId()"
+                (ngModelChange)="formPublicationTypeId.set($event)"
+              >
+                <option [ngValue]="null">Tous les types</option>
+                @for (type of publicationTypeChoices(); track type.id_publication_types) {
+                  <option [ngValue]="type.id_publication_types">{{ type.label }}</option>
+                }
+              </select>
+              <span class="field-hint">Classement : la génération ne filtre pas encore par type.</span>
+            </div>
+
+            <div class="field">
+              <label for="prompt-model">Modèle par défaut</label>
+              <select
+                id="prompt-model"
+                class="input"
+                [ngModel]="formModelId()"
+                (ngModelChange)="formModelId.set($event)"
+              >
+                <option [ngValue]="null">Celui affecté à la tâche</option>
+                @for (choice of modelChoices(); track choice.id) {
+                  <option [ngValue]="choice.id">{{ choice.label }}</option>
+                }
+              </select>
+              <span class="field-hint">Seuls les modèles activés dans Modèles IA sont proposés.</span>
+            </div>
+          }
+        </div>
+
         <div class="field">
           <div class="field-head">
             <label for="prompt-content">Contenu du {{ isSystemKind() ? 'prompt système' : 'gabarit' }} *</label>
@@ -359,14 +483,40 @@
           ></textarea>
         </div>
 
-        @if (editingPromptId() === null) {
+        @if (editedPrompt(); as edited) {
+          <p class="version-hint" role="status">
+            @if (createsVersion()) {
+              L’enregistrement crée une nouvelle version. La v{{ edited.version_number }} est
+              conservée telle quelle.
+            } @else {
+              Le titre et la description se mettent à jour sur la v{{ edited.version_number }}. Modifier
+              le texte ou un réglage créera une nouvelle version.
+            }
+          </p>
+        }
+
+        <label class="checkbox-row">
+          <input
+            type="checkbox"
+            [disabled]="!createsVersion() && !!editedPrompt()?.is_default"
+            [ngModel]="formIsDefault()"
+            (ngModelChange)="formIsDefault.set($event)"
+          />
+          <span>
+            Mettre {{ createsVersion() ? 'cette nouvelle version' : 'cette version' }} en service
+          </span>
+        </label>
+
+        @if (templatesToRepoint() > 0) {
           <label class="checkbox-row">
             <input
               type="checkbox"
-              [ngModel]="formIsDefault()"
-              (ngModelChange)="formIsDefault.set($event)"
+              [ngModel]="formRepoint()"
+              (ngModelChange)="formRepoint.set($event)"
             />
-            <span>Activer immédiatement cette nouvelle version par défaut</span>
+            <span>
+              Utiliser la nouvelle version dans le gabarit en service qui cite celle-ci
+            </span>
           </label>
         }
       </div>

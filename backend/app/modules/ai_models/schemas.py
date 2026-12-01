@@ -408,6 +408,33 @@ class AiPromptTaskRead(BaseModel):
     description: str
     count: int = 0
     has_default: bool = False
+    default_language_codes: list[str] = Field(default_factory=list)
+    is_read_by_generation: bool = False
+
+
+class LanguageRead(BaseModel):
+    """Langue proposée pour une version de prompt."""
+
+    id_languages: int
+    code: str
+    label: str
+    is_enabled: bool
+
+
+class PublicationTypeRead(BaseModel):
+    """Type de publication qu'un gabarit peut viser."""
+
+    id_publication_types: int
+    code: str
+    label: str
+    is_enabled: bool
+
+
+class AiPromptOptionsRead(BaseModel):
+    """Listes de choix des écrans Prompts."""
+
+    languages: list[LanguageRead]
+    publication_types: list[PublicationTypeRead]
 
 
 class AiPromptCreate(BaseModel):
@@ -421,16 +448,40 @@ class AiPromptCreate(BaseModel):
     content: str = Field(..., min_length=1, max_length=30000)
     description: str | None = Field(default=None, max_length=300)
     is_default: bool = False
+    id_languages: int | None = Field(default=None, description="Français si absent.")
+    id_ai_prompts_system: int | None = None
+    id_publication_types: int | None = None
+    id_ai_models_default: int | None = None
 
 
 class AiPromptUpdate(BaseModel):
-    """Modification d'un prompt existant."""
+    """Modification d'un prompt existant.
+
+    Changer le texte, la langue ou un lien crée une nouvelle version et garde
+    l'ancienne. Changer seulement le titre ou la description met la version à
+    jour. Un champ absent reste tel quel ; un lien envoyé à `null` est retiré.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
     title: str | None = Field(default=None, min_length=2, max_length=160)
     content: str | None = Field(default=None, min_length=1, max_length=30000)
     description: str | None = Field(default=None, max_length=300)
+    id_languages: int | None = None
+    id_ai_prompts_system: int | None = None
+    id_publication_types: int | None = None
+    id_ai_models_default: int | None = None
+    is_default: bool | None = Field(
+        default=None,
+        description=(
+            "Mettre la version en service. Absent : une nouvelle version reprend "
+            "l'état de l'ancienne si la langue ne change pas."
+        ),
+    )
+    repoint_linked_templates: bool = Field(
+        default=False,
+        description="Prompt système : les gabarits liés à l'ancienne version prennent la nouvelle.",
+    )
 
 
 class AiPromptRead(BaseModel):
@@ -445,6 +496,18 @@ class AiPromptRead(BaseModel):
     char_count: int
     description: str | None
     is_default: bool
+    id_languages: int
+    language_code: str
+    language_label: str
+    id_ai_prompts_system: int | None = None
+    system_prompt_label: str | None = None
+    is_system_prompt_deleted: bool = False
+    id_publication_types: int | None = None
+    publication_type_label: str | None = None
+    id_ai_models_default: int | None = None
+    default_model_name: str | None = None
+    is_default_model_enabled: bool = True
+    linked_templates_count: int = 0
     created_by_name: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -470,6 +533,7 @@ class ActiveTaskModelSummaryRead(BaseModel):
     model_id: str | None = None
     model_name: str | None = None
     reasoning_effort: ReasoningEffort | None = None
+    is_from_template: bool = False
 
 
 class PublicationGenerationContextRead(BaseModel):
@@ -547,6 +611,7 @@ class PublicationVisualGenerationRequest(BaseModel):
     retouch_instruction: str | None = Field(default=None, max_length=2000)
     source_image_url: str | None = Field(default=None, max_length=12_000_000)
     reference_media_ids: list[int] = Field(default_factory=list, max_length=8)
+    language: str = Field(default="Français", max_length=40)
     model_id: str | None = Field(default=None, max_length=180)
     reasoning_effort: ReasoningEffort | None = None
 

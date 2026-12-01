@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import decrypt_token
+from app.modules.ai_models import openrouter_client
 from app.modules.ai_models.constants import MANAGE_AI_MODELS
 from app.modules.ai_models.models import OpenRouterApiKey
 from app.modules.ai_models.openrouter_client import VerifyKeyResult
