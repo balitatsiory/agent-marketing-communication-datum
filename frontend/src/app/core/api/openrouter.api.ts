@@ -380,6 +380,8 @@ export interface PublicationTextGenerationRequestDto {
   readonly use_knowledge_base: boolean;
   readonly run_number: number;
   readonly angles?: readonly string[];
+  readonly model_id?: string | null;
+  readonly reasoning_effort?: AiReasoningEffort | null;
 }
 
 export interface PublicationTextProposalDto {
@@ -417,6 +419,8 @@ export interface PublicationVisualGenerationRequestDto {
   readonly retouch_instruction?: string | null;
   readonly source_image_url?: string | null;
   readonly reference_media_ids: readonly number[];
+  readonly model_id?: string | null;
+  readonly reasoning_effort?: AiReasoningEffort | null;
 }
 
 export interface PublicationVisualGenerationResponseDto {

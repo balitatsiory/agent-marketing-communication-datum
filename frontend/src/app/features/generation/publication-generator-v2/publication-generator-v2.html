@@ -23,38 +23,175 @@
     </div>
   </div>
 
-  <!-- Bandeau contexte IA actif (modèles, effort, prompts par défaut) -->
+  <!-- Accordéon contexte IA actif : résumé compact + sélection des modèles à utiliser -->
   @if (aiContext(); as ctx) {
-    <div class="ai-ctx-bar">
-      <div class="ai-ctx-pill" [class.is-warn]="!ctx.text_model.model_id">
-        <span class="ai-ctx-k">Texte</span>
-        <b>{{ ctx.text_model.model_name || ctx.text_model.model_id || 'Non affecté' }}</b>
-        @if (ctx.text_model.reasoning_effort) {
-          <span class="tag">effort : {{ ctx.text_model.reasoning_effort }}</span>
-        }
-        @if (ctx.text_system_prompt) {
-          <span class="tag">Prompt v{{ ctx.text_system_prompt.version_number }}</span>
-        }
-        @if (ctx.text_template_prompt) {
-          <span class="tag">Gabarit v{{ ctx.text_template_prompt.version_number }}</span>
-        }
-      </div>
+    <div class="ai-ctx-acc" [class.is-open]="isAiConfigOpen()">
+      <button
+        type="button"
+        class="ai-ctx-acc-head"
+        [attr.aria-expanded]="isAiConfigOpen()"
+        aria-controls="ai-ctx-panel"
+        (click)="toggleAiConfig()"
+      >
+        <div class="ai-ctx-pills">
+          <div class="ai-ctx-pill" [class.is-warn]="!(selectedTextModelId() || ctx.text_model.model_id)">
+            <span class="ai-ctx-k">Texte</span>
+            <b>{{ activeTextModelLabel() }}</b>
+            @if (activeTextEffort(); as eff) {
+              <span class="tag">effort : {{ eff }}</span>
+            }
+            @if (ctx.text_system_prompt) {
+              <span class="tag">Prompt v{{ ctx.text_system_prompt.version_number }}</span>
+            }
+            @if (ctx.text_template_prompt) {
+              <span class="tag">Gabarit v{{ ctx.text_template_prompt.version_number }}</span>
+            }
+          </div>
 
-      <div class="ai-ctx-pill" [class.is-warn]="!ctx.image_model.model_id">
-        <span class="ai-ctx-k">Image</span>
-        <b>{{ ctx.image_model.model_name || ctx.image_model.model_id || 'Non affecté' }}</b>
-        @if (ctx.image_model.reasoning_effort) {
-          <span class="tag">effort : {{ ctx.image_model.reasoning_effort }}</span>
-        }
-        @if (ctx.image_system_prompt) {
-          <span class="tag">Prompt v{{ ctx.image_system_prompt.version_number }}</span>
-        }
-      </div>
+          <div class="ai-ctx-pill" [class.is-warn]="!(selectedImageModelId() || ctx.image_model.model_id)">
+            <span class="ai-ctx-k">Image</span>
+            <b>{{ activeImageModelLabel() }}</b>
+            @if (activeImageEffort(); as eff) {
+              <span class="tag">effort : {{ eff }}</span>
+            }
+            @if (ctx.image_system_prompt) {
+              <span class="tag">Prompt v{{ ctx.image_system_prompt.version_number }}</span>
+            }
+          </div>
 
-      @if (!ctx.has_api_key || !ctx.text_model.model_id) {
-        <a class="btn btn-sm" routerLink="/modeles-ia_v2">Configurer dans Modèles IA v2</a>
+          @if (hasCustomModelSelection()) {
+            <span class="tag tag-custom">Sélection personnalisée</span>
+          }
+        </div>
+
+        <span class="ai-ctx-acc-toggle">
+          <span>{{ isAiConfigOpen() ? 'Masquer' : 'Choisir les modèles' }}</span>
+          <app-icon name="chevron" size="sm" class="ai-ctx-chevron" />
+        </span>
+      </button>
+
+      @if (isAiConfigOpen()) {
+        <div class="ai-ctx-acc-body" id="ai-ctx-panel">
+          <div class="ai-ctx-grid">
+            <div class="ai-ctx-card">
+              <div class="ai-ctx-card-head">
+                <span class="ai-ctx-k">Génération de texte</span>
+                @if (ctx.text_system_prompt || ctx.text_template_prompt) {
+                  <span class="ai-ctx-prompts">
+                    @if (ctx.text_system_prompt) {
+                      Prompt v{{ ctx.text_system_prompt.version_number }}
+                    }
+                    @if (ctx.text_system_prompt && ctx.text_template_prompt) {
+                      ·
+                    }
+                    @if (ctx.text_template_prompt) {
+                      Gabarit v{{ ctx.text_template_prompt.version_number }}
+                    }
+                  </span>
+                }
+              </div>
+
+              <div class="ai-ctx-fields">
+                <label class="ai-ctx-field">
+                  <span>Modèle texte</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedTextModelId()"
+                    (ngModelChange)="selectedTextModelId.set($event)"
+                    [disabled]="loadingModels()"
+                  >
+                    @if (textModelOptions().length === 0) {
+                      <option value="">Aucun modèle disponible</option>
+                    }
+                    @for (m of textModelOptions(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="ai-ctx-field ai-ctx-field-effort">
+                  <span>Effort</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedTextEffort()"
+                    (ngModelChange)="selectedTextEffort.set($event)"
+                  >
+                    @for (opt of effortOptions; track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="ai-ctx-card">
+              <div class="ai-ctx-card-head">
+                <span class="ai-ctx-k">Génération d'image</span>
+                @if (ctx.image_system_prompt || ctx.image_template_prompt) {
+                  <span class="ai-ctx-prompts">
+                    @if (ctx.image_system_prompt) {
+                      Prompt v{{ ctx.image_system_prompt.version_number }}
+                    }
+                    @if (ctx.image_system_prompt && ctx.image_template_prompt) {
+                      ·
+                    }
+                    @if (ctx.image_template_prompt) {
+                      Gabarit v{{ ctx.image_template_prompt.version_number }}
+                    }
+                  </span>
+                }
+              </div>
+
+              <div class="ai-ctx-fields">
+                <label class="ai-ctx-field">
+                  <span>Modèle image</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedImageModelId()"
+                    (ngModelChange)="selectedImageModelId.set($event)"
+                    [disabled]="loadingModels()"
+                  >
+                    @if (imageModelOptions().length === 0) {
+                      <option value="">Aucun modèle image disponible</option>
+                    }
+                    @for (m of imageModelOptions(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="ai-ctx-field ai-ctx-field-effort">
+                  <span>Effort</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedImageEffort()"
+                    (ngModelChange)="selectedImageEffort.set($event)"
+                  >
+                    @for (opt of effortOptions; track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="ai-ctx-acc-foot">
+            <span class="note">
+              Ces modèles seront utilisés pour cette session de génération sans modifier les
+              affectations par défaut.
+            </span>
+            <span class="grow"></span>
+            @if (hasCustomModelSelection()) {
+              <button class="btn btn-sm btn-ghost" type="button" (click)="resetModelSelection()">
+                Rétablir par défaut
+              </button>
+            }
+            <a class="btn btn-sm btn-ghost" routerLink="/admin/prompts/system">Prompts</a>
+            <a class="btn btn-sm" routerLink="/modeles-ia_v2">Modèles IA v2</a>
+          </div>
+        </div>
       }
-      <a class="btn btn-sm btn-ghost" routerLink="/admin/prompts/system">Prompts</a>
     </div>
   } @else if (aiContextError()) {
     <p class="note note-err" role="alert">{{ aiContextError() }}</p>
