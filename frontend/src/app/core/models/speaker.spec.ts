@@ -34,4 +34,10 @@ describe('affichage d’un intervenant', () => {
     expect(matchesSpeaker(speaker, '  ')).toBe(true);
     expect(matchesSpeaker(speaker, 'miranda')).toBe(false);
   });
+
+  it('cherche aussi dans la description', () => {
+    const described = { ...speaker, description: 'Spécialiste des bases de données' };
+    expect(matchesSpeaker(described, 'specialiste')).toBe(true);
+    expect(matchesSpeaker({ ...speaker, description: null }, 'specialiste')).toBe(false);
+  });
 });

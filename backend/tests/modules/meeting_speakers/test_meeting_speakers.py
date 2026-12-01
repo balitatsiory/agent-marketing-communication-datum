@@ -241,6 +241,100 @@ class TestList:
         assert response.status_code == 401
 
 
+class TestDescription:
+    @pytest.fixture
+    async def speaker(
+        self, session: AsyncSession, client: AsyncClient, tokens: dict[str, str]
+    ) -> dict[str, Any]:
+        await run_import(session, person("serge-miranda"))
+        [speaker] = await list_speakers(client, tokens)
+        return speaker
+
+    async def describe(
+        self, client: AsyncClient, tokens: dict[str, str], id_speaker: int, text: str | None
+    ) -> Response:
+        return await client.patch(
+            f"/api/v1/meeting-speakers/{id_speaker}",
+            headers=entete(tokens),
+            json={"description": text},
+        )
+
+    async def test_set_description_trims_and_returns_it_in_the_list(
+        self, client: AsyncClient, tokens: dict[str, str], speaker: dict[str, Any]
+    ) -> None:
+        assert speaker["description"] is None
+
+        response = await self.describe(
+            client, tokens, speaker["id_meeting_speakers"], "  Professeur de big data.\n "
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["description"] == "Professeur de big data."
+        [listed] = await list_speakers(client, tokens)
+        assert listed["description"] == "Professeur de big data."
+
+    @pytest.mark.parametrize("empty", [None, "", "   "])
+    async def test_set_description_empty_erases_it(
+        self,
+        client: AsyncClient,
+        tokens: dict[str, str],
+        speaker: dict[str, Any],
+        empty: str | None,
+    ) -> None:
+        await self.describe(client, tokens, speaker["id_meeting_speakers"], "À effacer.")
+
+        response = await self.describe(client, tokens, speaker["id_meeting_speakers"], empty)
+
+        assert response.status_code == 200, response.text
+        assert response.json()["description"] is None
+
+    async def test_set_description_too_long_is_refused(
+        self, client: AsyncClient, tokens: dict[str, str], speaker: dict[str, Any]
+    ) -> None:
+        response = await self.describe(client, tokens, speaker["id_meeting_speakers"], "a" * 4001)
+
+        assert response.status_code == 422
+
+    async def test_set_description_of_unknown_speaker_is_not_found(
+        self, client: AsyncClient, tokens: dict[str, str]
+    ) -> None:
+        response = await self.describe(client, tokens, 987654, "Personne")
+
+        assert response.status_code == 404
+
+    async def test_set_description_without_reference_right_is_forbidden(
+        self,
+        client: AsyncClient,
+        fabrique_utilisateur,  # type: ignore[no-untyped-def]
+        connexion,  # type: ignore[no-untyped-def]
+        speaker: dict[str, Any],
+    ) -> None:
+        limited = await fabrique_utilisateur(droits=["manage_media", "manage_webinars"])
+
+        response = await self.describe(
+            client, await connexion(limited.email), speaker["id_meeting_speakers"], "Refusé"
+        )
+
+        assert response.status_code == 403
+
+    async def test_import_replayed_keeps_the_description(
+        self,
+        session: AsyncSession,
+        client: AsyncClient,
+        tokens: dict[str, str],
+        speaker: dict[str, Any],
+    ) -> None:
+        await self.describe(client, tokens, speaker["id_meeting_speakers"], "Saisie à la main.")
+
+        await run_import(session, person("serge-miranda", nom="Serge MIRANDA"))
+
+        [updated] = await list_speakers(client, tokens)
+        assert (updated["full_name"], updated["description"]) == (
+            "Serge MIRANDA",
+            "Saisie à la main.",
+        )
+
+
 class TestWebinarSpeakers:
     async def test_create_webinar_keeps_the_chosen_order_without_duplicate(
         self, session: AsyncSession, client: AsyncClient, tokens: dict[str, str]

@@ -13,6 +13,7 @@ import { traduireErreurMedia } from '../../../core/models/media-reference';
 import { speakerName, speakerSubtitle } from '../../../core/models/speaker';
 import { Icon } from '../../../shared/icon/icon';
 import { SpeakerAvatar } from '../../../shared/speaker-avatar/speaker-avatar';
+import { SpeakerDescription } from '../speaker-description/speaker-description';
 
 const ACCEPTED_LINK = /^https:\/\/\S+$/i;
 
@@ -26,7 +27,7 @@ const ACCEPTED_LINK = /^https:\/\/\S+$/i;
 @Component({
   selector: 'app-person-reference-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, SpeakerAvatar],
+  imports: [Icon, SpeakerAvatar, SpeakerDescription],
   templateUrl: './person-reference-grid.html',
   styleUrl: './person-reference-grid.scss',
 })
@@ -36,8 +37,11 @@ export class PersonReferenceGrid {
   readonly speakers = input.required<readonly SpeakerDto[]>();
   /** Saisir un lien demande les droits sur les références et sur les médias. */
   readonly canEdit = input(false);
+  /** La description, elle, ne demande que le droit sur les références. */
+  readonly canDescribe = input(false);
 
   readonly photoSaved = output<SpeakerDto>();
+  readonly descriptionSaved = output<SpeakerDto>();
   readonly referenceOpened = output<number>();
 
   protected readonly name = speakerName;

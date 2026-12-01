@@ -44,6 +44,13 @@
         </div>
       </div>
 
+      <app-speaker-description
+        [compact]="true"
+        [speaker]="speaker"
+        [canEdit]="canDescribe()"
+        (saved)="descriptionSaved.emit($event)"
+      />
+
       @if (!speaker.photo_url || replacing() === id) {
         <form class="link-form" (submit)="$event.preventDefault(); save(speaker)">
           <input

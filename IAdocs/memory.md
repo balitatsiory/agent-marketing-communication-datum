@@ -98,6 +98,7 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 30/11 | La photo est une **référence média de nature « personne »**, portée par `meeting_speakers.id_media_references` (facultative) ; elle se saisit par son lien sur « Médias de référence » | `media_references.id_media` est obligatoire : une personne sans photo ne peut pas avoir de référence |
 | 30/11 | `scripts/import_intervenants.py` est **rejouable** : le fichier fait foi pour la fiche, la photo n'est jamais touchée, et chaque couple (personne, webinaire) n'est rattaché qu'une fois | un intervenant retiré à l'écran ne doit pas revenir |
 | 01/12 | La migration des intervenants est la **`0014`, à la suite de la `0013` de la messagerie**, dont le fichier est repris à l'identique sur la branche | la base de développement est déjà à `0013` : sans ce fichier, `alembic upgrade head` échoue |
+| 01/12 | La **description d'une personne** vit dans `meeting_speakers.description` (migration `0015`), saisie à l'écran ; l'import ne l'écrit pas. `media_references.description` reste le texte destiné au modèle d'image | une personne sans photo doit pouvoir être décrite |
 
 ## 5. Faits vérifiés
 

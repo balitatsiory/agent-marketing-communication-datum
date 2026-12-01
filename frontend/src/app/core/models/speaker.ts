@@ -28,10 +28,21 @@ function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 }
 
-/** Vrai quand le terme figure dans le nom, une fonction ou une organisation. */
-export function matchesSpeaker(speaker: SpeakerCardDto, term: string): boolean {
+/**
+ * Vrai quand le terme figure dans le nom, une fonction, une organisation ou la
+ * description, quand la fiche la porte.
+ */
+export function matchesSpeaker(
+  speaker: SpeakerCardDto & { readonly description?: string | null },
+  term: string,
+): boolean {
   const wanted = fold(term.trim());
   if (!wanted) return true;
-  const searched = [speakerName(speaker), ...speaker.roles, ...speaker.organizations];
+  const searched = [
+    speakerName(speaker),
+    ...speaker.roles,
+    ...speaker.organizations,
+    speaker.description ?? '',
+  ];
   return searched.some((text) => fold(text).includes(wanted));
 }
