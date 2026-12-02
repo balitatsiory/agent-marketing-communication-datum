@@ -59,6 +59,7 @@ export const routes: Routes = [
       {
         path: 'publications/nouvelle',
         title: 'Créer une publication · IAGORA',
+        canActivate: [permissionGuard('create_publications')],
         loadComponent: () =>
           import('./features/generation/publication-composer/publication-composer').then(
             (m) => m.PublicationComposer,

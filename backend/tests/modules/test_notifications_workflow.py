@@ -1,4 +1,6 @@
-"""Tests du cycle complet : publication A -> validation B -> correction -> confirmation/publication."""
+"""Tests du cycle complet : publication A -> validation B -> correction -> approbation -> envoi."""
+
+from datetime import UTC, datetime, timedelta
 
 from httpx import AsyncClient
 
@@ -10,8 +12,15 @@ async def test_cycle_validation_et_notifications(
     fabrique_utilisateur,  # type: ignore[no-untyped-def]
     connexion,  # type: ignore[no-untyped-def]
 ) -> None:
-    user_a = await fabrique_utilisateur(email="alice@iagora.example.com")
-    user_b = await fabrique_utilisateur(email="bob@iagora.example.com")
+    user_a = await fabrique_utilisateur(
+        email="alice@iagora.example.com",
+        droits=["read_publications", "create_publications"],
+    )
+    user_b = await fabrique_utilisateur(
+        email="bob@iagora.example.com",
+        droits=["read_publications", "review_publications"],
+    )
+    demain = (datetime.now(UTC) + timedelta(days=1)).isoformat()
 
     headers_a = entete(await connexion(user_a.email))
     headers_b = entete(await connexion(user_b.email))
@@ -25,7 +34,7 @@ async def test_cycle_validation_et_notifications(
             "caption": "Rejoignez-nous jeudi pour notre masterclass ! #DatumAcademy #IA",
             "format_code": "image",
             "platform_codes": ["instagram", "linkedin"],
-            "scheduled_at": "2026-12-01T15:30:00Z",
+            "scheduled_at": demain,
             "id_users_validator": user_b.id_users,
             "submit_for_validation": True,
         },
@@ -119,24 +128,31 @@ async def test_cycle_validation_et_notifications(
     assert stats_b_resubmit["unread"] == 1
     assert stats_b_resubmit["total"] == 2
 
-    # 6. Utilisateur B confirme et publie.
+    # 6. Utilisateur B approuve. L'envoi n'est pas activé : la publication est
+    # programmée, jamais « publiée », et la notification le dit.
     res_approve = await client.post(
         f"/api/v1/publications/{pub_id}/approve",
         headers=headers_b,
-        json={"publish_now": True, "comment": "Parfait, c'est publié !"},
+        json={"comment": "Parfait, on programme."},
     )
-    assert res_approve.status_code == 200
+    assert res_approve.status_code == 200, res_approve.text
     pub_done = res_approve.json()
-    assert pub_done["status_code"] == "published"
-    assert pub_done["published_at"] is not None
+    assert pub_done["status_code"] == "scheduled"
+    assert pub_done["published_at"] is None
+    assert pub_done["sending_enabled"] is False
+    assert [d["status_code"] for d in pub_done["deliveries"]] == ["pending", "pending"]
 
-    # Utilisateur A reçoit la notification de publication (plateforme instagram).
+    # Utilisateur A reçoit une notification d'approbation, pas de publication.
     stats_a_final = (await client.get("/api/v1/notifications/stats", headers=headers_a)).json()
     assert stats_a_final["total"] == 2
-    assert stats_a_final["internal_count"] == 1
-    assert stats_a_final["platform_count"] == 1
-    assert stats_a_final["by_platform"]["instagram"] == 1
-    assert stats_a_final["by_type"]["publication_published"] == 1
+    assert stats_a_final["internal_count"] == 2
+    assert stats_a_final["by_type"]["publication_approved"] == 1
+    assert "publication_published" not in stats_a_final["by_type"]
+    notifications_a = (await client.get("/api/v1/notifications", headers=headers_a)).json()
+    approbation = next(
+        n for n in notifications_a["items"] if n["notification_type"] == "publication_approved"
+    )
+    assert "n'est pas activé" in approbation["body"]
 
     # 7. Tout marquer comme lu pour A.
     res_read_all = await client.post("/api/v1/notifications/read-all", headers=headers_a)

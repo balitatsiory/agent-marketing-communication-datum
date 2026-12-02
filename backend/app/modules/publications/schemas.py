@@ -38,17 +38,34 @@ class PublicationCreate(BaseModel):
     media_items: list[dict[str, Any]] | None = None
     scheduled_at: datetime | None = None
     id_users_validator: int | None = None
+    id_webinars: int | None = None
+    webinar_role_code: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Rôle de la publication pour le webinaire lié (promotion, compte rendu...).",
+    )
     submit_for_validation: bool = False
 
 
 class PublicationUpdate(BaseModel):
+    """Champs modifiables. Un champ absent reste tel quel ; `id_webinars` et
+    `webinar_role_code` présents (même à `null`) remplacent le lien."""
+
     title: str | None = Field(default=None, min_length=1, max_length=255)
     caption: str | None = None
     captions_by_platform: dict[str, str] | None = None
+    format_code: str | None = Field(default=None, max_length=40)
     platform_codes: list[str] | None = None
     hashtags: list[str] | None = None
+    media_items: list[dict[str, Any]] | None = None
     scheduled_at: datetime | None = None
     id_users_validator: int | None = None
+    id_webinars: int | None = None
+    webinar_role_code: str | None = Field(default=None, max_length=40)
+
+
+class WithdrawInput(BaseModel):
+    comment: str | None = Field(default=None, max_length=2000)
 
 
 class SubmitValidationInput(BaseModel):
@@ -96,10 +113,66 @@ class PublicationSummaryRead(BaseModel):
     updated_at: datetime
 
 
+class PublicationDeliveryRead(BaseModel):
+    """Résultat de l'envoi sur un réseau."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    platform_code: str
+    status_code: str
+    external_post_id: str | None
+    permalink: str | None
+    error_message: str | None
+    attempts: int
+    last_attempt_at: datetime | None
+    published_at: datetime | None
+
+
 class PublicationDetailRead(PublicationSummaryRead):
     captions_by_platform: dict[str, str] | None
     media_items: list[dict[str, Any]] | None
     events: list[PublicationEventRead]
+    id_webinars: int | None = None
+    webinar_title: str | None = None
+    webinar_role_code: str | None = None
+    webinar_role_label: str | None = None
+    deliveries: list[PublicationDeliveryRead] = Field(default_factory=list)
+    sending_enabled: bool = False
+    allowed_actions: list[str] = Field(default_factory=list)
+
+
+class AccountOptionRead(BaseModel):
+    id_social_accounts: int
+    name: str
+
+
+class PlatformOptionRead(BaseModel):
+    """Un réseau sur lequel au moins un compte est raccordé."""
+
+    code: str
+    label: str
+    accounts: list[AccountOptionRead]
+
+
+class WebinarOptionRead(BaseModel):
+    id_webinars: int
+    title: str
+    status_code: str
+    starts_at: datetime | None
+
+
+class WebinarRoleOptionRead(BaseModel):
+    code: str
+    label: str
+
+
+class PublicationOptionsRead(BaseModel):
+    """Ce que l'écran de rédaction propose : réseaux raccordés, webinaires, rôles."""
+
+    sending_enabled: bool
+    platforms: list[PlatformOptionRead]
+    webinars: list[WebinarOptionRead]
+    webinar_roles: list[WebinarRoleOptionRead]
 
 
 class PublicationStatsRead(BaseModel):

@@ -109,6 +109,13 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 02/12 | Un visuel que le stockage n'a pas enregistré est **refusé** (décision D6) | sans fichier en Médiathèque il n'y a pas de visuel |
 | 02/12 | Générer demande **`create_publications`** (décision D5) ; l'historique de toute l'équipe demande `review_publications` | un compte qui ne rédige pas ne doit pas dépenser de crédits IA |
 | 02/12 | L'heure d'un événement saisie à l'écran est gardée **telle quelle** (heure murale, sans fuseau) | le pilote de base la convertissait avec le fuseau de la machine |
+| 02/12 | Les cinq droits de publication (`read_`, `create_`, `review_`, `publish_`, `validate_own_publications`) sont **créés par la migration `0019`**, et chaque route d'écriture en exige un ; le serveur renvoie `allowed_actions` et l'écran n'affiche que les boutons permis | les droits existaient dans la base de l'un seulement ; être connecté suffisait pour tout faire |
+| 02/12 | **Approuver ne publie pas** : la publication devient « programmée » (ou « approuvée » sans date) ; elle n'est « publiée » qu'après un envoi réussi. Sans envoi activé, l'écran, le journal et la notification le disent | « publiée » ne doit jamais signifier « rien n'est parti » |
+| 02/12 | Modifier le contenu d'une publication **approuvée, programmée ou en échec** la renvoie en validation ; changer la seule date reste permis à qui programme | un contenu changé après approbation n'a pas été relu |
+| 02/12 | Les médias d'une publication sont des **fichiers de la Médiathèque** (`id_media` obligatoire) ; les déposer demande `manage_media` (à trancher : D12) | le navigateur n'envoyait que le nom des fichiers |
+| 02/12 | Une date de publication **passée est refusée** partout (création, modification, soumission, approbation) | le défaut de l'écran était déjà passé |
+| 02/12 | Le retrait d'une publication est **définitif** et réservé à l'auteur avant l'approbation ou à qui programme ; une publication déjà publiée ne se retire pas | on n'efface pas un post déjà paru depuis cet écran |
+| 02/12 | L'envoi est **un par publication et par réseau** (`publication_workflow_deliveries`), fait par une boucle **désactivée par défaut** (`PUBLICATION_SENDING_ENABLED`) ; Facebook seul, jamais de simulation pour les autres réseaux | un envoi réel doit être choisi, pas subi ; un réseau non écrit échoue avec un message |
 
 ## 5. Faits vérifiés
 

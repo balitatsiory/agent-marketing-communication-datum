@@ -9,15 +9,22 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.modules.publications.constants import EVENTS_VALIDES, FORMATS_VALIDES, STATUTS_VALIDES
+from app.modules.publications.constants import (
+    ENVOI_STATUTS_VALIDES,
+    EVENTS_VALIDES,
+    FORMATS_VALIDES,
+    STATUTS_VALIDES,
+)
 
 
 class Publication(Base):
@@ -33,8 +40,13 @@ class Publication(Base):
             "status_code IN ('" + "', '".join(STATUTS_VALIDES) + "')",
             name="status_code_valide",
         ),
+        CheckConstraint(
+            "id_webinars IS NULL OR id_webinar_publication_types IS NOT NULL",
+            name="webinar_avec_role",
+        ),
         Index("ix_publication_workflows_status", "status_code"),
         Index("ix_publication_workflows_author", "id_users_author"),
+        Index("ix_publication_workflows_id_webinars", "id_webinars"),
         {
             "comment": (
                 "Publications multi-reseaux et leur cycle de validation "
@@ -61,6 +73,23 @@ class Publication(Base):
     id_users_validator: Mapped[int | None] = mapped_column(
         ForeignKey("users.id_users"),
         nullable=True,
+    )
+    id_webinars: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "webinars.id_webinars",
+            name="fk_publication_workflows_id_webinars_webinars",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        comment="Webinaire auquel la publication est liee, le cas echeant.",
+    )
+    id_webinar_publication_types: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "webinar_publication_types.id_webinar_publication_types",
+            name="fk_publication_workflows_webinar_type",
+        ),
+        nullable=True,
+        comment="Role de la publication pour le webinaire lie : promotion, compte rendu...",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -103,4 +132,90 @@ class PublicationEvent(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class PublicationDelivery(Base):
+    """Résultat de l'envoi d'une publication sur un réseau visé."""
+
+    __tablename__ = "publication_workflow_deliveries"
+    __table_args__ = (
+        UniqueConstraint(
+            "id_publications",
+            "platform_code",
+            name="uq_publication_workflow_deliveries_publication_platform",
+        ),
+        CheckConstraint(
+            "status_code IN ('" + "', '".join(ENVOI_STATUTS_VALIDES) + "')",
+            name="status_code_valide",
+        ),
+        {
+            "comment": (
+                "Resultat de l'envoi d'une publication sur chaque reseau vise : "
+                "une ligne par publication et par reseau."
+            )
+        },
+    )
+
+    id_publication_deliveries: Mapped[int] = mapped_column(
+        Integer, primary_key=True, comment="Identifiant de l'envoi."
+    )
+    id_publications: Mapped[int] = mapped_column(
+        ForeignKey(
+            "publication_workflows.id_publications",
+            name="fk_publication_workflow_deliveries_publication",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        comment="Publication envoyee.",
+    )
+    platform_code: Mapped[str] = mapped_column(
+        String(40), nullable=False, comment="Reseau vise (code de social_platforms)."
+    )
+    status_code: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        server_default="pending",
+        comment="pending (pas encore envoyee), published, failed ou cancelled.",
+    )
+    id_social_accounts: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "social_accounts.id_social_accounts",
+            name="fk_publication_workflow_deliveries_account",
+        ),
+        nullable=True,
+        comment="Compte utilise pour l'envoi.",
+    )
+    external_post_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="Identifiant de la publication sur le reseau."
+    )
+    permalink: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Adresse de la publication sur le reseau."
+    )
+    error_message: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Raison du dernier echec, en francais."
+    )
+    attempts: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        server_default="0",
+        comment="Nombre de tentatives d'envoi.",
+    )
+    last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="Date de la derniere tentative (UTC)."
+    )
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="Date de parution sur le reseau (UTC)."
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        comment="Date de creation (UTC).",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        comment="Date de derniere modification (UTC).",
     )

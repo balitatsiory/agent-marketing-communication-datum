@@ -7,6 +7,7 @@ import {
   PublicationStatus,
 } from '../../../core/models/publication';
 import { PublicationStore } from '../../../core/services/publication-store';
+import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
@@ -49,6 +50,9 @@ const KANBAN_STATUSES: readonly PublicationStatus[] = [
 })
 export class EditorialCalendar {
   private readonly store = inject(PublicationStore);
+  private readonly session = inject(Session);
+  /** Créer une publication demande son droit : sans lui, le bouton n'est pas proposé. */
+  protected readonly canCreate = computed(() => this.session.has('create_publications'));
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;

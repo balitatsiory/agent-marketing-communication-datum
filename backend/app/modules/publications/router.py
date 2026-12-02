@@ -1,29 +1,75 @@
-"""Routes du module Publications et cycle de validation."""
+"""Routes du module Publications et cycle de validation.
+
+Chaque geste d'écriture exige son droit (PUB-1) :
+
+- rédiger, soumettre : `create_publications` ;
+- approuver ou demander une correction : `review_publications` ;
+- programmer, lancer maintenant, relancer, importer : `publish_publications` ;
+- commenter : `read_publications`.
+
+Les routes ne vérifient que le droit. Les règles qui dépendent de la publication
+(auteur, statut, `validate_own_publications`) sont appliquées par le service.
+"""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.deps import SessionDep
+from app.core.errors import PermissionDeniedError
 from app.core.pagination import Page, PageParams, page_params
 from app.modules.publications import service
+from app.modules.publications.constants import (
+    DROIT_CREER,
+    DROIT_LIRE,
+    DROIT_PUBLIER,
+    DROIT_RELIRE,
+)
 from app.modules.publications.schemas import (
     ApprovePublicationInput,
     CommentInput,
     PublicationCreate,
     PublicationDetailRead,
     PublicationImportResultRead,
+    PublicationOptionsRead,
     PublicationStatsRead,
     PublicationSummaryRead,
     PublicationUpdate,
     SubmitValidationInput,
     ValidatorOptionRead,
+    WithdrawInput,
 )
-from app.modules.users.deps import CurrentUser
+from app.modules.users.deps import CurrentUser, codes_de, require
+from app.modules.users.models import User
 
 router = APIRouter(prefix="/publications", tags=["publications"])
 
 Params = Annotated[PageParams, Depends(page_params)]
+
+Redacteur = Annotated[User, Depends(require(DROIT_CREER))]
+Relecteur = Annotated[User, Depends(require(DROIT_RELIRE))]
+Programmateur = Annotated[User, Depends(require(DROIT_PUBLIER))]
+Commentateur = Annotated[User, Depends(require(DROIT_LIRE))]
+
+
+def _un_des_droits(*codes: str):  # type: ignore[no-untyped-def]
+    """Dépendance qui accepte l'un des droits donnés."""
+
+    async def verificateur(session: SessionDep, utilisateur: CurrentUser) -> User:
+        if not set(await codes_de(session, utilisateur.id_users)) & set(codes):
+            liste = " » ou « ".join(codes)
+            raise PermissionDeniedError(f"Ce geste demande le droit « {liste} ».")
+        return utilisateur
+
+    return verificateur
+
+
+# Approuver (relire) ou lancer maintenant une publication prête (programmer).
+Approbateur = Annotated[User, Depends(_un_des_droits(DROIT_RELIRE, DROIT_PUBLIER))]
+# Modifier le contenu (rédiger) ou seulement la date (programmer).
+Modificateur = Annotated[User, Depends(_un_des_droits(DROIT_CREER, DROIT_PUBLIER))]
+# Retirer : l'auteur avant l'approbation, ou qui programme. Le service tranche.
+Retireur = Annotated[User, Depends(_un_des_droits(DROIT_CREER, DROIT_PUBLIER))]
 
 
 @router.get(
@@ -50,6 +96,15 @@ async def statistiques(
     return await service.statistiques(session)
 
 
+@router.get(
+    "/options",
+    response_model=PublicationOptionsRead,
+    summary="Réseaux raccordés, webinaires et rôles proposés à l'écran de rédaction",
+)
+async def options(session: SessionDep, _: Redacteur) -> PublicationOptionsRead:
+    return await service.options(session)
+
+
 @router.post(
     "/import",
     response_model=PublicationImportResultRead,
@@ -57,7 +112,7 @@ async def statistiques(
 )
 async def importer(
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Programmateur,
 ) -> PublicationImportResultRead:
     return await service.importer_depuis_plateformes(session, utilisateur)
 
@@ -108,7 +163,7 @@ async def lister(
 async def creer(
     corps: PublicationCreate,
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Redacteur,
     reponse: Response,
 ) -> PublicationDetailRead:
     pub = await service.creer(session, corps, utilisateur)
@@ -124,9 +179,9 @@ async def creer(
 async def obtenir(
     id_publications: int,
     session: SessionDep,
-    _: CurrentUser,
+    utilisateur: CurrentUser,
 ) -> PublicationDetailRead:
-    return await service.obtenir(session, id_publications)
+    return await service.obtenir(session, id_publications, utilisateur)
 
 
 @router.patch(
@@ -138,7 +193,7 @@ async def modifier(
     id_publications: int,
     corps: PublicationUpdate,
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Modificateur,
 ) -> PublicationDetailRead:
     return await service.modifier(session, id_publications, corps, utilisateur)
 
@@ -151,7 +206,7 @@ async def modifier(
 async def soumettre(
     id_publications: int,
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Redacteur,
     corps: SubmitValidationInput | None = None,
 ) -> PublicationDetailRead:
     payload = corps or SubmitValidationInput()
@@ -173,7 +228,7 @@ async def suggerer_correction(
     id_publications: int,
     corps: CommentInput,
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Relecteur,
 ) -> PublicationDetailRead:
     return await service.suggerer_correction(session, id_publications, utilisateur, corps.comment)
 
@@ -187,7 +242,7 @@ async def ajouter_commentaire(
     id_publications: int,
     corps: CommentInput,
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Commentateur,
 ) -> PublicationDetailRead:
     return await service.ajouter_commentaire(session, id_publications, utilisateur, corps.comment)
 
@@ -200,8 +255,36 @@ async def ajouter_commentaire(
 async def approuver(
     id_publications: int,
     session: SessionDep,
-    utilisateur: CurrentUser,
+    utilisateur: Approbateur,
     corps: ApprovePublicationInput | None = None,
 ) -> PublicationDetailRead:
     payload = corps or ApprovePublicationInput()
     return await service.approuver(session, id_publications, utilisateur, payload)
+
+
+@router.post(
+    "/{id_publications}/withdraw",
+    response_model=PublicationDetailRead,
+    summary="Retirer une publication avant son envoi (définitif)",
+)
+async def retirer(
+    id_publications: int,
+    session: SessionDep,
+    utilisateur: Retireur,
+    corps: WithdrawInput | None = None,
+) -> PublicationDetailRead:
+    payload = corps or WithdrawInput()
+    return await service.retirer(session, id_publications, utilisateur, payload.comment)
+
+
+@router.post(
+    "/{id_publications}/retry",
+    response_model=PublicationDetailRead,
+    summary="Relancer l'envoi d'une publication dont l'envoi a échoué",
+)
+async def relancer(
+    id_publications: int,
+    session: SessionDep,
+    utilisateur: Programmateur,
+) -> PublicationDetailRead:
+    return await service.relancer(session, id_publications, utilisateur)

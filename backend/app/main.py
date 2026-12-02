@@ -4,7 +4,10 @@ Assemble l'application : réglages, CORS, gestion des erreurs, routeurs, et le
 point de contrôle /health.
 """
 
+import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,7 +16,7 @@ from pydantic import BaseModel
 
 from app.api.v1 import api_v1_router
 from app.core.config import Settings, get_settings
-from app.core.database import check_database
+from app.core.database import SessionFactory, check_database
 from app.core.errors import envelopper_les_erreurs_inattendues, register_error_handlers
 
 logging.basicConfig(
@@ -77,7 +80,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Construit l'application. Les tests peuvent passer d'autres réglages."""
     settings = settings or get_settings()
 
+    @asynccontextmanager
+    async def cycle_de_vie(_: FastAPI) -> AsyncIterator[None]:
+        # L'envoi des publications échues ne tourne que s'il est activé : par défaut,
+        # rien ne part vers les réseaux (voir `PUBLICATION_SENDING_ENABLED`).
+        tache: asyncio.Task[None] | None = None
+        if settings.PUBLICATION_SENDING_ENABLED and settings.ENVIRONMENT != "test":
+            from app.modules.publications.dispatcher import boucle
+
+            tache = asyncio.create_task(
+                boucle(SessionFactory, settings.PUBLICATION_DISPATCH_INTERVAL_SECONDS)
+            )
+        try:
+            yield
+        finally:
+            if tache is not None:
+                tache.cancel()
+                await asyncio.gather(tache, return_exceptions=True)
+
     app = FastAPI(
+        lifespan=cycle_de_vie,
         title="IAGORA API",
         version="0.1.0",
         summary="Agent IA de marketing et communication digitale — DATUM Academy.",

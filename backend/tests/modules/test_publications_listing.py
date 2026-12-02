@@ -22,7 +22,10 @@ async def test_publications_filtres_pagination_stats_et_import(
     fabrique_utilisateur,  # type: ignore[no-untyped-def]
     connexion,  # type: ignore[no-untyped-def]
 ) -> None:
-    user = await fabrique_utilisateur(email="publist@iagora.example.com")
+    user = await fabrique_utilisateur(
+        email="publist@iagora.example.com",
+        droits=["create_publications", "publish_publications"],
+    )
     headers = entete(await connexion(user.email))
 
     # 1. Créer une publication workflow interne.

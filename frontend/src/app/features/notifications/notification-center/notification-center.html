@@ -12,10 +12,12 @@
     <app-icon name="check" size="sm" />
     Tout marquer comme lu
   </button>
-  <a class="btn btn-primary" routerLink="/publications/nouvelle">
-    <app-icon name="plus" size="sm" />
-    Créer une publication
-  </a>
+  @if (canCreate()) {
+    <a class="btn btn-primary" routerLink="/publications/nouvelle">
+      <app-icon name="plus" size="sm" />
+      Créer une publication
+    </a>
+  }
 </app-topbar>
 
 <div class="page">
@@ -279,10 +281,12 @@
                 Dès qu'un collaborateur envoie une publication à valider, suggère une correction ou
                 publie, la notification apparaîtra ici.
               </p>
-              <a class="btn btn-primary btn-sm" routerLink="/publications/nouvelle">
-                <app-icon name="plus" size="sm" />
-                Programmer une publication
-              </a>
+              @if (canCreate()) {
+                <a class="btn btn-primary btn-sm" routerLink="/publications/nouvelle">
+                  <app-icon name="plus" size="sm" />
+                  Programmer une publication
+                </a>
+              }
             }
           </div>
         } @else {
