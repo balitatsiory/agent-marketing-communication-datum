@@ -1119,3 +1119,83 @@ async def test_une_publication_inconnue_est_introuvable(
 ) -> None:
     assert (await client.get(f"{BASE}/999999", headers=equipe.h_paul)).status_code == 404
     assert (await client.post(f"{BASE}/999999/cancel", headers=equipe.h_paul)).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Liste générale, statistiques : le nouveau cycle y figure (lot P3b)
+# ---------------------------------------------------------------------------
+
+
+async def test_la_liste_generale_montre_les_publications_du_cycle(
+    client: AsyncClient, equipe: Equipe
+) -> None:
+    pub = await creer(client, equipe, reseaux=("facebook", "instagram"))
+    reponse = await client.get("/api/v1/publications?source=cycle", headers=equipe.h_paul)
+    assert reponse.status_code == 200, reponse.text
+    lignes = reponse.json()["items"]
+    assert len(lignes) == 1
+    ligne = lignes[0]
+    assert ligne["id_publications"] == pub["id_publications"]
+    assert ligne["source"] == "cycle"
+    assert ligne["status_code"] == "review"  # le vocabulaire que la liste connaît
+    assert set(ligne["platform_codes"]) == {"facebook", "instagram"}
+    assert ligne["author_name"] == equipe.marie.nom_affiche
+    assert ligne["caption"].startswith("Légende facebook")
+    assert ligne["hashtags"] == ["#IA"]
+    assert ligne["scheduled_at"] is not None
+
+    await approuver(client, equipe, pub["id_publications"])
+    apres = (await client.get("/api/v1/publications?source=cycle", headers=equipe.h_paul)).json()
+    assert apres["items"][0]["status_code"] == "scheduled"
+
+
+async def test_une_publication_annulee_est_masquee_puis_retrouvee(
+    client: AsyncClient, equipe: Equipe
+) -> None:
+    pub = await creer(client, equipe, reseaux=("facebook",))
+    await client.post(f"{BASE}/{pub['id_publications']}/cancel", headers=equipe.h_marie)
+    defaut = (await client.get("/api/v1/publications?source=cycle", headers=equipe.h_paul)).json()
+    assert defaut["total"] == 0
+    avec = (
+        await client.get(
+            "/api/v1/publications?source=cycle&include_withdrawn=true", headers=equipe.h_paul
+        )
+    ).json()
+    assert [i["status_code"] for i in avec["items"]] == ["withdrawn"]
+    assert avec["items"][0]["platform_codes"] == []  # ses comptes sont annulés
+
+
+async def test_les_statistiques_comptent_le_cycle(client: AsyncClient, equipe: Equipe) -> None:
+    await creer(client, equipe, reseaux=("facebook", "instagram"))
+    stats = (await client.get("/api/v1/publications/stats", headers=equipe.h_paul)).json()
+    assert stats["by_source"]["cycle"] == 1
+    assert stats["by_status"]["review"] == 1
+    assert stats["by_network"]["facebook"] == 1
+    assert stats["by_network"]["instagram"] == 1
+
+
+async def test_un_post_rattache_a_une_cible_ne_compte_qu_une_fois(
+    client: AsyncClient, equipe: Equipe, session: AsyncSession
+) -> None:
+    from app.modules.publications.models_cibles import PublicationTarget
+    from app.modules.social_accounts.models import SocialPost
+
+    pub = await creer(client, equipe, reseaux=("facebook",))
+    libre = SocialPost(id_social_accounts=equipe.comptes["facebook"], post_external_id="libre")
+    rattache = SocialPost(id_social_accounts=equipe.comptes["facebook"], post_external_id="lie")
+    session.add_all([libre, rattache])
+    await session.flush()
+    cible_pub = (
+        await session.execute(
+            select(PublicationTarget).where(
+                PublicationTarget.id_publications == pub["id_publications"]
+            )
+        )
+    ).scalar_one()
+    cible_pub.id_social_posts = rattache.id_social_posts
+    await session.flush()
+
+    importes = (
+        await client.get("/api/v1/publications?source=platform", headers=equipe.h_paul)
+    ).json()
+    assert [i["social_post_id"] for i in importes["items"]] == [libre.id_social_posts]

@@ -74,7 +74,7 @@
       <p class="note note-ok" role="status">
         Cette génération est terminée : la publication
         @if (req.id_publications) {
-          <a [routerLink]="['/publications', req.id_publications]">n° {{ req.id_publications }}</a>
+          <a [routerLink]="['/publications/cycle', req.id_publications]">n° {{ req.id_publications }}</a>
         }
         a été créée. Lancez une
         <a routerLink="/publications/generer">nouvelle génération</a> pour en faire une autre.

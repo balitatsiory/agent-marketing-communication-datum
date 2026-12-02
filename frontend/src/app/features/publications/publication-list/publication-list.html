@@ -68,7 +68,7 @@
         <span class="label">Publications</span>
         <strong class="kpi-value num">{{ s.total_publications | number: '1.0-0' : 'fr' }}</strong>
         <span class="kpi-detail">
-          {{ countForSource('platform') }} importées · {{ countForSource('workflow') }} internes
+          {{ countForSource('platform') }} importées · {{ countInternal() }} internes
         </span>
       </div>
       <div class="kpi-card">
@@ -102,7 +102,7 @@
         <span class="label">En attente de validation</span>
         <span class="status status-review">Validation</span>
       </div>
-      <strong class="kpi-value num">{{ workflowKpis.pendingValidation }}</strong>
+      <strong class="kpi-value num">{{ workflowKpis().pendingValidation }}</strong>
       <span class="kpi-detail">À relire avant programmation</span>
     </div>
     <div class="kpi-card">
@@ -110,7 +110,7 @@
         <span class="label">Publications programmées</span>
         <span class="status status-scheduled">Programmées</span>
       </div>
-      <strong class="kpi-value num">{{ workflowKpis.scheduled }}</strong>
+      <strong class="kpi-value num">{{ workflowKpis().scheduled }}</strong>
       <span class="kpi-detail">Planifiées sur les réseaux</span>
     </div>
     <div class="kpi-card">
@@ -118,7 +118,7 @@
         <span class="label">En attente de correction</span>
         <span class="status status-failed">Correction</span>
       </div>
-      <strong class="kpi-value num">{{ workflowKpis.pendingCorrection }}</strong>
+      <strong class="kpi-value num">{{ workflowKpis().pendingCorrection }}</strong>
       <span class="kpi-detail">Modifications demandées</span>
     </div>
   </div>
@@ -216,7 +216,7 @@
             Importées des plateformes ({{ countForSource('platform') }})
           </option>
           <option value="workflow">
-            Créées dans IAGORA ({{ countForSource('workflow') }})
+            Créées dans IAGORA ({{ countInternal() }})
           </option>
         </select>
       </div>
@@ -469,7 +469,7 @@
         </div>
       } @else if (viewMode() === 'grid') {
         <div class="grid">
-          @for (publication of items(); track publication.id_publications) {
+          @for (publication of items(); track publication.source + publication.id_publications) {
             <article
               class="pcard"
               tabindex="0"
@@ -537,7 +537,7 @@
                 </tr>
               </thead>
               <tbody>
-                @for (publication of items(); track publication.id_publications) {
+                @for (publication of items(); track publication.source + publication.id_publications) {
                   <tr (click)="open(publication)">
                     <td>
                       <div class="tbl-pub">

@@ -108,6 +108,7 @@ from app.modules.publications.models_cibles import (
 )
 from app.modules.referentials import service as referentials_service
 from app.modules.referentials.models import Format
+from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.deps import codes_de
 from app.modules.users.models import Permission, User, UserPermission
@@ -1504,6 +1505,34 @@ async def _detail(session: AsyncSession, ctx: _Contexte) -> PublicationCycleRead
         events=[_evenement_pub(ctx, h, auteurs) for h in historique],
         allowed_actions=actions_permises(ctx),
     )
+
+
+async def comptes_par_reseau(session: AsyncSession, codes: list[str]) -> dict[str, list[int]]:
+    """Les comptes raccordés de chaque réseau (un compte débranché n'est pas proposé)."""
+    lignes = (
+        await session.execute(
+            select(SocialPlatform.code, SocialAccount.id_social_accounts)
+            .join(
+                SocialAccount,
+                SocialAccount.id_social_platforms == SocialPlatform.id_social_platforms,
+            )
+            .join(
+                SocialAccountStatus,
+                SocialAccountStatus.id_social_account_statuses
+                == SocialAccount.id_social_account_statuses_current,
+            )
+            .where(
+                SocialPlatform.code.in_(codes),
+                SocialAccount.deleted_at.is_(None),
+                SocialAccountStatus.code != STATUT_DEBRANCHE,
+            )
+            .order_by(SocialAccount.id_social_accounts)
+        )
+    ).all()
+    resultat: dict[str, list[int]] = {code: [] for code in codes}
+    for code, identifiant in lignes:
+        resultat[code].append(identifiant)
+    return resultat
 
 
 async def lire(

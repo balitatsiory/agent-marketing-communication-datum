@@ -75,8 +75,8 @@ from app.modules.generation.schemas import (
 )
 from app.modules.media.models import Media, MediaReference
 from app.modules.platforms import service as platforms_service
-from app.modules.publications import service as publications_service
-from app.modules.publications.schemas import PublicationCreate
+from app.modules.publications import cycle_service
+from app.modules.publications.cycle_schemas import CibleCreate, PublicationCycleCreate
 from app.modules.referentials import service as referentials_service
 from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.deps import codes_de
@@ -1606,7 +1606,6 @@ async def creer_publication(
         .all()
     }
     legendes: dict[str, str] = {}
-    hashtags: list[str] = []
     for code in reseaux:
         proposition = retenues.get(ids_reseaux[code])
         if proposition is None:
@@ -1618,7 +1617,6 @@ async def creer_publication(
         texte = proposition.edited_content or proposition.initial_content
         etiquettes = " ".join(proposition.hashtags_json)
         legendes[code] = f"{texte}\n\n{etiquettes}".strip()
-        hashtags += [h for h in proposition.hashtags_json if h not in hashtags]
 
     elements: list[dict[str, Any]] = []
     visuel_retenu = (
@@ -1664,20 +1662,37 @@ async def creer_publication(
                 status_code=422,
             )
 
-    premiere = legendes[reseaux[0]]
-    publication = await publications_service.creer(
+    if donnees.submit_for_validation and quand is None:
+        raise ApiError(
+            "validation_error",
+            "Choisissez la date de publication : l'envoi à la validation en exige une.",
+            status_code=422,
+        )
+    comptes = await cycle_service.comptes_par_reseau(session, reseaux)
+    sans_compte = [code for code in reseaux if not comptes[code]]
+    if sans_compte:
+        raise ApiError(
+            "validation_error",
+            f"Aucun compte raccordé pour {', '.join(sans_compte)}.",
+            status_code=422,
+        )
+    publication = await cycle_service.creer(
         session,
-        PublicationCreate(
+        PublicationCycleCreate(
             title=demande.subject.strip()[:255],
-            caption=premiere,
-            captions_by_platform=legendes,
             format_code=demande.format_code,
-            platform_codes=reseaux,
-            hashtags=hashtags,
-            media_items=elements or None,
-            scheduled_at=quand,
-            id_users_validator=donnees.id_users_validator,
-            submit_for_validation=donnees.submit_for_validation,
+            media_ids=[visuel_retenu[1].id_media] if visuel_retenu else [],
+            targets=[
+                CibleCreate(
+                    id_social_accounts=id_compte,
+                    description=legendes[code],
+                    scheduled_at=quand,
+                    id_generation_proposals=retenues[ids_reseaux[code]].id_generation_proposals,
+                )
+                for code in reseaux
+                for id_compte in comptes[code]
+            ],
+            submit=donnees.submit_for_validation,
         ),
         utilisateur,
     )

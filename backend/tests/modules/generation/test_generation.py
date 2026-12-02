@@ -20,12 +20,46 @@ from app.modules.ai_models.models import AiModel, AiTaskAssignment, OpenRouterAp
 from app.modules.generation.models import GenerationRun
 from app.modules.media.models import Media, MediaReference, MediaReferenceNature
 from app.modules.platforms.models import SocialPlatform
+from app.modules.social_accounts.models import (
+    SocialAccount,
+    SocialAccountStatus,
+    SocialAccountToken,
+)
 from tests.conftest import entete
 
 pytestmark = pytest.mark.asyncio
 
 BASE = "/api/v1/generation"
 APPEL = "app.modules.ai_models.openrouter_client.run_chat_completion"
+
+
+async def comptes_raccordes(session: AsyncSession) -> None:
+    """Un compte Facebook et un compte Instagram raccordés : les publications visent des comptes."""
+    statut = (
+        await session.execute(
+            select(SocialAccountStatus).where(SocialAccountStatus.code == "active")
+        )
+    ).scalar_one()
+    for reseau in ("facebook", "instagram"):
+        plateforme = (
+            await session.execute(select(SocialPlatform).where(SocialPlatform.code == reseau))
+        ).scalar_one()
+        compte = SocialAccount(
+            id_social_platforms=plateforme.id_social_platforms,
+            id_social_account_statuses_current=statut.id_social_account_statuses,
+            account_external_id=f"{reseau}-essai",
+            account_display_name=f"Compte {reseau}",
+            credential_mode="own",
+        )
+        session.add(compte)
+        await session.flush()
+        session.add(
+            SocialAccountToken(
+                id_social_accounts=compte.id_social_accounts,
+                access_token_encrypted=encrypt_token("jeton"),
+            )
+        )
+    await session.flush()
 
 
 def png(largeur: int = 30, hauteur: int = 20) -> str:
@@ -199,6 +233,7 @@ async def ecran(
     redacteur = await fabrique_utilisateur(droits=["create_publications"])
     ecran = Ecran(client, session, entete(await connexion(redacteur.email)))
     await ecran.preparer_ia()
+    await comptes_raccordes(session)
     return ecran
 
 
@@ -784,18 +819,45 @@ async def test_la_publication_est_vraiment_creee(ecran: Ecran, session: AsyncSes
     assert termine["status"] == "completed"
     assert termine["id_publications"] is not None
     assert termine["can_edit"] is False
-    from app.modules.publications.models import Publication
+    from app.modules.publications.models_cibles import (
+        PublicationMedia,
+        PublicationRecord,
+        PublicationTarget,
+    )
 
-    publication = await session.get(Publication, termine["id_publications"])
+    publication = await session.get(PublicationRecord, termine["id_publications"])
     assert publication is not None
     assert publication.title == "Les avantages du cloud AWS"
-    assert sorted(publication.platform_codes) == ["facebook", "instagram"]
-    assert set(publication.captions_by_platform or {}) == {"facebook", "instagram"}
-    assert "Texte Annonce pour facebook." in (publication.captions_by_platform or {})["facebook"]
-    assert "#Data" in publication.hashtags
-    assert publication.media_items is not None and publication.media_items[0]["id_media"]
-    assert publication.scheduled_at is not None
-    assert publication.id_users_author == termine["id_users_created_by"]
+    assert publication.id_users_created_by == termine["id_users_created_by"]
+    cibles = (
+        (
+            await session.execute(
+                select(PublicationTarget).where(
+                    PublicationTarget.id_publications == publication.id_publications
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Une cible par compte raccordé, avec la légende du réseau, la date et le texte IA d'origine.
+    assert len(cibles) == 2
+    legendes = [c.description_publication_targets or "" for c in cibles]
+    assert any("Texte Annonce pour facebook." in legende for legende in legendes)
+    assert all(c.current_scheduled_at_denormalized is not None for c in cibles)
+    assert all(c.id_generation_proposals is not None for c in cibles)
+    media = (
+        (
+            await session.execute(
+                select(PublicationMedia).where(
+                    PublicationMedia.id_publications == publication.id_publications
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [m.carousel_position for m in media] == [1]
     # Une demande terminée ne se modifie plus, et ne crée pas deux publications.
     assert (await ecran.brief(id_demande, subject="Autre")).status_code == 409
     assert (
@@ -842,6 +904,32 @@ async def test_un_visuel_est_exige_sauf_pour_le_texte_seul(ecran: Ecran) -> None
     assert "visuel" in refus.json()["error"]["message"]
     assert accepte.status_code == 200, accepte.text
     assert accepte.json()["status"] == "completed"
+
+
+async def test_envoyer_a_la_validation_exige_une_date_et_des_comptes(
+    ecran: Ecran, session: AsyncSession
+) -> None:
+    corps = await ecran.demande_prete()
+    id_demande = corps["id_generation_requests"]
+    await ecran.brief(id_demande, schedule_mode="later", scheduled_at=None)
+    sans_date = await ecran.appeler(
+        "POST", f"/requests/{id_demande}/publication", json={"submit_for_validation": True}
+    )
+    assert sans_date.status_code == 422
+    assert "date" in sans_date.json()["error"]["message"]
+
+    quand = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    await ecran.brief(id_demande, schedule_mode="later", scheduled_at=quand)
+    soumise = await ecran.appeler(
+        "POST", f"/requests/{id_demande}/publication", json={"submit_for_validation": True}
+    )
+    assert soumise.status_code == 200, soumise.text
+    from app.modules.publications.models_cibles import PublicationRecord, PublicationStatus
+
+    publication = await session.get(PublicationRecord, soumise.json()["id_publications"])
+    assert publication is not None
+    statut = await session.get(PublicationStatus, publication.id_publication_statuses)
+    assert statut is not None and statut.code == "pending_review"
 
 
 # --- historique (qui, quoi, quand, comment) ---------------------------------

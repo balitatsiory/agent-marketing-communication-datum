@@ -308,14 +308,14 @@ Conséquences par rapport à ma proposition précédente :
 | G2 | Sept tables, module `backend/app/modules/generation`, enregistrement par les routes actuelles | Un appel réussi ou en échec laisse une trace avec son coût |
 | G3 | Écran : type de publication, webinaire, 3 visuels, retouches, reprise d'une demande | Recharger la page ne perd aucune proposition |
 
-Le bouton « Créer la publication » crée déjà la publication sur l'API actuelle (GEN-2) ; son lien définitif reste au lot P3.
+Le bouton « Créer la publication » crée une publication du nouveau cycle (GEN-2, lien définitif fait au lot P3b, migration `0022`).
 
 ### 3.6 Corrections
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
 | GEN-1 ✅ | 1 · Critique | Menu « Générer une publication » | Il ouvre l'ancien écran à données fictives (`/publications/generer`) : pointer vers `/publications/generer_v2` et retirer l'ancien | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-2 ✅ | 1 · Critique | `/publications/generer_v2`, récapitulatif | « Créer la publication » annonce qu'elle est prête mais ne crée rien : la créer réellement, ou désactiver le bouton | ✅ Appliquée le 02/12 sur l'API actuelle : la publication est créée ; le lien définitif attend P3 |
+| GEN-2 ✅ | 1 · Critique | `/publications/generer_v2`, récapitulatif | « Créer la publication » annonce qu'elle est prête mais ne crée rien : la créer réellement, ou désactiver le bouton | ✅ Appliquée le 02/12 sur l'API actuelle : la publication est créée ; le lien définitif est fait (P3b : elle est créée sur le nouveau cycle) |
 | GEN-3 ✅ | 2 · Importante | API `/generation/texts`, `/generation/visual` | Exiger le droit `create_publications` (décision D5) | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
 | GEN-4 ✅ | 2 · Importante | `/publications/generer_v2`, visuel | Si R2 ne répond pas, le visuel n'est pas enregistré et l'écran ne le signale pas | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
 | GEN-5 ✅ | 2 · Importante | `/publications/generer_v2`, brief | L'option « base de connaissances » est sans effet : la désactiver et le dire | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
@@ -446,7 +446,8 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 | P1 ✅ | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
 | P2 ✅ | Service et routes, notifications conservées | Tests des scénarios A à D du document (le document n'en contient pas d'autres) |
 | P3a ✅ | Création par compte visé et détail de validation sur `/publications-v2` ; liste du nouveau cycle (`/publications/cycle`) | Une publication créée arrive en validation, s'approuve, se corrige et s'annule depuis l'écran |
-| P3b | Liste générale (avec les posts importés), calendrier, tableau de bord, bouton du générateur, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
+| P3b ✅ | Liste générale (avec les posts importés), statistiques, calendrier, tableau de bord, bouton du générateur (migration `0022`) | Un texte généré arrive en validation avec son visuel |
+| W3 | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création | Une publication est rattachée à un webinaire avec son rôle |
 | P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
 | P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
 
@@ -460,10 +461,10 @@ vérifier ailleurs avant P5.
 |---|---|---|---|---|
 | PUB-1 ✅ | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : droits exigés sur chaque route d'écriture, boutons masqués selon `allowed_actions` |
 | PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
-| PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) attend P3 |
+| PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) est fait (P3a) |
 | PUB-4 ✅ | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | ✅ Appliquée le 02/12 : plus aucun message « publiée » sans envoi ; l'écran dit ce qui s'est passé (envoi activé ou non) |
 | PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; le lien définitif attend W3 |
-| PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte attendent P3 |
+| PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte sont faites (P3a) |
 | PUB-7 ✅ | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | ✅ Appliquée le 02/12 : date future exigée à l'écran et dans l'API ; la date par défaut est demain |
 | PUB-8 ✅ | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | ✅ Appliquée le 02/12 : retrait de la publication entière, avec motif ; le retrait par cible attend P2 |
 | PUB-9 ✅ | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | ✅ Appliquée le 02/12 : médias, réseaux, date, légende par réseau, événement et format se modifient (ajouter un fichier demande le droit `manage_media`) |
@@ -522,7 +523,16 @@ Fait hors liste, lot P3a (branche `claude/publications-p2`, empilée sur la PR 5
 | Détail | `/publications/cycle/:id` : comptes visés avec journal par compte, médias, journal de la publication, gestes selon `allowed_actions` (envoyer, approuver, corriger, programmer, commenter, annuler, relancer, modifier légende et date) |
 | Liste | `/publications/cycle` : statut, réseaux, premier départ, auteur ; filtres statut et « mes publications » ; entrée « Cycle de validation » au menu |
 | Retiré de l'écran de création | Le choix du validateur (les personnes qui relisent sont toutes prévenues), « Maintenant » (une date à venir est exigée) et l'événement lié (le lien définitif attend W3) |
-| À signaler | La liste générale, les statistiques, le calendrier et le tableau de bord restent sur l'ancien module : P3b |
+| À signaler | La liste générale, les statistiques, le calendrier et le tableau de bord étaient encore sur l'ancien module : P3b |
+
+Fait hors liste, lot P3b (branche `claude/publications-p2`, migration `0022`). Détail : [le rapport](rapport-publications-p3b.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Liste, statistiques | `GET /publications` et `/publications/stats` lisent aussi les publications du cycle (`cycle_resumes.py`), avec la source « cycle » et le vocabulaire de statut de la liste ; un post importé qui est l'envoi d'une cible ne compte qu'une fois ; le filtre « Créées dans IAGORA » couvre l'ancien circuit et le cycle |
+| Écrans | La liste, le calendrier et le tableau de bord ouvrent la fiche du cycle (`/publications/cycle/:id`) pour ces lignes ; les compteurs fictifs de la liste (4, 7, 2) viennent maintenant des statistiques |
+| Générateur | « Créer la publication » crée une publication du cycle : un compte visé par compte raccordé du réseau, légende du texte retenu, texte IA d'origine, visuel retenu ; brouillon par défaut. Migration `0022` : `generation_requests.id_publications` référence `publications` ; les anciens liens passent dans `id_publication_workflows` |
+| Laissé de côté | Le lien d'événement (webinaire) : lot W3. L'ancien circuit reste lisible (lignes « workflow ») jusqu'à P5 |
 
 Laissé pour plus tard : le retrait **après envoi** (`removed`) demande un appel au réseau, il attend P4. Le planificateur et le connecteur n'écrivent pas encore sur les cibles : les tests simulent leurs écritures. La liste, les statistiques et l'import restent sur l'ancien module.
 
@@ -532,9 +542,8 @@ Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot P, volontairement :
 
-- **P3** : les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries` en est une première version,
-  par réseau et non par compte. Le service et les routes sont prêts (P2, `/publications-v2`). Le lien définitif vers les
-  webinaires (W3) reste à faire.
+- **P3** : fait (P3a et P3b). `publication_workflow_deliveries` reste la première version, par réseau et non par compte, tant que
+  P4 (départ réel) et P5 (retrait de l'ancien circuit) ne sont pas faits. Le lien vers les webinaires (W3) reste à faire.
 - **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
   LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
@@ -546,7 +555,7 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P5 : P1 et P2 sont faits ; P4 est amorcé (Facebook, sans essai réel) ; P3 et P5 ne sont pas commencés.
+Lots P1 à P5 : P1, P2 et P3 sont faits ; P4 est amorcé (Facebook, sans essai réel) ; P5 n'est pas commencé.
 
 ## 5. Webinaires
 
