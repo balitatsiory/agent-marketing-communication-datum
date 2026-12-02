@@ -47,7 +47,7 @@
         placeholder="Rechercher par libellé, nature ou description…"
         aria-label="Rechercher un média de référence"
         [value]="recherche()"
-        (input)="recherche.set($any($event.target).value)"
+        (input)="setRecherche($any($event.target).value)"
       />
     </div>
 
@@ -57,7 +57,7 @@
           class="chip"
           type="button"
           [class.is-on]="filtreNature() === option.code"
-          (click)="filtreNature.set(option.code)"
+          (click)="setFiltreNature(option.code)"
         >
           {{ option.label }}
           <span class="n">{{ option.count }}</span>
@@ -76,7 +76,7 @@
   } @else {
     @if (resultats().length || !intervenants().length) {
       <div class="grille">
-        @for (ref of resultats(); track ref.idMediaReferences) {
+        @for (ref of referencesPage(); track ref.idMediaReferences) {
           <article
             class="panel carte"
             [class.is-inactive]="!ref.isActive"
@@ -176,6 +176,19 @@
           </section>
         }
       </div>
+
+      @if (totalResultats() > 0) {
+        <app-pager
+          [page]="pageCourante()"
+          [pages]="nombrePages()"
+          [total]="totalResultats()"
+          [size]="taillePage()"
+          [sizes]="taillesPage"
+          label="Pagination des médias de référence"
+          (pageChange)="changerPage($event)"
+          (sizeChange)="changerTaillePage($event)"
+        />
+      }
     }
 
     @if (intervenants().length) {

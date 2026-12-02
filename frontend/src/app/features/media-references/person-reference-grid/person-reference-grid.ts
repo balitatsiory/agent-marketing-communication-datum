@@ -12,10 +12,12 @@ import { MeetingSpeakersApi, SpeakerDto } from '../../../core/api/meeting-speake
 import { traduireErreurMedia } from '../../../core/models/media-reference';
 import { speakerName, speakerSubtitle } from '../../../core/models/speaker';
 import { Icon } from '../../../shared/icon/icon';
+import { Pager } from '../../../shared/pager/pager';
 import { SpeakerAvatar } from '../../../shared/speaker-avatar/speaker-avatar';
 import { SpeakerDescription } from '../speaker-description/speaker-description';
 
 const ACCEPTED_LINK = /^https:\/\/\S+$/i;
+const PAGE_SIZES: readonly number[] = [12, 24, 48, 96];
 
 /**
  * Les intervenants parmi les médias de référence : une carte par personne, avec
@@ -27,7 +29,7 @@ const ACCEPTED_LINK = /^https:\/\/\S+$/i;
 @Component({
   selector: 'app-person-reference-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, SpeakerAvatar, SpeakerDescription],
+  imports: [Icon, Pager, SpeakerAvatar, SpeakerDescription],
   templateUrl: './person-reference-grid.html',
   styleUrl: './person-reference-grid.scss',
 })
@@ -46,10 +48,33 @@ export class PersonReferenceGrid {
 
   protected readonly name = speakerName;
   protected readonly subtitle = speakerSubtitle;
+  protected readonly pageSizes = PAGE_SIZES;
+
+  protected readonly page = signal(1);
+  protected readonly pageSize = signal(12);
+  protected readonly total = computed(() => this.speakers().length);
+  protected readonly pages = computed(() =>
+    Math.max(1, Math.ceil(this.total() / this.pageSize())),
+  );
+  protected readonly currentPage = computed(() => Math.min(this.page(), this.pages()));
+  protected readonly visibleSpeakers = computed<readonly SpeakerDto[]>(() => {
+    const size = this.pageSize();
+    const start = (this.currentPage() - 1) * size;
+    return this.speakers().slice(start, start + size);
+  });
 
   protected readonly withoutPhoto = computed(
     () => this.speakers().filter((speaker) => !speaker.photo_url).length,
   );
+
+  protected setPage(numero: number): void {
+    this.page.set(Math.max(1, Math.min(numero, this.pages())));
+  }
+
+  protected setPageSize(size: number): void {
+    this.pageSize.set(size);
+    this.page.set(1);
+  }
 
   /** Liens saisis et non encore enregistrés, par personne. */
   private readonly drafts = signal<ReadonlyMap<number, string>>(new Map());
