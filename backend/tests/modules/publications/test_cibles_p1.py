@@ -1,5 +1,6 @@
 """Publications, lot P1 : les neuf tables cibles, leurs valeurs de départ et leurs garde-fous."""
 
+import uuid
 from typing import Any
 
 import pytest
@@ -7,7 +8,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import encrypt_token
+from app.core.security import encrypt_token, hash_password
 from app.modules.media.models import Media
 from app.modules.platforms.models import SocialPlatform
 from app.modules.publications.models_cibles import (
@@ -28,6 +29,7 @@ from app.modules.social_accounts.models import (
     SocialAccountToken,
     SocialPost,
 )
+from app.modules.users.models import User
 
 pytestmark = pytest.mark.asyncio
 
@@ -48,6 +50,19 @@ async def _code_vers_id(session: AsyncSession, modele: Any, colonne_id: Any, cod
     return int((await session.execute(select(colonne_id).where(modele.code == code))).scalar_one())
 
 
+async def un_auteur(session: AsyncSession) -> int:
+    auteur = User(
+        email=f"auteur-{uuid.uuid4().hex[:8]}@iagora.example.com",
+        password_hash=hash_password("Dev-Mot-De-Passe-2026"),
+        first_name="Marie",
+        last_name="Rakoto",
+        is_active=True,
+    )
+    session.add(auteur)
+    await session.flush()
+    return int(auteur.id_users)
+
+
 async def une_publication(session: AsyncSession, titre: str = "Annonce") -> PublicationRecord:
     format_image = (
         await session.execute(select(Format).where(Format.code == "image"))
@@ -56,7 +71,10 @@ async def une_publication(session: AsyncSession, titre: str = "Annonce") -> Publ
         session, PublicationStatus, PublicationStatus.id_publication_statuses, "draft"
     )
     publication = PublicationRecord(
-        id_publication_statuses=brouillon, id_formats=format_image.id_formats, title=titre
+        id_publication_statuses=brouillon,
+        id_formats=format_image.id_formats,
+        title=titre,
+        id_users_created_by=await un_auteur(session),
     )
     session.add(publication)
     await session.flush()

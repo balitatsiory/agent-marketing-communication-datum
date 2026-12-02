@@ -169,6 +169,10 @@ class PublicationRecord(Base):
         comment="Format de la publication, commun a tous les comptes vises.",
     )
     title: Mapped[str] = mapped_column(String(255), comment="Titre, pour retrouver la publication.")
+    id_users_created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id_users", name="fk_publications_author"),
+        comment="Auteur de la publication, copie de l'auteur de sa premiere ligne de journal.",
+    )
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 

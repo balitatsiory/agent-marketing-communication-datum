@@ -11,13 +11,17 @@ Selon la conception (« Module Publications ») et le plan par modules (§4.2) :
   `refuser_reecriture()` (migration 0009) refuse toute modification ou suppression, y compris
   celle du propriétaire de la base : un droit retiré ne tient pas face à lui, un déclencheur oui.
 
-Écart avec la conception, à valider : `publication_targets.current_scheduled_at_denormalized` est
-facultative. Le plan la voulait obligatoire (« la date est exigée à la soumission »), mais un
-brouillon n'a pas toujours de date, et l'obliger ferait inventer une date aux brouillons. Le service
-du lot P2 exigera la date à la soumission.
+Écarts avec la conception (décisions D13 et D14, validées le 02/12) :
+
+- `publications.id_users_created_by` : l'auteur, que la conception ne donne que par la
+  première ligne du journal. Une colonne évite de joindre le journal à chaque contrôle de droit ;
+- `publication_targets.current_scheduled_at_denormalized` est facultative. Le plan la voulait
+  obligatoire (« la date est exigée à la soumission »), mais un brouillon n'a pas toujours de
+  date, et l'obliger ferait inventer une date aux brouillons. Le service du lot P2 l'exige à la
+  soumission.
 
 Ces tables vivent à côté de `publication_workflows` (publications actuelles) jusqu'au lot P5, qui
-retire l'ancienne. Rien ne les lit ni ne les écrit avant P2.
+retire l'ancienne. Le service du lot P2 les lit et les écrit.
 
 `set_updated_at()` vient de la migration 0001.
 
@@ -280,6 +284,12 @@ def upgrade() -> None:
             comment="Titre, pour retrouver la publication.",
         ),
         sa.Column(
+            "id_users_created_by",
+            sa.Integer(),
+            nullable=False,
+            comment="Auteur de la publication, copie de l'auteur de sa premiere ligne de journal.",
+        ),
+        sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
@@ -295,6 +305,9 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(
             ["id_formats"], ["formats.id_formats"], name="fk_publications_format"
+        ),
+        sa.ForeignKeyConstraint(
+            ["id_users_created_by"], ["users.id_users"], name="fk_publications_author"
         ),
         sa.ForeignKeyConstraint(
             ["id_publication_statuses"],
