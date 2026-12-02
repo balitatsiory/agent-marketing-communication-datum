@@ -396,3 +396,22 @@
   border-top: 1px solid var(--border);
   padding-top: 12px;
 }
+
+/* ---------- états de chargement ---------- */
+
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.notice.is-error {
+  color: var(--err);
+  background: var(--err-soft);
+}

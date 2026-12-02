@@ -11,10 +11,11 @@ Deux principes tiennent ce fichier :
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.headerregistry import Address
 from email.message import EmailMessage
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +33,8 @@ from app.modules.newsletter.constants import (
     SEND_STATUS_SENT,
     TEMPLATE_STATUS_PUBLISHED,
     VALEURS_EXEMPLE,
+    VARIABLE_PRENOM,
+    VARIABLES_COQUILLE,
 )
 from app.modules.newsletter.models import (
     MailCategory,
@@ -57,6 +60,7 @@ from app.modules.newsletter.schemas import (
     SendStatusRead,
 )
 from app.modules.users.models import User
+from app.modules.webinars.models import Webinar
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +110,85 @@ async def _statut_par_code(session: AsyncSession, code: str) -> NewsletterSendSt
 # ---------------------------------------------------------------------------
 
 
+def variables_a_renseigner(modele: MailTemplate) -> list[str]:
+    """Variables à renseigner pour envoyer ce modèle.
+
+    Celles de l'objet, du pré-entête et du corps, sans celles que l'application fournit
+    (la coquille) ni le prénom, qui vient du nom de chaque destinataire.
+    """
+    cites = renderer.variables_de(modele.subject, modele.preheader or "", modele.body_html)
+    return [n for n in cites if n not in VARIABLES_COQUILLE and n != VARIABLE_PRENOM]
+
+
+_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+_MOIS = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+# Antananarivo : GMT+3, sans heure d'été. Repli quand le webinaire n'a pas de fuseau lisible.
+_DECALAGE_PAR_DEFAUT = timedelta(hours=3)
+
+
+def _decalage_du_webinaire(webinaire: Webinar, quand: datetime) -> timedelta:
+    if webinaire.timezone:
+        try:
+            decalage = quand.astimezone(ZoneInfo(webinaire.timezone)).utcoffset()
+        except (ZoneInfoNotFoundError, ValueError):
+            decalage = None
+        if decalage is not None:
+            return decalage
+    return _DECALAGE_PAR_DEFAUT
+
+
+def _duree_lisible(minutes: int) -> str:
+    heures, reste = divmod(minutes, 60)
+    if heures == 0:
+        return f"{reste} min"
+    return f"{heures} h" if reste == 0 else f"{heures} h {reste:02d}"
+
+
+def valeurs_du_webinaire(webinaire: Webinar) -> dict[str, str]:
+    """Les valeurs de message qu'un webinaire fournit. Seules celles qu'il connaît."""
+    valeurs: dict[str, str] = {"titre_webinaire": webinaire.title}
+    if webinaire.starts_at is not None:
+        debut = webinaire.starts_at
+        if debut.tzinfo is None:
+            debut = debut.replace(tzinfo=UTC)
+        decalage = _decalage_du_webinaire(webinaire, debut)
+        local = debut.astimezone(UTC) + decalage
+        jour, mois = _JOURS[local.weekday()], _MOIS[local.month - 1]
+        valeurs["date"] = f"{jour} {local.day} {mois} {local.year}"
+        if webinaire.is_time_known:
+            valeurs["heure"] = f"{local.hour} h {local.minute:02d}"
+            heures = int(decalage.total_seconds() // 3600)
+            valeurs["fuseau"] = f"GMT{heures:+d}"
+    if webinaire.duration_minutes:
+        valeurs["duree"] = _duree_lisible(webinaire.duration_minutes)
+    if webinaire.join_url:
+        valeurs["lien_acces"] = webinaire.join_url
+    if webinaire.replay_url:
+        valeurs["lien_rediffusion"] = webinaire.replay_url
+    return valeurs
+
+
+async def variables_depuis_webinaire(session: AsyncSession, id_webinars: int) -> dict[str, str]:
+    """NL-1 : ce que le webinaire dit déjà, pour pré-remplir le message."""
+    webinaire = await session.get(Webinar, id_webinars)
+    if webinaire is None or webinaire.deleted_at is not None:
+        raise NotFoundError("Webinaire introuvable.")
+    return valeurs_du_webinaire(webinaire)
+
+
 def _modele_to_read(
     modele: MailTemplate, categorie: MailCategory, auteur: User | None, usages: int
 ) -> MailTemplateRead:
@@ -119,6 +202,7 @@ def _modele_to_read(
         preheader=modele.preheader,
         body_html=modele.body_html,
         variables=list(modele.variables_json or []),
+        variables_to_fill=variables_a_renseigner(modele),
         status=modele.status,  # type: ignore[arg-type]
         version_label=modele.version_label,
         is_standard=modele.is_standard,
@@ -746,9 +830,45 @@ async def creer_envoi(
             422,
         )
 
+    # NL-1 : un envoi exige de vraies valeurs. Aucune valeur d'exemple n'entre dans un message
+    # réel : ce qui n'est ni saisi ni fourni par le webinaire bloque l'envoi, avant tout
+    # enregistrement.
+    derivees = (
+        await variables_depuis_webinaire(session, donnees.id_webinars)
+        if donnees.id_webinars is not None
+        else {}
+    )
+    saisies = {nom: valeur.strip() for nom, valeur in donnees.variables.items() if valeur.strip()}
+    valeurs = {**derivees, **saisies}
+    manquantes = [n for n in variables_a_renseigner(modele) if n not in valeurs]
+    if manquantes:
+        raise ApiError(
+            "missing_variables",
+            "Il manque des valeurs pour ce message : "
+            + ", ".join(manquantes)
+            + ". Saisissez-les, ou choisissez le webinaire qui les fournit.",
+            422,
+        )
+    cites = renderer.variables_de(modele.subject, modele.preheader or "", modele.body_html)
+    if VARIABLE_PRENOM in cites and VARIABLE_PRENOM not in valeurs:
+        sans_nom = list(
+            dict.fromkeys(
+                str(r.email).strip().lower()
+                for r in donnees.recipients
+                if not (r.display_name or "").strip()
+            )
+        )
+        if sans_nom:
+            exemples = ", ".join(sans_nom[:5]) + (" …" if len(sans_nom) > 5 else "")
+            raise ApiError(
+                "missing_recipient_name",
+                f"Le message s'adresse à chacun par son prénom : renseignez le nom de {exemples}, "
+                "ou saisissez un prénom par défaut.",
+                422,
+            )
+
     compte = await _compte_expediteur(session, donnees.id_email_accounts)
     statut_initial = await _statut_par_code(session, SEND_STATUS_FAILED)
-    valeurs = _valeurs_completees(donnees.variables)
 
     envoi = NewsletterSend(
         id_mail_templates=modele.id_mail_templates,
@@ -792,6 +912,20 @@ async def creer_envoi(
         html_rendu = renderer.rendre_html(
             modele.body_html, modele.subject, modele.preheader, propres
         )
+        # Les commentaires HTML ne s'affichent pas : ce qu'ils citent ne compte pas.
+        restantes = renderer.variables_de(
+            renderer.substituer(modele.subject, propres),
+            renderer.MOTIF_COMMENTAIRE.sub("", html_rendu),
+        )
+        if restantes:
+            # Filet de sécurité : un « {{variable}} » ne part jamais dans un vrai message.
+            raise ApiError(
+                "unresolved_variables",
+                "Le message contient encore des variables sans valeur : "
+                + ", ".join(restantes)
+                + ".",
+                422,
+            )
         messages.append(
             _message_pour(
                 compte,

@@ -33,7 +33,11 @@ VALEURS_COQUILLE: dict[str, str] = {
     "adresse_postale": "Antananarivo, Madagascar",
 }
 
-# Valeurs d'exemple de l'aperçu et du message de test. Les adresses sont sous
+# Variable propre à chaque destinataire : elle vient de son nom, jamais d'une valeur commune.
+VARIABLE_PRENOM = "prenom"
+
+# Valeurs d'exemple de l'APERÇU seulement. Elles ne partent jamais dans un envoi (NL-1) :
+# un envoi exige de vraies valeurs, saisies ou tirées du webinaire. Les adresses sont sous
 # `example.com`, réservé par l'IANA : un aperçu ne peut atteindre personne.
 VALEURS_EXEMPLE: dict[str, str] = {
     "prenom": "Mialy",

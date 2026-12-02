@@ -26,6 +26,25 @@ from tests.conftest import entete
 
 pytestmark = pytest.mark.asyncio
 
+# De vraies valeurs, comme un utilisateur les saisirait : un envoi n'en invente aucune (NL-1).
+VALEURS_REELLES = {
+    "prenom": "cher participant",
+    "titre_webinaire": "Piloter sa donnée",
+    "date": "jeudi 11 décembre 2026",
+    "heure": "14 h 00",
+    "fuseau": "GMT+3",
+    "duree": "1 h",
+    "echeance": "demain",
+    "lien_acces": "https://datumacademy.com/fr/webinaires/acces/reel",
+    "lien_rediffusion": "https://datumacademy.com/fr/webinaires/rediffusion/reel",
+    "lien_ressources": "https://datumacademy.com/fr/webinaires/supports/reel",
+    "nature_du_changement": "La séance change d'horaire",
+    "detail_du_changement": "Le lien d'accès reste le même.",
+    "ancienne_date": "mardi 9 décembre 2026 à 10 h 00",
+    "points_cles": "Cadrer le besoin, choisir ses indicateurs.",
+    "duree_disponibilite": "pendant 90 jours",
+}
+
 ACCEPTE = SmtpResult(ok=True, message="Le serveur a accepté le message.", latency_ms=120)
 REFUSE = SmtpResult(ok=False, message="Adresse inconnue chez le destinataire.", latency_ms=80)
 
@@ -273,12 +292,12 @@ class TestEnvois:
                     "id_mail_templates": id_modele,
                     "id_email_accounts": id_compte,
                     "event_title": "Webinaire de décembre",
+                    "variables": VALEURS_REELLES,
                     "recipients": [
                         {"email": "Alice@iagora.example.com", "display_name": "Alice Rakoto"},
                         {"email": "bob@iagora.example.com"},
                         {"email": "carla@iagora.example.com", "display_name": "Carla"},
                     ],
-                    "variables": {"titre_webinaire": "Piloter sa donnée"},
                 },
             )
 
@@ -329,6 +348,7 @@ class TestEnvois:
                 json={
                     "id_mail_templates": id_modele,
                     "id_email_accounts": id_compte,
+                    "variables": VALEURS_REELLES,
                     "recipients": [
                         {"email": "alice@iagora.example.com", "display_name": "Alice Rakoto"},
                         {"email": "bob@iagora.example.com", "display_name": "Bob Andria"},
@@ -377,6 +397,7 @@ class TestEnvois:
             json={
                 "id_mail_templates": creation.json()["id_mail_templates"],
                 "id_email_accounts": id_compte,
+                "variables": VALEURS_REELLES,
                 "recipients": [{"email": "alice@iagora.example.com"}],
             },
         )
@@ -410,6 +431,7 @@ class TestEnvois:
                 json={
                     "id_mail_templates": id_modele,
                     "id_email_accounts": id_compte,
+                    "variables": VALEURS_REELLES,
                     "recipients": [
                         {"email": "alice@iagora.example.com"},
                         {"email": "bob@iagora.example.com"},
@@ -465,6 +487,7 @@ class TestEnvois:
                     json={
                         "id_mail_templates": standard["id_mail_templates"],
                         "id_email_accounts": id_compte,
+                        "variables": VALEURS_REELLES,
                         "recipients": [{"email": "alice@iagora.example.com"}],
                     },
                 )
@@ -481,3 +504,185 @@ class TestEnvois:
         )
         assert rappels.json()["total"] == 1
         assert rappels.json()["items"][0]["category_code"] == "reminder"
+
+
+class TestValeursReelles:
+    """NL-1 : aucune valeur d'exemple ne part dans un vrai message."""
+
+    async def _contexte(self, client, fabrique_utilisateur, connexion):  # type: ignore[no-untyped-def]
+        admin = await fabrique_utilisateur(
+            droits=[MANAGE_EMAIL_ACCOUNTS, MANAGE_MAIL_TEMPLATES, SEND_NEWSLETTERS]
+        )
+        jetons = await connexion(admin.email)
+        id_compte = await compte_d_envoi(client, jetons)
+        standards = await client.post(
+            "/api/v1/newsletter/mail-templates/install-standards", headers=entete(jetons)
+        )
+        return jetons, id_compte, standards.json()
+
+    async def test_sans_valeurs_l_envoi_est_refuse_et_rien_n_est_ecrit(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        fabrique_utilisateur,  # type: ignore[no-untyped-def]
+        connexion,  # type: ignore[no-untyped-def]
+    ) -> None:
+        jetons, id_compte, modeles = await self._contexte(client, fabrique_utilisateur, connexion)
+        envoye = AsyncMock(return_value=[ACCEPTE])
+        with patch("app.modules.email_accounts.smtp_client.send_messages", new=envoye):
+            refus = await client.post(
+                "/api/v1/newsletter/sends",
+                headers=entete(jetons),
+                json={
+                    "id_mail_templates": modeles[0]["id_mail_templates"],
+                    "id_email_accounts": id_compte,
+                    "recipients": [{"email": "alice@iagora.example.com", "display_name": "Alice"}],
+                },
+            )
+        assert refus.status_code == 422
+        assert refus.json()["error"]["code"] == "missing_variables"
+        assert "titre_webinaire" in refus.json()["error"]["message"]
+        envoye.assert_not_awaited()
+        total = (await session.execute(text("SELECT count(*) FROM newsletter_sends"))).scalar_one()
+        assert total == 0
+
+    async def test_les_modeles_annoncent_les_variables_a_renseigner(
+        self,
+        client: AsyncClient,
+        fabrique_utilisateur,  # type: ignore[no-untyped-def]
+        connexion,  # type: ignore[no-untyped-def]
+    ) -> None:
+        _, _, modeles = await self._contexte(client, fabrique_utilisateur, connexion)
+        a_saisir = modeles[0]["variables_to_fill"]
+        assert "titre_webinaire" in a_saisir
+        # Le prénom (propre à chaque destinataire) et la coquille ne se saisissent pas.
+        assert "prenom" not in a_saisir
+        assert "baseline" not in a_saisir
+        assert "objet" not in a_saisir
+
+    async def test_un_destinataire_sans_nom_bloque_si_le_message_dit_son_prenom(
+        self,
+        client: AsyncClient,
+        fabrique_utilisateur,  # type: ignore[no-untyped-def]
+        connexion,  # type: ignore[no-untyped-def]
+    ) -> None:
+        jetons, id_compte, modeles = await self._contexte(client, fabrique_utilisateur, connexion)
+        sans_prenom = {k: v for k, v in VALEURS_REELLES.items() if k != "prenom"}
+        corps = {
+            "id_mail_templates": modeles[0]["id_mail_templates"],
+            "id_email_accounts": id_compte,
+            "variables": sans_prenom,
+            "recipients": [
+                {"email": "alice@iagora.example.com", "display_name": "Alice Rakoto"},
+                {"email": "bob@iagora.example.com"},
+            ],
+        }
+        envoye = AsyncMock(return_value=[ACCEPTE, ACCEPTE])
+        with patch("app.modules.email_accounts.smtp_client.send_messages", new=envoye):
+            refus = await client.post(
+                "/api/v1/newsletter/sends", headers=entete(jetons), json=corps
+            )
+            assert refus.status_code == 422
+            assert refus.json()["error"]["code"] == "missing_recipient_name"
+            assert "bob@iagora.example.com" in refus.json()["error"]["message"]
+            envoye.assert_not_awaited()
+
+            # Un prénom par défaut lève le blocage ; Alice garde le sien.
+            corps["variables"] = {**sans_prenom, "prenom": "cher participant"}
+            ok = await client.post("/api/v1/newsletter/sends", headers=entete(jetons), json=corps)
+        assert ok.status_code == 201, ok.text
+        messages = envoye.await_args.args[1]
+        assert "Bienvenue Alice," in messages[0].get_body(preferencelist=("html",)).get_content()
+        assert (
+            "Bienvenue cher participant,"
+            in messages[1].get_body(preferencelist=("html",)).get_content()
+        )
+
+    async def test_aucune_valeur_d_exemple_ne_part(
+        self,
+        client: AsyncClient,
+        fabrique_utilisateur,  # type: ignore[no-untyped-def]
+        connexion,  # type: ignore[no-untyped-def]
+    ) -> None:
+        jetons, id_compte, modeles = await self._contexte(client, fabrique_utilisateur, connexion)
+        envoye = AsyncMock(return_value=[ACCEPTE])
+        with patch("app.modules.email_accounts.smtp_client.send_messages", new=envoye):
+            ok = await client.post(
+                "/api/v1/newsletter/sends",
+                headers=entete(jetons),
+                json={
+                    "id_mail_templates": modeles[0]["id_mail_templates"],
+                    "id_email_accounts": id_compte,
+                    "variables": {**VALEURS_REELLES, "titre_webinaire": "Mon vrai webinaire"},
+                    "recipients": [{"email": "alice@iagora.example.com", "display_name": "Alice"}],
+                },
+            )
+        assert ok.status_code == 201, ok.text
+        message = envoye.await_args.args[1][0]
+        html = message.get_body(preferencelist=("html",)).get_content()
+        texte = message.get_body(preferencelist=("plain",)).get_content()
+        assert "Mon vrai webinaire" in html
+        for exemple in ("Piloter sa donnée sans équipe data", "Mialy", "/exemple"):
+            assert exemple not in html
+            assert exemple not in texte
+        # Le pied « Se désabonner » est en commentaire (NL-2) : il ne s'affiche pas.
+        assert not renderer.variables_de(renderer.MOTIF_COMMENTAIRE.sub("", html))
+
+    async def test_le_webinaire_fournit_titre_date_heure_duree_et_liens(
+        self,
+        client: AsyncClient,
+        fabrique_utilisateur,  # type: ignore[no-untyped-def]
+        connexion,  # type: ignore[no-untyped-def]
+    ) -> None:
+        jetons, id_compte, modeles = await self._contexte(client, fabrique_utilisateur, connexion)
+        animateur = await fabrique_utilisateur(droits=["manage_webinars"])
+        creation = await client.post(
+            "/api/v1/webinars",
+            headers=entete(await connexion(animateur.email)),
+            json={
+                "title": "Le RAG en pratique",
+                "starts_at": "2027-03-04T11:00:00+00:00",
+                "duration_minutes": 90,
+            },
+        )
+        assert creation.status_code == 201, creation.text
+        id_webinaire = creation.json()["id_webinars"]
+
+        valeurs = await client.get(
+            f"/api/v1/newsletter/webinar-variables/{id_webinaire}", headers=entete(jetons)
+        )
+        assert valeurs.status_code == 200, valeurs.text
+        fournies = valeurs.json()["variables"]
+        assert fournies["titre_webinaire"] == "Le RAG en pratique"
+        # 11 h UTC = 14 h à Antananarivo (GMT+3).
+        assert fournies["date"] == "jeudi 4 mars 2027"
+        assert fournies["heure"] == "14 h 00"
+        assert fournies["fuseau"] == "GMT+3"
+        assert fournies["duree"] == "1 h 30"
+        # Ce que le webinaire ne connaît pas n'est pas inventé.
+        assert "lien_rediffusion" not in fournies
+
+        inconnu = await client.get(
+            "/api/v1/newsletter/webinar-variables/999999", headers=entete(jetons)
+        )
+        assert inconnu.status_code == 404
+
+        # Envoi : le webinaire fournit ce qu'il connaît, le reste se saisit.
+        envoye = AsyncMock(return_value=[ACCEPTE])
+        with patch("app.modules.email_accounts.smtp_client.send_messages", new=envoye):
+            ok = await client.post(
+                "/api/v1/newsletter/sends",
+                headers=entete(jetons),
+                json={
+                    "id_mail_templates": modeles[0]["id_mail_templates"],
+                    "id_email_accounts": id_compte,
+                    "id_webinars": id_webinaire,
+                    "variables": {"lien_acces": "https://zoom.example.com/j/123"},
+                    "recipients": [{"email": "alice@iagora.example.com", "display_name": "Alice"}],
+                },
+            )
+        assert ok.status_code == 201, ok.text
+        html = envoye.await_args.args[1][0].get_body(preferencelist=("html",)).get_content()
+        assert "Le RAG en pratique" in html
+        assert "jeudi 4 mars 2027" in html
+        assert "zoom.example.com/j/123" in html

@@ -467,6 +467,31 @@
             </div>
           }
 
+          @if (variablesToFill().length > 0) {
+            <fieldset class="field fieldset">
+              <legend>Valeurs du message</legend>
+              <p class="hint">
+                Ces valeurs partent telles quelles dans les messages : rien n'est inventé, un champ
+                vide bloque l'envoi.
+                @if (canReadAudience()) {
+                  Choisir un webinaire ci-dessus préremplit ce qu'il connaît.
+                }
+              </p>
+              @for (nom of variablesToFill(); track nom) {
+                <div class="field">
+                  <label [for]="'env_var_' + nom">{{ libelleVariable(nom) }}</label>
+                  <input
+                    [id]="'env_var_' + nom"
+                    class="input"
+                    type="text"
+                    [value]="etat.variables[nom] ?? ''"
+                    (input)="majVariable(nom, $any($event.target).value)"
+                  />
+                </div>
+              }
+            </fieldset>
+          }
+
           <div class="field">
             <label for="env_dest">Destinataires</label>
             <textarea
@@ -494,11 +519,38 @@
               retenu{{ parsedRecipients().length > 1 ? 's' : '' }}.
             </p>
           </div>
+
+          @if (needsDefaultFirstName()) {
+            <div class="field">
+              <label for="env_prenom">Prénom par défaut</label>
+              <input
+                id="env_prenom"
+                class="input"
+                type="text"
+                placeholder="Ex. : cher participant"
+                [value]="etat.default_first_name"
+                (input)="majComposer('default_first_name', $any($event.target).value)"
+              />
+              <p class="hint" role="status">
+                {{ unnamedRecipients().length }} destinataire{{
+                  unnamedRecipients().length > 1 ? 's' : ''
+                }}
+                sans nom : ce message s'adresse à chacun par son prénom. Saisissez un prénom par
+                défaut, ou ajoutez leur nom (« Nom &lt;adresse&gt; »).
+              </p>
+            </div>
+          }
         </div>
       </div>
 
       <div class="modal-foot">
-        <span class="foot-note">Les messages partent tout de suite, un par destinataire.</span>
+        <span class="foot-note">
+          @if (emptyVariables().length > 0) {
+            Il manque : {{ emptyVariableLabels().join(', ') }}.
+          } @else {
+            Les messages partent tout de suite, un par destinataire.
+          }
+        </span>
         <button class="btn" type="button" (click)="fermerComposer()">Annuler</button>
         <button
           class="btn btn-primary"

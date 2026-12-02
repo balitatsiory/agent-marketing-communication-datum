@@ -211,6 +211,8 @@ export class WebinarForm implements OnInit {
   /* ---------- actions ---------- */
 
   ngOnInit(): void {
+    // Le magasin ne contient plus de publications d'exemple : on charge les vraies.
+    void this.publicationStore.loadFromApi();
     const raw = this.id();
     if (raw === undefined) return;
     const existing = this.store.findById(Number(raw));

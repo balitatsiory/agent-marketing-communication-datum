@@ -18,10 +18,32 @@
 </app-topbar>
 
 <div class="page">
+  @if (store.loadError(); as message) {
+    <p class="notice is-error" role="alert">
+      <app-icon name="warn" size="sm" />
+      Impossible de charger les publications. {{ message }}
+      <button class="btn btn-sm" type="button" (click)="reload()">Réessayer</button>
+    </p>
+  }
+  @if (webinarsError(); as message) {
+    <p class="notice is-error" role="alert">
+      <app-icon name="warn" size="sm" />
+      Impossible de charger les webinaires. {{ message }}
+    </p>
+  }
+  @if (store.isLoading() && !store.isLoaded()) {
+    <p class="notice" role="status">Chargement des publications…</p>
+  }
+
   <div class="page-head">
     <div>
       <h1>Calendrier éditorial</h1>
-      <p class="sub">{{ monthPublications().length }} publications sur {{ monthLabel() }}</p>
+      <p class="sub">
+        {{ monthPublications().length }}
+        publication{{ monthPublications().length > 1 ? 's' : '' }} et
+        {{ monthWebinars().length }} webinaire{{ monthWebinars().length > 1 ? 's' : '' }} sur
+        {{ monthLabel() }}
+      </p>
     </div>
 
     @if (view() === 'month') {
@@ -57,6 +79,13 @@
                 [class.is-today]="day.isToday"
               >
                 <span class="dnum">{{ day.dayNumber }}</span>
+
+                @for (webinar of day.webinars; track webinar.id_webinars) {
+                  <a class="cal-item is-webinar" [routerLink]="['/webinaires', webinar.id_webinars]">
+                    <app-icon name="video" size="sm" />
+                    <span class="cal-item-title">{{ webinar.title }}</span>
+                  </a>
+                }
 
                 @for (publication of day.publications; track publication.id) {
                   <button
@@ -96,10 +125,10 @@
               <span class="sel-format">{{ formatLabels[publication.format] }}</span>
             </div>
 
-            <button class="btn btn-block" type="button">
+            <a class="btn btn-block" [routerLink]="['/publications', publication.id]">
               <app-icon name="pencil" size="sm" />
-              Modifier
-            </button>
+              Ouvrir la publication
+            </a>
           </div>
         } @else {
           <div class="card card-pad sel-hint">
@@ -110,6 +139,13 @@
         <div class="panel">
           <div class="panel-head"><h2>À venir</h2></div>
           <div class="panel-body">
+            @for (webinar of monthWebinars(); track webinar.id_webinars) {
+              <a class="up-row" [routerLink]="['/webinaires', webinar.id_webinars]">
+                <span class="up-when num">{{ webinarTime(webinar) }}</span>
+                <span class="up-title">{{ webinar.title }}</span>
+                <app-icon name="video" size="sm" />
+              </a>
+            }
             @for (publication of monthPublications(); track publication.id) {
               <button class="up-row" type="button" (click)="select(publication)">
                 <span class="up-when num">{{ timeOf(publication) }}</span>
@@ -117,7 +153,9 @@
                 <app-network-logo [network]="publication.networks[0]" />
               </button>
             } @empty {
-              <p class="up-empty">Rien de programmé ce mois-ci.</p>
+              @if (monthWebinars().length === 0) {
+                <p class="up-empty">Rien de programmé ce mois-ci.</p>
+              }
             }
           </div>
         </div>
@@ -135,7 +173,7 @@
 
           <div class="col-body">
             @for (publication of column.publications; track publication.id) {
-              <article class="kcard">
+              <a class="kcard" [routerLink]="['/publications', publication.id]">
                 <h3>{{ publication.title }}</h3>
                 <p class="meta">
                   {{ formatLabels[publication.format] }} · {{ publication.authorName }}
@@ -148,7 +186,7 @@
                   </span>
                   <span class="num">{{ timeOf(publication) }}</span>
                 </div>
-              </article>
+              </a>
             } @empty {
               <p class="col-empty">Vide</p>
             }
