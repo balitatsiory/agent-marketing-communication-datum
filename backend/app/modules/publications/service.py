@@ -30,6 +30,9 @@ from app.modules.publications.constants import (
     ENVOI_ANNULE,
     ENVOI_ECHEC,
     ENVOI_EN_ATTENTE,
+    ENVOI_EN_COURS,
+    ENVOI_INCERTAIN,
+    ENVOI_PUBLIE,
     EVENT_APPROVED,
     EVENT_CHANGES_REQUESTED,
     EVENT_COMMENT,
@@ -42,6 +45,7 @@ from app.modules.publications.constants import (
     STATUT_CHANGES_REQUESTED,
     STATUT_DRAFT,
     STATUT_FAILED,
+    STATUT_PARTIALLY_PUBLISHED,
     STATUT_PUBLISHED,
     STATUT_REVIEW,
     STATUT_SCHEDULED,
@@ -78,7 +82,7 @@ from app.modules.social_accounts.models import (
     SocialPost,
 )
 from app.modules.users.deps import codes_de
-from app.modules.users.models import User
+from app.modules.users.models import Permission, User, UserPermission
 from app.modules.webinars.models import Webinar, WebinarPublicationType, WebinarStatus
 
 HASHTAG_RE = re.compile(r"#[\wÀ-ÿ-]+")
@@ -103,24 +107,72 @@ async def _charger_utilisateurs(session: AsyncSession, ids: set[int]) -> dict[in
     return {u.id_users: u for u in rows}
 
 
+async def _ids_avec_droit(session: AsyncSession, code_droit: str) -> set[int]:
+    """Identifiants des utilisateurs qui portent ce droit."""
+    return set(
+        (
+            await session.execute(
+                select(UserPermission.id_users)
+                .join(Permission, Permission.id_permissions == UserPermission.id_permissions)
+                .where(Permission.code == code_droit, UserPermission.deleted_at.is_(None))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _exiger_validateur(
+    session: AsyncSession, id_users_validator: int | None, auteur: User
+) -> None:
+    """Le validateur choisi doit pouvoir relire (et, si c'est l'auteur, valider les siennes)."""
+    if id_users_validator is None:
+        return
+    cible = await session.get(User, id_users_validator)
+    if cible is None or not cible.est_utilisable:
+        raise ApiError("validation_error", "Ce validateur n'existe pas.", status_code=422)
+    if id_users_validator not in await _ids_avec_droit(session, DROIT_RELIRE):
+        raise ApiError(
+            "validation_error",
+            f"{cible.nom_affiche} n'a pas le droit de relire les publications : "
+            "choisissez un autre validateur.",
+            status_code=422,
+        )
+    if id_users_validator == auteur.id_users and id_users_validator not in await _ids_avec_droit(
+        session, DROIT_VALIDER_LES_SIENNES
+    ):
+        raise ApiError(
+            "validation_error",
+            "Vous ne pouvez pas être votre propre validateur sans le droit de valider "
+            "vos publications.",
+            status_code=422,
+        )
+
+
 async def _destinataires_validation(
     session: AsyncSession,
     *,
     auteur: User,
     id_users_validator: int | None,
 ) -> list[int]:
-    """Détermine qui doit recevoir la demande de validation (utilisateur B)."""
+    """Détermine qui doit recevoir la demande de validation (utilisateur B).
+
+    Un validateur précis (déjà contrôlé à la soumission), sinon toute l'équipe qui a le droit
+    de relire : une demande de validation ne part pas vers quelqu'un qui ne pourrait pas agir.
+    """
     if id_users_validator is not None:
         cible = await session.get(User, id_users_validator)
         if cible is not None and cible.est_utilisable:
             return [cible.id_users]
 
+    relecteurs = await _ids_avec_droit(session, DROIT_RELIRE)
     autres = (
         await session.execute(
             select(User.id_users).where(
                 User.deleted_at.is_(None),
                 User.is_active.is_(True),
                 User.id_users != auteur.id_users,
+                User.id_users.in_(relecteurs),
             )
         )
     ).scalars().all()
@@ -133,14 +185,27 @@ async def _destinataires_validation(
 async def lister_validateurs(
     session: AsyncSession, courant: User
 ) -> list[ValidatorOptionRead]:
-    """Liste les membres actifs pouvant être sélectionnés comme validateur."""
-    rows = (
-        await session.execute(
-            select(User)
-            .where(User.deleted_at.is_(None), User.is_active.is_(True))
-            .order_by(User.first_name.asc(), User.last_name.asc())
+    """Liste les membres actifs pouvant être sélectionnés comme validateur : ceux qui ont le
+    droit de relire (soi-même seulement avec le droit de valider ses publications)."""
+    relecteurs = await _ids_avec_droit(session, DROIT_RELIRE)
+    siennes = await _ids_avec_droit(session, DROIT_VALIDER_LES_SIENNES)
+    rows = [
+        u
+        for u in (
+            await session.execute(
+                select(User)
+                .where(
+                    User.deleted_at.is_(None),
+                    User.is_active.is_(True),
+                    User.id_users.in_(relecteurs),
+                )
+                .order_by(User.first_name.asc(), User.last_name.asc())
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+        if u.id_users != courant.id_users or u.id_users in siennes
+    ]
     options = [
         ValidatorOptionRead(
             id_users=u.id_users,
@@ -289,11 +354,50 @@ async def _hydrater_detail(
     )
 
 
-async def _obtenir_entite(session: AsyncSession, id_publications: int) -> Publication:
-    pub = await session.get(Publication, id_publications)
+async def _obtenir_entite(
+    session: AsyncSession, id_publications: int, *, verrouiller: bool = False
+) -> Publication:
+    """La publication, ou 404. `verrouiller` : la ligne est verrouillée et relue, de sorte que
+    le contrôle du statut et l'écriture qui suit voient le même état, même si le répartiteur
+    ou un autre utilisateur agit en même temps."""
+    if not verrouiller:
+        pub = await session.get(Publication, id_publications)
+    else:
+        pub = (
+            await session.execute(
+                select(Publication)
+                .where(Publication.id_publications == id_publications)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
     if pub is None or pub.deleted_at is not None:
         raise NotFoundError("Publication introuvable.")
     return pub
+
+
+async def _statuts_d_envoi(session: AsyncSession, pub: Publication) -> set[str]:
+    """États des envois par réseau de la publication."""
+    return set(
+        (
+            await session.execute(
+                select(PublicationDelivery.status_code).where(
+                    PublicationDelivery.id_publications == pub.id_publications
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _exiger_aucun_envoi_en_cours(session: AsyncSession, pub: Publication) -> None:
+    """409 si un envoi est en train de partir : on n'y touche pas, on réessaie dans un instant."""
+    if ENVOI_EN_COURS in await _statuts_d_envoi(session, pub):
+        raise ConflictError(
+            "Un envoi vers les réseaux est en cours pour cette publication : "
+            "réessayez dans un instant."
+        )
 
 
 PERIODES_JOURS: dict[str, int] = {
@@ -693,6 +797,18 @@ def _exiger_date_future(quand: datetime) -> None:
         )
 
 
+async def _code_du_role(session: AsyncSession, id_role: int | None) -> str | None:
+    if id_role is None:
+        return None
+    return (
+        await session.execute(
+            select(WebinarPublicationType.code).where(
+                WebinarPublicationType.id_webinar_publication_types == id_role
+            )
+        )
+    ).scalar_one_or_none()
+
+
 async def _resoudre_webinaire(
     session: AsyncSession, id_webinars: int | None, code_role: str | None
 ) -> tuple[int | None, int | None]:
@@ -729,18 +845,28 @@ def _taille_lisible(octets: int) -> str:
 
 
 async def _normaliser_medias(
-    session: AsyncSession, elements: list[dict[str, Any]] | None
+    session: AsyncSession,
+    elements: list[dict[str, Any]] | None,
+    anciens: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]] | None:
     """PUB-3 : chaque média doit être dans la Médiathèque ; on garde son identifiant.
 
     Les noms, genres et tailles sont relus dans `media` : ce que le client déclare n'est pas
     cru. Le lien définitif (`publication_media`) viendra avec le lot P3.
+
+    `anciens` : médias déjà enregistrés sur la publication. Un brouillon d'avant la
+    Médiathèque peut en garder sans `id_media` ; renvoyés à l'identique, ils sont conservés
+    tels quels, pour qu'une simple correction de légende puisse s'enregistrer. Tout nouvel
+    élément doit, lui, venir de la Médiathèque.
     """
     if elements is None:
         return None
+    heritage = [a for a in (anciens or []) if a.get("id_media") is None]
     identifiants: list[int] = []
     for element in elements:
         brut = element.get("id_media")
+        if brut is None and element in heritage:
+            continue
         if not isinstance(brut, int) or isinstance(brut, bool):
             raise ApiError(
                 "media_not_in_library",
@@ -764,7 +890,12 @@ async def _normaliser_medias(
         .all()
     }
     resultat: list[dict[str, Any]] = []
-    for identifiant in identifiants:
+    pour_ordre = iter(identifiants)
+    for element in elements:
+        if element.get("id_media") is None:
+            resultat.append(dict(element))  # ancien élément conservé tel quel
+            continue
+        identifiant = next(pour_ordre)
         media = lignes.get(identifiant)
         if media is None:
             raise ApiError(
@@ -848,7 +979,7 @@ def actions_permises(pub: Publication, utilisateur: User, droits: frozenset[str]
     statut = pub.status_code
     est_auteur = pub.id_users_author == utilisateur.id_users
     actions: list[str] = []
-    if DROIT_LIRE in droits or est_auteur:
+    if DROIT_LIRE in droits:
         actions.append("comment")
     if est_auteur and DROIT_CREER in droits and statut not in STATUTS_FINAUX:
         actions.append("edit")
@@ -863,12 +994,14 @@ def actions_permises(pub: Publication, utilisateur: User, droits: frozenset[str]
             actions.append("approve")
     if DROIT_PUBLIER in droits and statut in (STATUT_APPROVED, STATUT_SCHEDULED):
         actions.append("publish_now")
-    if DROIT_PUBLIER in droits and statut == STATUT_FAILED:
+    if DROIT_PUBLIER in droits and statut in (STATUT_FAILED, STATUT_PARTIALLY_PUBLISHED):
         actions.append("retry")
-    if statut in STATUTS_RETIRABLES and (
-        DROIT_PUBLIER in droits
-        or (est_auteur and statut in (STATUT_DRAFT, STATUT_REVIEW, STATUT_CHANGES_REQUESTED))
-    ):
+    auteur_avant_approbation = (
+        est_auteur
+        and DROIT_CREER in droits
+        and statut in (STATUT_DRAFT, STATUT_REVIEW, STATUT_CHANGES_REQUESTED)
+    )
+    if statut in STATUTS_RETIRABLES and (DROIT_PUBLIER in droits or auteur_avant_approbation):
         actions.append("withdraw")
     return actions
 
@@ -903,15 +1036,28 @@ async def options(session: AsyncSession) -> PublicationOptionsRead:
         await session.execute(select(SocialPlatform).order_by(SocialPlatform.id_social_platforms))
     ).scalars().all()
 
-    webinaires = (
+    # Tous les webinaires à venir ou en brouillon (ceux qu'on veut promouvoir), puis les 200
+    # plus récents parmi les passés et annulés : aucun webinaire éligible n'est écarté.
+    base = (
+        select(Webinar, WebinarStatus.code)
+        .join(WebinarStatus, WebinarStatus.id_webinar_statuses == Webinar.id_webinar_statuses)
+        .where(Webinar.deleted_at.is_(None))
+    )
+    a_venir = (
         await session.execute(
-            select(Webinar, WebinarStatus.code)
-            .join(WebinarStatus, WebinarStatus.id_webinar_statuses == Webinar.id_webinar_statuses)
-            .where(Webinar.deleted_at.is_(None))
+            base.where(WebinarStatus.code.in_(("draft", "scheduled"))).order_by(
+                Webinar.starts_at.asc().nulls_first(), Webinar.id_webinars.asc()
+            )
+        )
+    ).all()
+    termines = (
+        await session.execute(
+            base.where(WebinarStatus.code.not_in(("draft", "scheduled")))
             .order_by(Webinar.starts_at.desc().nulls_last(), Webinar.id_webinars.desc())
             .limit(200)
         )
     ).all()
+    webinaires = [*a_venir, *termines]
     roles = (
         await session.execute(
             select(WebinarPublicationType).order_by(WebinarPublicationType.sort_order)
@@ -1006,6 +1152,7 @@ async def creer(
     )
     if data.scheduled_at is not None:
         _exiger_date_future(data.scheduled_at)
+    await _exiger_validateur(session, data.id_users_validator, auteur)
     id_webinars, id_role = await _resoudre_webinaire(
         session, data.id_webinars, data.webinar_role_code
     )
@@ -1062,9 +1209,12 @@ async def modifier(
     validation : on ne publie pas autre chose que ce qui a été approuvé (PUB-2). Changer
     seulement la date ne demande pas de nouvelle validation, mais le droit de programmer.
     """
-    pub = await _obtenir_entite(session, id_publications)
+    # Verrou : le statut lu ici est celui sur lequel on écrit, même si le répartiteur ou un
+    # relecteur agit en même temps.
+    pub = await _obtenir_entite(session, id_publications, verrouiller=True)
     if pub.status_code in STATUTS_FINAUX:
         raise ConflictError("Une publication déjà publiée ou retirée ne peut plus être modifiée.")
+    await _exiger_aucun_envoi_en_cours(session, pub)
 
     droits = await _droits(session, auteur)
     est_auteur = pub.id_users_author == auteur.id_users
@@ -1104,13 +1254,34 @@ async def modifier(
         )
     if date_demandee and data.scheduled_at is not None and data.scheduled_at != pub.scheduled_at:
         _exiger_date_future(data.scheduled_at)
+    if (
+        date_demandee
+        and data.scheduled_at is None
+        and pub.status_code in (STATUT_APPROVED, STATUT_SCHEDULED)
+    ):
+        raise ApiError(
+            "validation_error",
+            "Une publication approuvée ou programmée a besoin d'une date : choisissez-en une "
+            "nouvelle, ou retirez la publication.",
+            status_code=422,
+        )
+    if "id_users_validator" in champs:
+        await _exiger_validateur(session, data.id_users_validator, auteur)
     nouveau_webinaire: tuple[int | None, int | None] | None = None
     if "id_webinars" in champs or "webinar_role_code" in champs:
-        nouveau_webinaire = await _resoudre_webinaire(
-            session, data.id_webinars, data.webinar_role_code
-        )
+        # Une moitié omise garde sa valeur enregistrée ; `null` explicite la retire.
+        id_effectif = data.id_webinars if "id_webinars" in champs else pub.id_webinars
+        if "webinar_role_code" in champs:
+            role_effectif = data.webinar_role_code
+        elif id_effectif is None:
+            role_effectif = None
+        else:
+            role_effectif = await _code_du_role(session, pub.id_webinar_publication_types)
+        nouveau_webinaire = await _resoudre_webinaire(session, id_effectif, role_effectif)
     nouveaux_medias = (
-        await _normaliser_medias(session, data.media_items) if "media_items" in champs else None
+        await _normaliser_medias(session, data.media_items, pub.media_items)
+        if "media_items" in champs
+        else None
     )
 
     contenu_modifie = False
@@ -1124,10 +1295,12 @@ async def modifier(
     if data.title is not None:
         _changer("title", data.title.strip())
     if data.caption is not None:
+        ancienne_legende = pub.caption
         _changer("caption", data.caption.strip())
-        if data.hashtags is None:
-            pub.hashtags = _extraire_hashtags(pub.caption, None)
-    if "captions_by_platform" in champs and data.captions_by_platform is not None:
+        # Les hashtags suivent la légende seulement si elle change et qu'on n'en donne pas.
+        if data.hashtags is None and pub.caption != ancienne_legende:
+            _changer("hashtags", _extraire_hashtags(pub.caption, None))
+    if "captions_by_platform" in champs:
         _changer("captions_by_platform", data.captions_by_platform)
     if data.format_code is not None:
         _changer("format_code", data.format_code)
@@ -1147,6 +1320,16 @@ async def modifier(
         date_modifiee = True
     if data.id_users_validator is not None:
         pub.id_users_validator = data.id_users_validator
+    # Reprogrammer une publication « approuvée » (prête, jamais entrée dans la file) la met
+    # en file : sans cela le répartiteur, qui ne lit que « programmée », l'ignorerait.
+    if (
+        date_modifiee
+        and not contenu_modifie
+        and pub.scheduled_at is not None
+        and pub.status_code == STATUT_APPROVED
+    ):
+        pub.status_code = STATUT_SCHEDULED
+        await synchroniser_envois(session, pub)
 
     deja_approuvee = pub.status_code in (STATUT_APPROVED, STATUT_SCHEDULED, STATUT_FAILED)
     if contenu_modifie and deja_approuvee:
@@ -1192,7 +1375,7 @@ async def soumettre(
     id_users_validator: int | None = None,
     comment: str | None = None,
 ) -> PublicationDetailRead:
-    pub = await _obtenir_entite(session, id_publications)
+    pub = await _obtenir_entite(session, id_publications, verrouiller=True)
     if pub.id_users_author != auteur.id_users:
         raise PermissionDeniedError("Seul l'auteur peut envoyer sa publication à la validation.")
     if pub.status_code not in (STATUT_DRAFT, STATUT_CHANGES_REQUESTED):
@@ -1200,6 +1383,8 @@ async def soumettre(
     if pub.scheduled_at is not None:
         _exiger_date_future(pub.scheduled_at)
     re_soumission = pub.status_code == STATUT_CHANGES_REQUESTED
+    # Le validateur retenu (celui demandé, sinon celui déjà choisi) doit pouvoir relire.
+    await _exiger_validateur(session, id_users_validator or pub.id_users_validator, auteur)
     if id_users_validator is not None:
         pub.id_users_validator = id_users_validator
 
@@ -1217,7 +1402,7 @@ async def suggerer_correction(
     validateur: User,
     comment: str,
 ) -> PublicationDetailRead:
-    pub = await _obtenir_entite(session, id_publications)
+    pub = await _obtenir_entite(session, id_publications, verrouiller=True)
     if pub.status_code != STATUT_REVIEW:
         raise ConflictError("Cette publication n'est pas en attente de validation.")
 
@@ -1332,10 +1517,15 @@ async def approuver(
     part à l'heure dite) ou « approuvée » (prête, mais l'envoi n'est pas activé). Le statut
     « publiée » est posé par le répartiteur, quand le réseau a répondu.
     """
-    pub = await _obtenir_entite(session, id_publications)
+    pub = await _obtenir_entite(session, id_publications, verrouiller=True)
+    await _exiger_aucun_envoi_en_cours(session, pub)
     droits = await _droits(session, validateur)
     maintenant = datetime.now(UTC)
     commentaire = data.comment.strip() if data.comment and data.comment.strip() else None
+    if data.publish_now and DROIT_PUBLIER not in droits:
+        # « Publier maintenant » écrase la date prévue : toujours réservé à qui programme.
+        raise PermissionDeniedError(f"Publier maintenant demande le droit « {DROIT_PUBLIER} ».")
+    depuis_la_validation = pub.status_code == STATUT_REVIEW
 
     if pub.status_code == STATUT_REVIEW:
         if DROIT_RELIRE not in droits:
@@ -1398,7 +1588,15 @@ async def approuver(
                 "vers les réseaux n'est pas activé : rien ne partira à cette date."
             )
 
-    await synchroniser_envois(session, pub)
+    envois = await synchroniser_envois(session, pub)
+    if depuis_la_validation:
+        # Un contenu corrigé après un échec repart : les réseaux en échec sont remis en file.
+        # Ceux « à vérifier » restent tels quels (la publication a peut-être paru), et ceux
+        # déjà publiés ne bougent pas.
+        for envoi in envois:
+            if envoi.status_code == ENVOI_ECHEC:
+                envoi.status_code = ENVOI_EN_ATTENTE
+                envoi.error_message = None
     await notification_service.marquer_lues_par_entite(
         session,
         id_users_recipient=validateur.id_users,
@@ -1448,13 +1646,26 @@ async def retirer(
     Une publication déjà parue (même sur un seul réseau) ne se retire pas d'ici : cela
     supprimerait la trace sans rien enlever sur le réseau.
     """
-    pub = await _obtenir_entite(session, id_publications)
+    # Verrou : si le répartiteur envoie cette publication, on attend son résultat au lieu de
+    # la déclarer retirée alors qu'elle est partie.
+    pub = await _obtenir_entite(session, id_publications, verrouiller=True)
     if pub.status_code == STATUT_WITHDRAWN:
         raise ConflictError("Cette publication est déjà retirée.")
     if pub.status_code not in STATUTS_RETIRABLES:
         raise ConflictError(
             "Cette publication est déjà parue : elle ne se retire pas d'ici. Supprimez-la sur "
             "le réseau."
+        )
+    etats = await _statuts_d_envoi(session, pub)
+    if ENVOI_EN_COURS in etats:
+        raise ConflictError(
+            "Un envoi vers les réseaux est en cours pour cette publication : "
+            "réessayez dans un instant."
+        )
+    if etats & {ENVOI_PUBLIE, ENVOI_INCERTAIN}:
+        raise ConflictError(
+            "Cette publication est déjà partie, ou son envoi est à vérifier, sur au moins un "
+            "réseau : elle ne se retire pas d'ici. Vérifiez la Page."
         )
     droits = await _droits(session, utilisateur)
     est_auteur = pub.id_users_author == utilisateur.id_users
@@ -1513,21 +1724,31 @@ async def retirer(
 async def relancer(
     session: AsyncSession, id_publications: int, utilisateur: User
 ) -> PublicationDetailRead:
-    """Remet en file une publication dont l'envoi a échoué : les réseaux en échec repartent."""
-    pub = await _obtenir_entite(session, id_publications)
-    if pub.status_code != STATUT_FAILED:
-        raise ConflictError("Seule une publication dont l'envoi a échoué peut être relancée.")
+    """Remet en file une publication dont l'envoi a échoué, en tout ou en partie.
+
+    Seuls les réseaux en échec ou « à vérifier » repartent ; ceux où la publication est déjà
+    parue ne sont jamais renvoyés. Relancer un réseau « à vérifier » est un choix de
+    l'utilisateur, qui doit d'abord avoir regardé la Page.
+    """
+    pub = await _obtenir_entite(session, id_publications, verrouiller=True)
+    if pub.status_code not in (STATUT_FAILED, STATUT_PARTIALLY_PUBLISHED):
+        raise ConflictError(
+            "Seule une publication dont l'envoi a échoué, en tout ou en partie, "
+            "peut être relancée."
+        )
     if DROIT_PUBLIER not in await _droits(session, utilisateur):
         raise PermissionDeniedError(f"Relancer demande le droit « {DROIT_PUBLIER} ».")
+    await _exiger_aucun_envoi_en_cours(session, pub)
     for envoi in (
         await session.execute(
             select(PublicationDelivery).where(
                 PublicationDelivery.id_publications == pub.id_publications,
-                PublicationDelivery.status_code == ENVOI_ECHEC,
+                PublicationDelivery.status_code.in_((ENVOI_ECHEC, ENVOI_INCERTAIN)),
             )
         )
     ).scalars():
         envoi.status_code = ENVOI_EN_ATTENTE
+        envoi.error_message = None
     pub.status_code = STATUT_SCHEDULED
     pub.scheduled_at = datetime.now(UTC)
     session.add(

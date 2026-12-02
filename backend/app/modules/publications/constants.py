@@ -47,11 +47,26 @@ EVENTS_VALIDES = (
 )
 
 ENVOI_EN_ATTENTE = "pending"
+# Envoi parti : tant qu'une ligne est dans cet état, personne d'autre n'envoie la publication.
+ENVOI_EN_COURS = "sending"
 ENVOI_PUBLIE = "published"
 ENVOI_ECHEC = "failed"
+# Le réseau a peut-être reçu la publication (délai dépassé, serveur arrêté en plein envoi) :
+# jamais relancé tout seul, l'utilisateur vérifie la Page avant de relancer.
+ENVOI_INCERTAIN = "unknown"
 ENVOI_ANNULE = "cancelled"
 
-ENVOI_STATUTS_VALIDES = (ENVOI_EN_ATTENTE, ENVOI_PUBLIE, ENVOI_ECHEC, ENVOI_ANNULE)
+ENVOI_STATUTS_VALIDES = (
+    ENVOI_EN_ATTENTE,
+    ENVOI_EN_COURS,
+    ENVOI_PUBLIE,
+    ENVOI_ECHEC,
+    ENVOI_INCERTAIN,
+    ENVOI_ANNULE,
+)
+
+# Un envoi « en cours » plus ancien que cela est tenu pour interrompu (serveur arrêté).
+DELAI_ENVOI_PERIME_MINUTES = 10
 
 # Droits de la table `permissions`.
 DROIT_LIRE = "read_publications"

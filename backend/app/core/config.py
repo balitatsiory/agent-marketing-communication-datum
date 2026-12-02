@@ -123,6 +123,8 @@ class Settings(BaseSettings):
             raise ValueError("ACCESS_TOKEN_MINUTES doit valoir au moins 1.")
         if self.REFRESH_TOKEN_DAYS < 1:
             raise ValueError("REFRESH_TOKEN_DAYS doit valoir au moins 1.")
+        if self.PUBLICATION_DISPATCH_INTERVAL_SECONDS < 1:
+            raise ValueError("PUBLICATION_DISPATCH_INTERVAL_SECONDS doit valoir au moins 1.")
 
         # Un dépôt qui échouerait faute d'identifiants se verrait au premier
         # fichier envoyé, en pleine utilisation. On le refuse au démarrage.

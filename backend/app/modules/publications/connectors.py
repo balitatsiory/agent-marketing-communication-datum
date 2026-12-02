@@ -26,6 +26,14 @@ class EnvoiError(Exception):
         self.message = message
 
 
+class EnvoiIncertainError(EnvoiError):
+    """Le réseau a peut-être reçu la publication : la requête est partie, la réponse manque.
+
+    Ce n'est pas un échec : relancer pourrait publier deux fois. L'envoi est marqué « à
+    vérifier » et n'est jamais retenté automatiquement.
+    """
+
+
 @dataclass(frozen=True)
 class MediaAEnvoyer:
     """Un média, désigné par son adresse publique."""
@@ -106,8 +114,14 @@ class ConnecteurFacebook:
         try:
             async with self._client_factory() as client:
                 reponse = await client.post(f"{racine}/{point}", data=donnees)
+        except (httpx.ReadTimeout, httpx.WriteTimeout) as err:
+            # La requête est partie : Facebook a peut-être créé la publication.
+            raise EnvoiIncertainError(
+                "Facebook n'a pas répondu dans le délai imparti : la publication a peut-être "
+                "paru. Vérifiez la Page avant de relancer."
+            ) from err
         except httpx.TimeoutException as err:
-            raise EnvoiError("Facebook n'a pas répondu dans le délai imparti.") from err
+            raise EnvoiError("Impossible de joindre Facebook pour le moment.") from err
         except httpx.HTTPError as err:
             raise EnvoiError("Impossible de joindre Facebook pour le moment.") from err
 
@@ -115,14 +129,25 @@ class ConnecteurFacebook:
             corps = reponse.json()
         except ValueError:
             corps = {}
-        if reponse.status_code >= 400 or (isinstance(corps, dict) and "error" in corps):
-            erreur = corps.get("error", {}) if isinstance(corps, dict) else {}
-            detail = erreur.get("message") or reponse.text[:300] or f"HTTP {reponse.status_code}"
+        if not isinstance(corps, dict):
+            corps = {}
+        if reponse.status_code >= 400 or "error" in corps:
+            erreur = corps.get("error")
+            message = erreur.get("message") if isinstance(erreur, dict) else erreur
+            detail = (
+                (message if isinstance(message, str) and message else None)
+                or reponse.text[:300]
+                or f"HTTP {reponse.status_code}"
+            )
             raise EnvoiError(f"Facebook a refusé la publication : {detail}")
 
         identifiant = str(corps.get("post_id") or corps.get("id") or "")
         if not identifiant:
-            raise EnvoiError("Facebook a répondu sans identifiant de publication.")
+            # Accepté (2xx) mais sans identifiant : la publication existe peut-être.
+            raise EnvoiIncertainError(
+                "Facebook a répondu sans identifiant de publication : vérifiez la Page "
+                "avant de relancer."
+            )
         return ResultatEnvoi(
             external_id=identifiant,
             permalink=f"https://www.facebook.com/{identifiant}",

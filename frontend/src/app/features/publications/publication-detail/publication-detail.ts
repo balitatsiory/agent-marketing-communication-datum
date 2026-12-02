@@ -35,8 +35,10 @@ const PAST_ROLES: readonly string[] = ['summary', 'replay', 'other'];
 
 const DELIVERY_LABELS: Readonly<Record<DeliveryStatus, string>> = {
   pending: 'En attente d’envoi',
+  sending: 'Envoi en cours',
   published: 'Publié',
   failed: 'Échec',
+  unknown: 'À vérifier sur la Page',
   cancelled: 'Annulé',
 };
 
@@ -47,6 +49,8 @@ interface EditMedia {
   readonly name: string;
   readonly sizeLabel: string;
   readonly file: File | null;
+  /** Ancien fichier jamais déposé en Médiathèque : renvoyé tel quel pour ne pas bloquer l'enregistrement. */
+  readonly legacy: PublicationMediaItemDto | null;
 }
 
 class DepositError extends Error {}
@@ -68,6 +72,9 @@ export class PublicationDetail implements OnInit {
   private readonly mediaApi = inject(MediaApi);
   private readonly badgeStore = inject(NotificationBadgeStore);
   protected readonly session = inject(Session);
+
+  /** Déposer un fichier dans la Médiathèque demande `manage_media`. */
+  protected readonly canUploadMedia = computed(() => this.session.has('manage_media'));
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly deliveryLabels = DELIVERY_LABELS;
@@ -143,6 +150,11 @@ export class PublicationDetail implements OnInit {
   protected can(action: PublicationAction): boolean {
     return this.allowedActions().has(action);
   }
+
+  /** Un réseau a peut-être reçu la publication : à vérifier avant toute relance. */
+  protected readonly hasUnknownDelivery = computed(() =>
+    (this.publication()?.deliveries ?? []).some((delivery) => delivery.status_code === 'unknown'),
+  );
 
   protected readonly canValidate = computed(
     () => this.can('approve') || this.can('request_changes'),
@@ -257,11 +269,12 @@ export class PublicationDetail implements OnInit {
     this.editWebinarRole.set(detail.webinar_role_code ?? '');
     this.editMedia.set(
       (detail.media_items ?? []).map((item, index) => ({
-        key: `lib-${item.id_media}-${index}`,
-        idMedia: item.id_media,
-        name: item.name ?? `Média ${item.id_media}`,
+        key: `lib-${item.id_media ?? 'ancien'}-${index}`,
+        idMedia: item.id_media ?? null,
+        name: item.name ?? (item.id_media ? `Média ${item.id_media}` : 'Ancien fichier'),
         sizeLabel: item.size_label ?? '',
         file: null,
+        legacy: item.id_media === undefined ? item : null,
       })),
     );
   }
@@ -318,6 +331,8 @@ export class PublicationDetail implements OnInit {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
+    // Pas de dépôt sans le droit, ni pendant un enregistrement : la liste ne doit pas bouger.
+    if (!this.canUploadMedia() || this.isSubmitting()) return;
     this.editMedia.update((current) => [
       ...current,
       ...files.map((file, index) => ({
@@ -326,6 +341,7 @@ export class PublicationDetail implements OnInit {
         name: file.name,
         sizeLabel: `${(file.size / (1024 * 1024)).toFixed(1)} Mo`,
         file,
+        legacy: null,
       })),
     ]);
   }
@@ -353,9 +369,12 @@ export class PublicationDetail implements OnInit {
         );
       }
     }
-    return this.editMedia().flatMap((item) =>
-      item.idMedia === null ? [] : [{ id_media: item.idMedia }],
-    );
+    // Dans l'ordre de l'écran : un fichier de la Médiathèque par son identifiant, un ancien
+    // fichier tel que le serveur l'avait.
+    return this.editMedia().flatMap((item) => {
+      if (item.legacy) return [item.legacy];
+      return item.idMedia === null ? [] : [{ id_media: item.idMedia }];
+    });
   }
 
   private buildUpdate(mediaItems: PublicationMediaItemDto[] | null): PublicationUpdateInput {
@@ -398,6 +417,9 @@ export class PublicationDetail implements OnInit {
     try {
       const mediaItems = this.canEditContent() ? await this.depositMedia() : null;
       let updated = await this.api.update(pub.id_publications, this.buildUpdate(mediaItems));
+      // Le contenu est enregistré (et la publication peut être repartie en validation) : l'écran
+      // le montre tout de suite, même si le renvoi à la validation échoue ensuite.
+      this.publication.set(updated);
       if (resubmit) {
         updated = await this.api.submit(pub.id_publications, {
           id_users_validator: this.editValidatorId() ? Number(this.editValidatorId()) : null,

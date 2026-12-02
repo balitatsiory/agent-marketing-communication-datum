@@ -25,6 +25,7 @@ import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
 import { PUBLICATION_FORMAT_LABELS, PublicationFormat } from '../../../core/models/publication';
 import { FormatsStore, MediaKind } from '../../../core/services/formats-store';
 import { NotificationBadgeStore } from '../../../core/services/notification-badge-store';
+import { Session } from '../../../core/services/session';
 import { SocialNetworkCode } from '../../../core/models/social-network';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
@@ -104,6 +105,10 @@ export class PublicationComposer implements OnInit {
   private readonly publicationsApi = inject(PublicationsApi);
   private readonly mediaApi = inject(MediaApi);
   private readonly formatsStore = inject(FormatsStore);
+  private readonly session = inject(Session);
+
+  /** Déposer un fichier dans la Médiathèque demande `manage_media` (décision D12 du plan). */
+  protected readonly canUploadMedia = computed(() => this.session.has('manage_media'));
   private readonly badgeStore = inject(NotificationBadgeStore);
 
   protected readonly title = signal('');
@@ -332,6 +337,8 @@ export class PublicationComposer implements OnInit {
   private addFiles(files: FileList | null): void {
     const bounds = this.activeBounds();
     if (!bounds || !files || files.length === 0) return;
+    // La liste ne change pas pendant l'envoi : un fichier ajouté entre-temps serait oublié.
+    if (this.isSending() || !this.canUploadMedia()) return;
     this.importError.set(null);
 
     const wrongKind: string[] = [];
@@ -541,12 +548,16 @@ export class PublicationComposer implements OnInit {
   /** Valeur de la liste déroulante, qui ne manipule que des chaînes. */
   protected readonly linkedWebinarKey = computed(() => String(this.linkedWebinarId() ?? ''));
 
-  protected readonly availableTypes = computed<readonly WebinarRoleOptionDto[]>(() => {
-    const webinar = this.linkedWebinar();
+  /** Types de publication permis pour un webinaire : une seule règle, pour la liste comme pour la présélection. */
+  private rolesFor(webinar: WebinarOptionDto | null): readonly WebinarRoleOptionDto[] {
     if (!webinar) return [];
     const allowed = webinar.status_code === 'past' ? PAST_ROLES : UPCOMING_ROLES;
     return (this.options()?.webinar_roles ?? []).filter((role) => allowed.includes(role.code));
-  });
+  }
+
+  protected readonly availableTypes = computed<readonly WebinarRoleOptionDto[]>(() =>
+    this.rolesFor(this.linkedWebinar()),
+  );
 
   protected readonly linkedTypeLabel = computed(
     () => this.availableTypes().find((role) => role.code === this.linkedType())?.label ?? '—',
@@ -563,11 +574,9 @@ export class PublicationComposer implements OnInit {
   protected chooseWebinar(value: string): void {
     const id = value === '' ? null : Number(value);
     this.linkedWebinarId.set(id);
-    const webinar = id === null ? null : (this.webinarOptions().find((w) => w.id_webinars === id) ?? null);
-    const allowed = webinar && webinar.status_code === 'past' ? PAST_ROLES : UPCOMING_ROLES;
-    const types = webinar
-      ? (this.options()?.webinar_roles ?? []).filter((role) => allowed.includes(role.code))
-      : [];
+    const webinar =
+      id === null ? null : (this.webinarOptions().find((w) => w.id_webinars === id) ?? null);
+    const types = this.rolesFor(webinar);
     // Un seul type possible : il est présélectionné. Sinon, l'utilisateur choisit.
     this.linkedType.set(types.length === 1 ? types[0].code : null);
   }
@@ -611,6 +620,9 @@ export class PublicationComposer implements OnInit {
     const bounds = this.activeBounds();
     const missing: string[] = [];
     if (!bounds) return ['un format'];
+    if (bounds.minMediaCount > 0 && !this.canUploadMedia()) {
+      missing.push('le droit de déposer des fichiers dans la Médiathèque (« manage_media »)');
+    }
     if (this.selectedNetworks().size === 0) missing.push('au moins un réseau');
     if (this.mediaCount() < bounds.minMediaCount) {
       const need = bounds.minMediaCount - this.mediaCount();

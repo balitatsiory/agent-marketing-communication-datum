@@ -97,3 +97,57 @@ Aucun envoi réel vers Facebook n'a été fait : le connecteur n'est testé que 
 7. **Menu** : le compteur fictif de « Publications » est retiré.
 8. **Non traité** : tables cibles par compte et média définitif (P1 à P3), retrait par cible, lien définitif vers les webinaires (W3), essai sur une page Facebook réelle.
 9. **Tests hors périmètre** : `test_config.py` a 2 échecs identiques sur `main` ; `test_publications_listing.py` demande la colonne `profile_url` dans la base de test (ancienne base).
+
+## 8. Retours de relecture (CodeRabbit, PR 46)
+
+28 remarques, toutes vérifiées sur le code ; toutes étaient fondées et sont corrigées.
+
+### Un envoi ne part jamais deux fois (dispatcher, arrêt du serveur)
+
+| Remarque | Correction |
+|---|---|
+| Arrêt du serveur en plein envoi, doublon au redémarrage | Le serveur laisse finir l'envoi en cours (jusqu'à 60 s) avant de s'arrêter ; aucune nouvelle publication n'est commencée |
+| Échec d'écriture après qu'un réseau a accepté la publication | Un envoi suit trois temps validés un à un : lignes « en cours » (`sending`), résultat de chaque réseau validé aussitôt, puis statut, journal et notifications. Tant qu'une ligne est « en cours », personne d'autre n'envoie, ne modifie, n'approuve ni ne retire la publication |
+| Serveur arrêté, ou écriture perdue, après l'acceptation | La ligne « en cours » passe à « à vérifier » (`unknown`) au bout de 10 minutes et n'est jamais renvoyée toute seule |
+| Délai dépassé chez Facebook, enregistré comme un échec | Délai de lecture ou d'écriture, réponse sans identifiant, erreur inattendue : « à vérifier » ; l'écran demande de regarder la Page avant de relancer. Un délai de connexion reste un échec net |
+| Jeton illisible : l'envoi recommençait sans fin et en silence | Devient un échec enregistré (« secret illisible »), avec journal et notification ; toute autre erreur avant l'appel est aussi un échec enregistré |
+| Réponse Facebook inattendue (liste, erreur en texte) | Lue sans planter ; un succès sans identifiant est « à vérifier » |
+| Hashtags non envoyés | Ajoutés au texte de chaque réseau quand il ne les contient pas |
+
+### Droits, états et modifications (service)
+
+| Remarque | Correction |
+|---|---|
+| Validateur sans le droit de relire | Refusé (422) ; la liste des validateurs et « toute l'équipe » ne contiennent que ceux qui relisent ; soi-même seulement avec le droit de valider ses publications |
+| « Publier maintenant » depuis la validation sans le droit de publier | Le droit est exigé dès que `publish_now` est vrai |
+| Approbation d'un contenu corrigé après un échec | Les réseaux en échec repartent ; ceux « à vérifier » et ceux déjà publiés ne bougent pas |
+| Relance impossible après une publication partielle | Autorisée ; seuls les réseaux en échec ou à vérifier repartent |
+| Date effacée sur une publication programmée | Refusée (422) pour « approuvée » et « programmée » |
+| Reprogrammer une publication « approuvée » | Elle passe à « programmée », donc entre dans la file |
+| Hashtags effacés par une modification sans changement | Ils suivent la légende seulement si elle change et qu'on n'en donne pas |
+| `captions_by_platform: null` sans effet | Efface les légendes par réseau ; l'absence du champ les garde |
+| Changer seulement le rôle (ou seulement le webinaire) | L'autre moitié garde sa valeur ; `null` explicite retire le lien |
+| Contrôle du statut puis écriture non atomiques | La ligne est verrouillée avant de lire le statut : modifier, soumettre, corriger, approuver, retirer, relancer |
+| Retrait d'une publication en cours d'envoi | Refusé tant qu'un envoi est en cours, ou si un réseau l'a déjà reçue ou doit être vérifié |
+| Actions annoncées ≠ routes | « Commenter » demande `read_publications` ; « Retirer » (auteur) demande `create_publications` ; « Relancer » aussi pour « partiellement publiée » |
+| Webinaires limités à 200 | Tous les webinaires à venir ou en brouillon sont proposés, puis les 200 plus récents parmi les passés et annulés |
+| Brouillon d'avant la Médiathèque : une correction de légende échouait | Les anciens fichiers renvoyés à l'identique sont conservés ; un nouveau fichier doit venir de la Médiathèque |
+
+### Interface
+
+| Remarque | Correction |
+|---|---|
+| Joindre un fichier sans `manage_media` | Message avant la saisie ; formats à médias bloqués avec la raison ; bouton d'ajout masqué dans la modification |
+| Fichier ajouté pendant l'envoi | Ajout refusé pendant un envoi |
+| Enregistrer puis renvoyer : l'écran gardait l'ancien statut si le renvoi échouait | La publication est mise à jour dès que l'enregistrement réussit |
+| « Retirée » affichée comme « Brouillon » | La frise du cycle est masquée pour une publication retirée |
+| Règle des rôles de webinaire écrite deux fois | Un seul assistant `rolesFor` |
+| Envoi « à vérifier » | Bandeau et libellé « À vérifier sur la Page » |
+
+### Réglages et tests
+
+- `PUBLICATION_DISPATCH_INTERVAL_SECONDS` doit valoir au moins 1.
+- Le test du cycle de notification impose `PUBLICATION_SENDING_ENABLED=false` : il ne dépend plus du `.env`.
+- 26 tests ajoutés pour ces remarques ; 3 anciens adaptés (compte qui relit et programme, hashtag ajouté au texte du réseau, délai de lecture « à vérifier »).
+
+**Migration `0019` modifiée** : l'état d'un envoi accepte `sending` et `unknown`. La `0019` n'est pas fusionnée et n'a été appliquée à aucune base partagée ; si vous l'avez montée sur une copie, refaites-la.

@@ -31,7 +31,8 @@ export interface PublicationEventDto {
  * être déposé dans la Médiathèque. Le serveur relit le reste (nom, genre, taille).
  */
 export interface PublicationMediaItemDto {
-  readonly id_media: number;
+  /** Absent sur un ancien brouillon, d'avant la Médiathèque : voir `legacy` côté édition. */
+  readonly id_media?: number;
   readonly name?: string;
   readonly kind?: string;
   readonly size_label?: string;
@@ -41,7 +42,13 @@ export interface PublicationMediaItemDto {
   readonly duration_seconds?: number | null;
 }
 
-export type DeliveryStatus = 'pending' | 'published' | 'failed' | 'cancelled';
+export type DeliveryStatus =
+  | 'pending'
+  | 'sending'
+  | 'published'
+  | 'failed'
+  | 'unknown'
+  | 'cancelled';
 
 /** Résultat de l'envoi sur un réseau. */
 export interface PublicationDeliveryDto {

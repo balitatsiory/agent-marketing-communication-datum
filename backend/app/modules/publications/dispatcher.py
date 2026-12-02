@@ -1,23 +1,35 @@
 """Répartiteur : envoie les publications programmées dont l'heure est venue.
 
 Une boucle (`boucle`) tourne dans le serveur quand `PUBLICATION_SENDING_ENABLED` est vrai ;
-elle appelle `envoyer_les_dues` à intervalle fixe. Chaque publication est traitée dans sa
-propre transaction, verrouillée (`FOR UPDATE SKIP LOCKED`) : deux serveurs, ou une
-annulation en même temps que l'envoi, ne peuvent pas l'envoyer deux fois.
+elle appelle `envoyer_les_dues` à intervalle fixe.
 
-Le résultat est écrit par réseau (`publication_workflow_deliveries`), puis la publication
-passe à `published` (tous les réseaux), `partiallyPublished` (certains) ou `failed` (aucun).
+Un envoi ne doit jamais partir deux fois. Pour cela, chaque envoi suit trois temps, chacun
+validé en base avant le suivant :
+
+1. la publication est verrouillée (`FOR UPDATE SKIP LOCKED`), ses envois en attente passent à
+   `sending` (« en cours ») avec l'heure, puis la transaction est validée. Tant qu'une ligne est
+   `sending`, personne d'autre n'envoie la publication, ne la modifie ni ne la retire ;
+2. chaque réseau est appelé, et son résultat est validé **tout de suite** (`published`,
+   `failed` ou `unknown`), avant toute autre écriture ;
+3. la publication passe à `published`, `partiallyPublished` ou `failed`, avec le journal et
+   les notifications, dans une dernière transaction.
+
+Si le serveur s'arrête, ou si l'écriture échoue, après qu'un réseau a accepté la publication, la
+ligne reste `sending` : passé `DELAI_ENVOI_PERIME_MINUTES`, elle devient `unknown` (« à vérifier »)
+et n'est jamais renvoyée toute seule. Un délai dépassé chez le réseau est traité de même.
 """
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.errors import ApiError
 from app.core.security import decrypt_token
 from app.core.storage import Stockage, get_stockage
 from app.modules.media.models import Media
@@ -33,12 +45,16 @@ from app.modules.publications.connectors import (
     Connecteur,
     DemandeEnvoi,
     EnvoiError,
+    EnvoiIncertainError,
     MediaAEnvoyer,
     connecteur_pour,
 )
 from app.modules.publications.constants import (
+    DELAI_ENVOI_PERIME_MINUTES,
     ENVOI_ECHEC,
     ENVOI_EN_ATTENTE,
+    ENVOI_EN_COURS,
+    ENVOI_INCERTAIN,
     ENVOI_PUBLIE,
     EVENT_FAILED,
     EVENT_PUBLISHED,
@@ -118,6 +134,20 @@ def _medias_a_envoyer(
     return tuple(resultat)
 
 
+def _texte_a_envoyer(publication: Publication, code_reseau: str) -> str:
+    """Légende du réseau (sinon la commune), avec les hashtags que le texte ne contient pas."""
+    legendes = publication.captions_by_platform or {}
+    texte = legendes.get(code_reseau) or publication.caption
+    manquants = []
+    for hashtag in publication.hashtags or []:
+        etiquette = hashtag if hashtag.startswith("#") else f"#{hashtag}"
+        if etiquette.casefold() not in texte.casefold():
+            manquants.append(etiquette)
+    if not manquants:
+        return texte
+    return texte + "\n\n" + " ".join(manquants)
+
+
 async def _envoyer_sur_un_reseau(
     session: AsyncSession,
     publication: Publication,
@@ -126,10 +156,11 @@ async def _envoyer_sur_un_reseau(
     stockage: Stockage,
     connecteur_de: ConnecteurDe,
 ) -> None:
-    """Tente l'envoi sur un réseau et écrit le résultat dans la ligne `envoi`."""
-    maintenant = datetime.now(UTC)
-    envoi.attempts += 1
-    envoi.last_attempt_at = maintenant
+    """Envoie sur un réseau une ligne déjà marquée `sending`, et valide le résultat aussitôt.
+
+    Le résultat est écrit et validé avant toute autre écriture : une panne plus tard ne peut
+    pas faire oublier qu'un réseau a accepté la publication.
+    """
     try:
         plateforme = (
             await session.execute(
@@ -145,29 +176,61 @@ async def _envoyer_sur_un_reseau(
         compte = await _compte_du_reseau(session, plateforme.id_social_platforms)
         if compte is None:
             raise EnvoiError(f"Aucun compte {plateforme.label} n'est raccordé.")
-        jeton = await _jeton_du_compte(session, compte)
+        try:
+            jeton = await _jeton_du_compte(session, compte)
+        except ApiError as err:
+            raise EnvoiError(
+                f"Le secret du compte {compte.account_display_name} est illisible : "
+                "reconnectez le compte."
+            ) from err
         if jeton is None:
             raise EnvoiError(f"Le compte {compte.account_display_name} n'a plus de jeton actif.")
-
         envoi.id_social_accounts = compte.id_social_accounts
-        legendes = publication.captions_by_platform or {}
-        texte = legendes.get(envoi.platform_code) or publication.caption
-        medias_a_envoyer = _medias_a_envoyer(publication.media_items, medias, stockage)
-        resultat = await connecteur.publier(
-            plateforme,
-            compte,
-            jeton,
-            DemandeEnvoi(texte=texte, medias=medias_a_envoyer),
+        demande = DemandeEnvoi(
+            texte=_texte_a_envoyer(publication, envoi.platform_code),
+            medias=_medias_a_envoyer(publication.media_items, medias, stockage),
         )
+    except EnvoiError as err:
+        # Rien n'est parti : un échec net.
+        envoi.status_code = ENVOI_ECHEC
+        envoi.error_message = err.message
+        await session.commit()
+        return
+    except Exception:
+        logger.exception("Préparation de l'envoi %s en erreur.", envoi.id_publication_deliveries)
+        envoi.status_code = ENVOI_ECHEC
+        envoi.error_message = "Erreur inattendue avant l'envoi : voir le journal du serveur."
+        await session.commit()
+        return
+
+    try:
+        resultat = await connecteur.publier(plateforme, compte, jeton, demande)
+    except EnvoiIncertainError as err:
+        envoi.status_code = ENVOI_INCERTAIN
+        envoi.error_message = err.message
+        await session.commit()
+        return
     except EnvoiError as err:
         envoi.status_code = ENVOI_ECHEC
         envoi.error_message = err.message
+        await session.commit()
+        return
+    except Exception:
+        # La requête est peut-être partie : on ne sait pas, donc on ne relance pas.
+        logger.exception("Envoi %s : erreur inattendue.", envoi.id_publication_deliveries)
+        envoi.status_code = ENVOI_INCERTAIN
+        envoi.error_message = (
+            "Erreur inattendue pendant l'envoi : la publication a peut-être paru. "
+            "Vérifiez la Page avant de relancer."
+        )
+        await session.commit()
         return
     envoi.status_code = ENVOI_PUBLIE
     envoi.error_message = None
     envoi.external_post_id = resultat.external_id
     envoi.permalink = resultat.permalink
     envoi.published_at = datetime.now(UTC)
+    await session.commit()
 
 
 async def _lier_au_webinaire(
@@ -204,56 +267,29 @@ async def _lier_au_webinaire(
             )
 
 
-async def envoyer_une(
-    session: AsyncSession,
-    id_publications: int,
-    *,
-    connecteur_de: ConnecteurDe = connecteur_pour,
-    stockage: Stockage | None = None,
-    maintenant: datetime | None = None,
-) -> bool:
-    """Envoie une publication programmée et échue. Faux si elle n'est plus à envoyer."""
-    # Import tardif : le service importe ce module pour synchroniser les envois.
+async def _conclure(session: AsyncSession, id_publications: int) -> None:
+    """Dernier temps : statut de la publication, journal, notifications, lien du webinaire."""
     from app.modules.publications import service
 
-    maintenant = maintenant or datetime.now(UTC)
     publication = (
         await session.execute(
             select(Publication)
-            .where(
-                Publication.id_publications == id_publications,
-                Publication.status_code == STATUT_SCHEDULED,
-                Publication.scheduled_at <= maintenant,
-                Publication.deleted_at.is_(None),
-            )
-            .with_for_update(skip_locked=True)
+            .where(Publication.id_publications == id_publications)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-    ).scalar_one_or_none()
-    if publication is None:
-        return False
+    ).scalar_one()
+    if publication.status_code != STATUT_SCHEDULED:
+        # Modifiée ou retirée pendant l'envoi : les résultats par réseau sont gardés tels quels.
+        await session.commit()
+        return
 
     envois = await service.synchroniser_envois(session, publication)
-    a_envoyer = [e for e in envois if e.status_code == ENVOI_EN_ATTENTE]
-    ids_medias = [
-        int(e["id_media"]) for e in (publication.media_items or []) if e.get("id_media") is not None
-    ]
-    medias = (
-        {
-            m.id_media: m
-            for m in (await session.execute(select(Media).where(Media.id_media.in_(ids_medias))))
-            .scalars()
-            .all()
-        }
-        if ids_medias
-        else {}
-    )
-    stockage = stockage or get_stockage()
-    for envoi in a_envoyer:
-        await _envoyer_sur_un_reseau(session, publication, envoi, medias, stockage, connecteur_de)
-
     parus = [e for e in envois if e.status_code == ENVOI_PUBLIE]
     en_echec = [e for e in envois if e.status_code == ENVOI_ECHEC]
-    if parus and not en_echec:
+    incertains = [e for e in envois if e.status_code == ENVOI_INCERTAIN]
+    a_verifier = en_echec + incertains
+    if parus and not a_verifier:
         publication.status_code = STATUT_PUBLISHED
     elif parus:
         publication.status_code = STATUT_PARTIALLY_PUBLISHED
@@ -262,8 +298,12 @@ async def envoyer_une(
     if parus:
         publication.published_at = max(e.published_at for e in parus if e.published_at)
 
-    if en_echec:
-        detail = " ; ".join(f"{e.platform_code} : {e.error_message}" for e in en_echec)
+    if a_verifier:
+        detail = " ; ".join(
+            f"{e.platform_code} : {e.error_message}"
+            + (" (à vérifier)" if e.status_code == ENVOI_INCERTAIN else "")
+            for e in a_verifier
+        )
         session.add(
             PublicationEvent(
                 id_publications=publication.id_publications,
@@ -283,24 +323,28 @@ async def envoyer_une(
                 id_users_author=None,
             )
         )
-        premier = parus[0].platform_code
         await notification_service.creer(
             session,
             id_users_recipient=publication.id_users_author,
             id_users_actor=None,
             notification_type=TYPE_PUBLICATION_PUBLISHED,
             source_scope=SOURCE_PLATFORM,
-            platform_code=premier,
+            platform_code=parus[0].platform_code,
             title=f"Publication publiée — « {publication.title} »",
             body=f"Elle est parue sur {reseaux}."
-            + (" Certains réseaux ont échoué." if en_echec else ""),
-            requires_action=bool(en_echec),
+            + (" Certains réseaux ont échoué ou sont à vérifier." if a_verifier else ""),
+            requires_action=bool(a_verifier),
             action_label="Voir la publication",
             action_url=f"/publications/{publication.id_publications}",
             entity_type="publication",
             entity_id=publication.id_publications,
         )
     else:
+        verifier = (
+            " Le résultat est inconnu sur au moins un réseau : vérifiez la Page avant de relancer."
+            if incertains
+            else ""
+        )
         await notification_service.creer(
             session,
             id_users_recipient=publication.id_users_author,
@@ -309,7 +353,8 @@ async def envoyer_une(
             source_scope=SOURCE_INTERNAL,
             platform_code=None,
             title=f"Envoi en échec — « {publication.title} »",
-            body="Aucun réseau n'a reçu la publication. Ouvrez-la pour voir les raisons.",
+            body="Aucun réseau n'a confirmé la publication. Ouvrez-la pour voir les raisons."
+            + verifier,
             requires_action=True,
             action_label="Voir la publication",
             action_url=f"/publications/{publication.id_publications}",
@@ -318,6 +363,89 @@ async def envoyer_une(
         )
     await _lier_au_webinaire(session, publication, envois)
     await session.commit()
+
+
+async def envoyer_une(
+    session: AsyncSession,
+    id_publications: int,
+    *,
+    connecteur_de: ConnecteurDe = connecteur_pour,
+    stockage: Stockage | None = None,
+    maintenant: datetime | None = None,
+) -> bool:
+    """Envoie une publication programmée et échue. Faux si elle n'est plus à envoyer."""
+    # Import tardif : le service importe ce module pour synchroniser les envois.
+    from app.modules.publications import service
+
+    maintenant = maintenant or datetime.now(UTC)
+    # Premier temps : verrouiller, reprendre les envois interrompus, marquer « en cours ».
+    publication = (
+        await session.execute(
+            select(Publication)
+            .where(
+                Publication.id_publications == id_publications,
+                Publication.status_code == STATUT_SCHEDULED,
+                Publication.scheduled_at <= maintenant,
+                Publication.deleted_at.is_(None),
+            )
+            .with_for_update(skip_locked=True)
+        )
+    ).scalar_one_or_none()
+    if publication is None:
+        return False
+
+    envois = await service.synchroniser_envois(session, publication)
+    # Horloge réelle : `maintenant` peut être simulé, l'heure d'un envoi en cours, jamais.
+    reelle = datetime.now(UTC)
+    limite = reelle - timedelta(minutes=DELAI_ENVOI_PERIME_MINUTES)
+    for envoi in envois:
+        if envoi.status_code == ENVOI_EN_COURS and (
+            envoi.last_attempt_at is None or envoi.last_attempt_at <= limite
+        ):
+            envoi.status_code = ENVOI_INCERTAIN
+            envoi.error_message = (
+                "Le serveur s'est arrêté pendant l'envoi : la publication a peut-être paru. "
+                "Vérifiez la Page avant de relancer."
+            )
+    if any(e.status_code == ENVOI_EN_COURS for e in envois):
+        # Un autre passage est en train d'envoyer cette publication.
+        await session.commit()
+        return False
+
+    a_envoyer = [e for e in envois if e.status_code == ENVOI_EN_ATTENTE]
+    for envoi in a_envoyer:
+        envoi.status_code = ENVOI_EN_COURS
+        envoi.attempts += 1
+        envoi.last_attempt_at = reelle
+        envoi.error_message = None
+    # Valider libère le verrou, mais les lignes « en cours » protègent la publication.
+    await session.commit()
+
+    if a_envoyer:
+        ids_medias = [
+            int(e["id_media"])
+            for e in (publication.media_items or [])
+            if e.get("id_media") is not None
+        ]
+        medias = (
+            {
+                m.id_media: m
+                for m in (
+                    await session.execute(select(Media).where(Media.id_media.in_(ids_medias)))
+                )
+                .scalars()
+                .all()
+            }
+            if ids_medias
+            else {}
+        )
+        stockage = stockage or get_stockage()
+        for envoi in a_envoyer:
+            await _envoyer_sur_un_reseau(
+                session, publication, envoi, medias, stockage, connecteur_de
+            )
+
+    await _conclure(session, id_publications)
     return True
 
 
@@ -327,8 +455,13 @@ async def envoyer_les_dues(
     connecteur_de: ConnecteurDe = connecteur_pour,
     stockage: Stockage | None = None,
     maintenant: datetime | None = None,
+    arret: asyncio.Event | None = None,
 ) -> int:
-    """Envoie toutes les publications échues. Renvoie le nombre de publications traitées."""
+    """Envoie toutes les publications échues. Renvoie le nombre de publications traitées.
+
+    `arret` : dès qu'il est posé, aucune nouvelle publication n'est commencée (celle en cours
+    se termine).
+    """
     maintenant = maintenant or datetime.now(UTC)
     async with fabrique_sessions() as session:
         ids = list(
@@ -346,6 +479,8 @@ async def envoyer_les_dues(
         )
     traitees = 0
     for id_publications in ids:
+        if arret is not None and arret.is_set():
+            break
         # Une session par publication : l'échec de l'une ne bloque pas les autres.
         async with fabrique_sessions() as session:
             try:
@@ -363,12 +498,18 @@ async def envoyer_les_dues(
     return traitees
 
 
-async def boucle(fabrique_sessions: async_sessionmaker[AsyncSession], intervalle: float) -> None:
-    """Appelle `envoyer_les_dues` jusqu'à l'arrêt du serveur."""
+async def boucle(
+    fabrique_sessions: async_sessionmaker[AsyncSession],
+    intervalle: float,
+    arret: asyncio.Event | None = None,
+) -> None:
+    """Appelle `envoyer_les_dues` jusqu'à ce que `arret` soit posé (arrêt du serveur)."""
+    arret = arret or asyncio.Event()
     logger.info("Envoi automatique des publications activé (toutes les %s s).", intervalle)
-    while True:
+    while not arret.is_set():
         try:
-            await envoyer_les_dues(fabrique_sessions)
+            await envoyer_les_dues(fabrique_sessions, arret=arret)
         except Exception:
             logger.exception("Passage du répartiteur de publications en erreur.")
-        await asyncio.sleep(intervalle)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(arret.wait(), timeout=intervalle)

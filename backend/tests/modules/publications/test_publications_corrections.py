@@ -19,6 +19,7 @@ from app.modules.publications.connectors import (
     ConnecteurFacebook,
     DemandeEnvoi,
     EnvoiError,
+    EnvoiIncertainError,
     MediaAEnvoyer,
     ResultatEnvoi,
 )
@@ -49,10 +50,12 @@ class Acteurs:
     relectrice: Any
     programmeuse: Any
     sans_droit: Any
+    cheffe: Any
     h_autrice: dict[str, str]
     h_relectrice: dict[str, str]
     h_programmeuse: dict[str, str]
     h_sans_droit: dict[str, str]
+    h_cheffe: dict[str, str]
 
 
 @pytest.fixture
@@ -64,15 +67,20 @@ async def acteurs(
     relectrice = await fabrique_utilisateur(droits=["read_publications", "review_publications"])
     programmeuse = await fabrique_utilisateur(droits=["read_publications", "publish_publications"])
     sans_droit = await fabrique_utilisateur()
+    cheffe = await fabrique_utilisateur(
+        droits=["read_publications", "review_publications", "publish_publications"]
+    )
     return Acteurs(
         autrice,
         relectrice,
         programmeuse,
         sans_droit,
+        cheffe,
         entete(await connexion(autrice.email)),
         entete(await connexion(relectrice.email)),
         entete(await connexion(programmeuse.email)),
         entete(await connexion(sans_droit.email)),
+        entete(await connexion(cheffe.email)),
     )
 
 
@@ -420,7 +428,7 @@ async def test_approuver_avec_envoi_desactive_ne_dit_pas_publie(
     pub = await creer(client, acteurs.h_autrice, scheduled_at=None, submit_for_validation=True)
     reponse = await client.post(
         f"{BASE}/{pub['id_publications']}/approve",
-        headers=acteurs.h_relectrice,
+        headers=acteurs.h_cheffe,
         json={"publish_now": True},
     )
     corps = reponse.json()
@@ -470,7 +478,7 @@ async def test_date_passee_a_l_approbation(
 
     maintenant = await client.post(
         f"{BASE}/{pub['id_publications']}/approve",
-        headers=acteurs.h_relectrice,
+        headers=acteurs.h_cheffe,
         json={"publish_now": True},
     )
     assert maintenant.status_code == 200
@@ -830,7 +838,8 @@ async def test_envoi_reussi_publie_et_trace(
     assert len(faux.appels) == 1
     page, jeton, demande = faux.appels[0]
     assert (page, jeton) == ("PAGE1", "jeton-de-page")
-    assert demande.texte == "Texte pour Facebook"
+    # Les hashtags de la publication sont ajoutés s'ils manquent au texte du réseau.
+    assert demande.texte == "Texte pour Facebook\n\n#IA"
     assert demande.medias == (
         MediaAEnvoyer(url="https://medias.test/essai/logo.png", kind="image"),
     )
@@ -1127,7 +1136,7 @@ async def test_facebook_panne_reseau() -> None:
     def trop_lent(_: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("lent")
 
-    with pytest.raises(EnvoiError, match="délai"):
+    with pytest.raises(EnvoiIncertainError, match="peut-être paru"):
         await facebook(trop_lent).publier(
             plateforme(), compte(), "j", DemandeEnvoi(texte="t", medias=())
         )
@@ -1138,3 +1147,668 @@ async def test_le_registre_ne_connait_que_facebook() -> None:
 
     assert connecteur_pour("facebook") is not None
     assert connecteur_pour("linkedin") is None
+
+
+# ---------------------------------------------------------------------------
+# Retours de relecture (CodeRabbit sur la PR 46)
+# ---------------------------------------------------------------------------
+
+
+async def test_lancer_maintenant_depuis_la_validation_demande_le_droit_de_publier(
+    client: AsyncClient, acteurs: Acteurs
+) -> None:
+    pub = await creer(client, acteurs.h_autrice, submit_for_validation=True)
+    refus = await client.post(
+        f"{BASE}/{pub['id_publications']}/approve",
+        headers=acteurs.h_relectrice,
+        json={"publish_now": True},
+    )
+    assert refus.status_code == 403
+    # Une approbation ordinaire reste possible, avec la date prévue.
+    ok = await client.post(
+        f"{BASE}/{pub['id_publications']}/approve", headers=acteurs.h_relectrice, json={}
+    )
+    assert ok.status_code == 200
+    assert ok.json()["status_code"] == "scheduled"
+
+
+async def test_les_hashtags_survivent_a_une_modification_sans_changement(
+    client: AsyncClient, acteurs: Acteurs
+) -> None:
+    pub = await approuvee(client, acteurs, caption="Lancement", hashtags=["#manuel"])
+    assert pub["hashtags"] == ["#manuel"]
+    # La même légende, sans hashtags : rien ne change, pas de nouvelle validation.
+    inchange = await client.patch(
+        f"{BASE}/{pub['id_publications']}", headers=acteurs.h_autrice, json={"caption": "Lancement"}
+    )
+    assert inchange.status_code == 200
+    assert inchange.json()["hashtags"] == ["#manuel"]
+    assert inchange.json()["status_code"] == "scheduled"
+
+    # Une légende différente, sans hashtags : ils sont relus dans la légende, et la
+    # publication repart en validation.
+    change = await client.patch(
+        f"{BASE}/{pub['id_publications']}",
+        headers=acteurs.h_autrice,
+        json={"caption": "Nouveau texte #formation"},
+    )
+    assert change.json()["hashtags"] == ["#formation"]
+    assert change.json()["status_code"] == "review"
+
+
+async def test_effacer_les_legendes_par_reseau(client: AsyncClient, acteurs: Acteurs) -> None:
+    pub = await creer(client, acteurs.h_autrice, captions_by_platform={"facebook": "Texte FB"})
+    pid = pub["id_publications"]
+    absent = await client.patch(f"{BASE}/{pid}", headers=acteurs.h_autrice, json={"title": "T"})
+    assert absent.json()["captions_by_platform"] == {"facebook": "Texte FB"}
+    efface = await client.patch(
+        f"{BASE}/{pid}", headers=acteurs.h_autrice, json={"captions_by_platform": None}
+    )
+    assert efface.status_code == 200
+    assert efface.json()["captions_by_platform"] is None
+
+
+async def test_une_publication_programmee_garde_sa_date(
+    client: AsyncClient, acteurs: Acteurs
+) -> None:
+    pub = await approuvee(client, acteurs)
+    refus = await client.patch(
+        f"{BASE}/{pub['id_publications']}",
+        headers=acteurs.h_programmeuse,
+        json={"scheduled_at": None},
+    )
+    assert refus.status_code == 422
+    assert "a besoin d'une date" in refus.json()["error"]["message"]
+    # Un brouillon, lui, peut perdre sa date.
+    brouillon = await creer(client, acteurs.h_autrice)
+    ok = await client.patch(
+        f"{BASE}/{brouillon['id_publications']}",
+        headers=acteurs.h_autrice,
+        json={"scheduled_at": None},
+    )
+    assert ok.status_code == 200
+
+
+async def test_reprogrammer_une_publication_approuvee_la_met_en_file(
+    client: AsyncClient, acteurs: Acteurs
+) -> None:
+    pub = await creer(client, acteurs.h_autrice, scheduled_at=None, submit_for_validation=True)
+    approuvee_ = await client.post(
+        f"{BASE}/{pub['id_publications']}/approve",
+        headers=acteurs.h_cheffe,
+        json={"publish_now": True},
+    )
+    assert approuvee_.json()["status_code"] == "approved"
+    quand = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    reponse = await client.patch(
+        f"{BASE}/{pub['id_publications']}",
+        headers=acteurs.h_programmeuse,
+        json={"scheduled_at": quand},
+    )
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["status_code"] == "scheduled"
+    assert [d["status_code"] for d in reponse.json()["deliveries"]] == ["pending"]
+
+
+async def test_changer_seulement_le_role_du_webinaire_garde_le_webinaire(
+    client: AsyncClient,
+    acteurs: Acteurs,
+    fabrique_utilisateur: Callable[..., Awaitable[Any]],
+    connexion: Callable[..., Awaitable[dict[str, str]]],
+) -> None:
+    id_webinaire = await un_webinaire(client, fabrique_utilisateur, connexion)
+    pub = await creer(
+        client, acteurs.h_autrice, id_webinars=id_webinaire, webinar_role_code="promotion"
+    )
+    pid = pub["id_publications"]
+    reponse = await client.patch(
+        f"{BASE}/{pid}", headers=acteurs.h_autrice, json={"webinar_role_code": "other"}
+    )
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["id_webinars"] == id_webinaire
+    assert reponse.json()["webinar_role_code"] == "other"
+    # Changer seulement le webinaire garde le rôle ; `null` retire le lien en entier.
+    sans = await client.patch(
+        f"{BASE}/{pid}", headers=acteurs.h_autrice, json={"id_webinars": None}
+    )
+    assert sans.json()["id_webinars"] is None
+    assert sans.json()["webinar_role_code"] is None
+
+
+async def test_le_validateur_doit_pouvoir_relire(
+    client: AsyncClient,
+    acteurs: Acteurs,
+    fabrique_utilisateur: Callable[..., Awaitable[Any]],
+) -> None:
+    lecteur = await fabrique_utilisateur(droits=["read_publications"])
+    refus = await creer_brut(client, acteurs.h_autrice, id_users_validator=lecteur.id_users)
+    assert refus.status_code == 422
+    assert "pas le droit de relire" in refus.json()["error"]["message"]
+    ok = await creer_brut(client, acteurs.h_autrice, id_users_validator=acteurs.relectrice.id_users)
+    assert ok.status_code == 201
+    # Soi-même : seulement avec le droit de valider ses publications.
+    soi = await creer_brut(client, acteurs.h_autrice, id_users_validator=acteurs.autrice.id_users)
+    assert soi.status_code == 422
+
+    liste = (await client.get(f"{BASE}/validators", headers=acteurs.h_autrice)).json()
+    ids = {v["id_users"] for v in liste}
+    assert acteurs.relectrice.id_users in ids
+    assert lecteur.id_users not in ids
+    assert acteurs.autrice.id_users not in ids
+
+
+async def creer_brut(client: AsyncClient, headers: dict[str, str], **champs: Any) -> Any:
+    corps: dict[str, Any] = {
+        "title": "Masterclass IA",
+        "caption": "Rejoignez-nous !",
+        "format_code": "text",
+        "platform_codes": ["facebook"],
+        "scheduled_at": demain(),
+        "submit_for_validation": False,
+    }
+    corps.update(champs)
+    return await client.post(BASE, headers=headers, json=corps)
+
+
+async def test_la_demande_de_validation_ne_part_qu_vers_ceux_qui_relisent(
+    client: AsyncClient, acteurs: Acteurs
+) -> None:
+    await creer(client, acteurs.h_autrice, submit_for_validation=True)
+
+    async def demandes(headers: dict[str, str]) -> list[dict[str, Any]]:
+        corps = (await client.get("/api/v1/notifications", headers=headers)).json()
+        return [n for n in corps["items"] if n["notification_type"] == "validation_request"]
+
+    assert len(await demandes(acteurs.h_relectrice)) == 1
+    assert len(await demandes(acteurs.h_cheffe)) == 1
+    assert await demandes(acteurs.h_programmeuse) == []
+    assert await demandes(acteurs.h_sans_droit) == []
+
+
+async def test_les_actions_annoncees_suivent_les_routes(
+    client: AsyncClient,
+    acteurs: Acteurs,
+    fabrique_utilisateur: Callable[..., Awaitable[Any]],
+    connexion: Callable[..., Awaitable[dict[str, str]]],
+    session: AsyncSession,
+) -> None:
+    pub = await creer(client, acteurs.h_autrice)
+    pid = pub["id_publications"]
+    ligne = await session.get(Publication, pid)
+    assert ligne is not None
+    ecrivain = await fabrique_utilisateur(droits=["create_publications"])
+    ligne.id_users_author = ecrivain.id_users
+    await session.flush()
+    vue = await client.get(f"{BASE}/{pid}", headers=entete(await connexion(ecrivain.email)))
+    actions = vue.json()["allowed_actions"]
+    # Auteur avec `create_publications` seulement : il modifie et retire, mais ne commente pas
+    # (la route de commentaire demande `read_publications`).
+    assert "edit" in actions
+    assert "withdraw" in actions
+    assert "comment" not in actions
+    lecteur_auteur = await fabrique_utilisateur(droits=["read_publications"])
+    ligne.id_users_author = lecteur_auteur.id_users
+    await session.flush()
+    vue = await client.get(f"{BASE}/{pid}", headers=entete(await connexion(lecteur_auteur.email)))
+    actions = vue.json()["allowed_actions"]
+    # Auteur de la publication mais sans `create_publications` : ni retrait, ni modification.
+    assert "comment" in actions
+    assert "withdraw" not in actions
+    assert "edit" not in actions
+
+
+async def test_relancer_une_publication_partiellement_publiee(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession
+) -> None:
+    pub = await creer(
+        client,
+        acteurs.h_autrice,
+        platform_codes=["facebook", "linkedin"],
+        scheduled_at=None,
+        submit_for_validation=True,
+    )
+    pid = pub["id_publications"]
+    await client.post(f"{BASE}/{pid}/approve", headers=acteurs.h_cheffe, json={"publish_now": True})
+    from app.modules.publications.models import PublicationDelivery
+
+    for envoi in (
+        await session.execute(
+            select(PublicationDelivery).where(PublicationDelivery.id_publications == pid)
+        )
+    ).scalars():
+        envoi.status_code = "published" if envoi.platform_code == "facebook" else "failed"
+        envoi.error_message = None if envoi.platform_code == "facebook" else "refusé"
+    ligne = await session.get(Publication, pid)
+    assert ligne is not None
+    ligne.status_code = "partiallyPublished"
+    await session.flush()
+
+    vue = (await client.get(f"{BASE}/{pid}", headers=acteurs.h_programmeuse)).json()
+    assert "retry" in vue["allowed_actions"]
+    relance = await client.post(f"{BASE}/{pid}/retry", headers=acteurs.h_programmeuse, json={})
+    assert relance.status_code == 200, relance.text
+    etats = {d["platform_code"]: d["status_code"] for d in relance.json()["deliveries"]}
+    # Seul le réseau en échec repart ; celui où c'est déjà paru ne bouge pas.
+    assert etats == {"facebook": "published", "linkedin": "pending"}
+    assert relance.json()["status_code"] == "scheduled"
+
+
+async def test_approuver_un_contenu_corrige_remet_les_echecs_en_file(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession
+) -> None:
+    pub = await approuvee(client, acteurs)
+    pid = pub["id_publications"]
+    from app.modules.publications.models import PublicationDelivery
+
+    envoi = (
+        await session.execute(
+            select(PublicationDelivery).where(PublicationDelivery.id_publications == pid)
+        )
+    ).scalar_one()
+    envoi.status_code = "failed"
+    envoi.error_message = "refusé"
+    ligne = await session.get(Publication, pid)
+    assert ligne is not None
+    ligne.status_code = "failed"
+    await session.flush()
+
+    # L'auteure corrige : retour en validation ; la relectrice approuve : le réseau repart.
+    await client.patch(f"{BASE}/{pid}", headers=acteurs.h_autrice, json={"caption": "Corrigé"})
+    final = await client.post(f"{BASE}/{pid}/approve", headers=acteurs.h_relectrice, json={})
+    assert final.status_code == 200, final.text
+    assert [d["status_code"] for d in final.json()["deliveries"]] == ["pending"]
+    assert final.json()["deliveries"][0]["error_message"] is None
+
+
+async def test_un_envoi_en_cours_bloque_retrait_modification_et_approbation(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession
+) -> None:
+    pub = await approuvee(client, acteurs)
+    pid = pub["id_publications"]
+    from app.modules.publications.models import PublicationDelivery
+
+    envoi = (
+        await session.execute(
+            select(PublicationDelivery).where(PublicationDelivery.id_publications == pid)
+        )
+    ).scalar_one()
+    envoi.status_code = "sending"
+    await session.flush()
+
+    retrait = await client.post(f"{BASE}/{pid}/withdraw", headers=acteurs.h_programmeuse, json={})
+    assert retrait.status_code == 409
+    assert "envoi" in retrait.json()["error"]["message"]
+    modif = await client.patch(f"{BASE}/{pid}", headers=acteurs.h_autrice, json={"title": "X"})
+    assert modif.status_code == 409
+    maintenant = await client.post(
+        f"{BASE}/{pid}/approve", headers=acteurs.h_cheffe, json={"publish_now": True}
+    )
+    assert maintenant.status_code == 409
+
+    # Parue ou à vérifier sur un réseau : on ne retire plus.
+    envoi.status_code = "unknown"
+    await session.flush()
+    retrait = await client.post(f"{BASE}/{pid}/withdraw", headers=acteurs.h_programmeuse, json={})
+    assert retrait.status_code == 409
+    assert "à vérifier" in retrait.json()["error"]["message"]
+
+
+async def test_un_ancien_brouillon_garde_ses_fichiers_non_deposes(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession
+) -> None:
+    pub = await creer(client, acteurs.h_autrice)
+    pid = pub["id_publications"]
+    ligne = await session.get(Publication, pid)
+    assert ligne is not None
+    ancien = {"name": "ancien.png", "kind": "image", "size_label": "2 Mo"}
+    ligne.media_items = [ancien]
+    await session.flush()
+
+    # Une correction de légende renvoie les anciens fichiers tels quels : elle s'enregistre.
+    ok = await client.patch(
+        f"{BASE}/{pid}",
+        headers=acteurs.h_autrice,
+        json={"caption": "Corrigé", "media_items": [ancien]},
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["media_items"] == [ancien]
+    # Un fichier nouveau, lui, doit venir de la Médiathèque.
+    refus = await client.patch(
+        f"{BASE}/{pid}",
+        headers=acteurs.h_autrice,
+        json={"media_items": [ancien, {"name": "nouveau.png", "kind": "image"}]},
+    )
+    assert refus.status_code == 422
+    assert refus.json()["error"]["code"] == "media_not_in_library"
+
+
+async def test_les_webinaires_a_venir_passent_avant_les_passes(
+    client: AsyncClient,
+    acteurs: Acteurs,
+    fabrique_utilisateur: Callable[..., Awaitable[Any]],
+    connexion: Callable[..., Awaitable[dict[str, str]]],
+) -> None:
+    await un_webinaire(client, fabrique_utilisateur, connexion, titre="À promouvoir")
+    options = (await client.get(f"{BASE}/options", headers=acteurs.h_autrice)).json()
+    titres = [w["title"] for w in options["webinars"]]
+    assert "À promouvoir" in titres
+    statuts = [w["status_code"] for w in options["webinars"]]
+    # Les brouillons et programmés d'abord.
+    assert statuts == sorted(statuts, key=lambda s: s not in ("draft", "scheduled"))
+
+
+# ---------------------------------------------------------------------------
+# Répartiteur : un envoi ne part jamais deux fois
+# ---------------------------------------------------------------------------
+
+
+async def _etat_des_envois(session: AsyncSession, pid: int) -> dict[str, str]:
+    from app.modules.publications.models import PublicationDelivery
+
+    session.expire_all()
+    return {
+        e.platform_code: e.status_code
+        for e in (
+            await session.execute(
+                select(PublicationDelivery).where(PublicationDelivery.id_publications == pid)
+            )
+        ).scalars()
+    }
+
+
+async def test_un_jeton_illisible_est_un_echec_enregistre(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    compte_ = await compte_facebook(session)
+    jeton = (
+        await session.execute(
+            select(SocialAccountToken).where(
+                SocialAccountToken.id_social_accounts == compte_.id_social_accounts
+            )
+        )
+    ).scalar_one()
+    jeton.access_token_encrypted = "pas-un-secret-chiffre"
+    await session.flush()
+    pub = await approuvee(client, acteurs)
+    faux = FauxConnecteur()
+    await envoyer_une(
+        session,
+        pub["id_publications"],
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    vue = (await client.get(f"{BASE}/{pub['id_publications']}", headers=acteurs.h_autrice)).json()
+    assert vue["status_code"] == "failed"
+    assert "illisible" in vue["deliveries"][0]["error_message"]
+    assert vue["deliveries"][0]["attempts"] == 1
+    assert faux.appels == []
+
+
+class ConnecteurIncertain:
+    def __init__(self, erreur: Exception) -> None:
+        self.erreur = erreur
+        self.appels = 0
+
+    async def publier(self, *_: Any) -> ResultatEnvoi:
+        self.appels += 1
+        raise self.erreur
+
+
+async def test_un_resultat_inconnu_n_est_jamais_renvoye_tout_seul(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    await compte_facebook(session)
+    pub = await approuvee(client, acteurs)
+    pid = pub["id_publications"]
+    lent = ConnecteurIncertain(EnvoiIncertainError("Facebook n'a pas répondu : vérifiez la Page."))
+    await envoyer_une(
+        session,
+        pid,
+        connecteur_de=lambda code: lent,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert await _etat_des_envois(session, pid) == {"facebook": "unknown"}
+    vue = (await client.get(f"{BASE}/{pid}", headers=acteurs.h_programmeuse)).json()
+    assert vue["status_code"] == "failed"
+    assert "vérifiez la Page" in vue["deliveries"][0]["error_message"]
+
+    # Un nouveau passage ne le renvoie pas.
+    traitees = await envoyer_les_dues(
+        _Fabrique(session),  # type: ignore[arg-type]
+        connecteur_de=lambda code: lent,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert traitees == 0
+    assert lent.appels == 1
+
+    # Seule une relance voulue par l'utilisateur le remet en file.
+    relance = await client.post(f"{BASE}/{pid}/retry", headers=acteurs.h_programmeuse, json={})
+    assert relance.status_code == 200
+    assert relance.json()["deliveries"][0]["status_code"] == "pending"
+
+
+async def test_une_erreur_inattendue_du_reseau_est_a_verifier(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    await compte_facebook(session)
+    pub = await approuvee(client, acteurs)
+    pid = pub["id_publications"]
+    casse = ConnecteurIncertain(RuntimeError("réponse illisible"))
+    await envoyer_une(
+        session,
+        pid,
+        connecteur_de=lambda code: casse,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert await _etat_des_envois(session, pid) == {"facebook": "unknown"}
+
+
+async def test_le_resultat_d_un_reseau_est_garde_meme_si_la_suite_echoue(
+    client: AsyncClient,
+    acteurs: Acteurs,
+    session: AsyncSession,
+    stockage_de_test: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.publications import dispatcher
+
+    await compte_facebook(session)
+    pub = await approuvee(client, acteurs)
+    pid = pub["id_publications"]
+    faux = FauxConnecteur()
+
+    async def panne(*_: Any) -> None:
+        raise RuntimeError("base indisponible")
+
+    conclure = dispatcher._conclure
+    monkeypatch.setattr(dispatcher, "_conclure", panne)
+    with pytest.raises(RuntimeError):
+        await envoyer_une(
+            session,
+            pid,
+            connecteur_de=lambda code: faux,
+            stockage=stockage_de_test,
+            maintenant=apres_l_echeance(),
+        )
+    # Le réseau a accepté : c'est écrit, même si la fin du traitement a échoué.
+    assert await _etat_des_envois(session, pid) == {"facebook": "published"}
+
+    # Le passage suivant termine le travail sans renvoyer quoi que ce soit.
+    monkeypatch.setattr(dispatcher, "_conclure", conclure)
+    traite = await envoyer_une(
+        session,
+        pid,
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert traite is True
+    assert len(faux.appels) == 1
+    vue = (await client.get(f"{BASE}/{pid}", headers=acteurs.h_autrice)).json()
+    assert vue["status_code"] == "published"
+
+
+async def test_un_envoi_en_cours_n_est_pas_repris_puis_devient_a_verifier(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    from app.modules.publications.models import PublicationDelivery
+
+    await compte_facebook(session)
+    pub = await approuvee(client, acteurs)
+    pid = pub["id_publications"]
+    faux = FauxConnecteur()
+    # Simule un envoi parti il y a un instant : un autre passage ne s'y mêle pas.
+    envoi = (
+        await session.execute(
+            select(PublicationDelivery).where(PublicationDelivery.id_publications == pid)
+        )
+    ).scalar_one()
+    envoi.status_code = "sending"
+    envoi.last_attempt_at = datetime.now(UTC)
+    await session.flush()
+    traite = await envoyer_une(
+        session,
+        pid,
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert traite is False
+    assert faux.appels == []
+    assert await _etat_des_envois(session, pid) == {"facebook": "sending"}
+
+    # Resté « en cours » trop longtemps (serveur arrêté) : à vérifier, jamais renvoyé.
+    envoi.last_attempt_at = datetime.now(UTC) - timedelta(hours=1)
+    await session.flush()
+    await envoyer_une(
+        session,
+        pid,
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert faux.appels == []
+    assert await _etat_des_envois(session, pid) == {"facebook": "unknown"}
+    vue = (await client.get(f"{BASE}/{pid}", headers=acteurs.h_autrice)).json()
+    assert vue["status_code"] == "failed"
+    assert "s'est arrêté" in vue["deliveries"][0]["error_message"]
+
+
+async def test_arret_du_serveur_ne_commence_pas_de_nouvel_envoi(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    import asyncio
+
+    await compte_facebook(session)
+    await approuvee(client, acteurs)
+    faux = FauxConnecteur()
+    arret = asyncio.Event()
+    arret.set()
+    traitees = await envoyer_les_dues(
+        _Fabrique(session),  # type: ignore[arg-type]
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+        arret=arret,
+    )
+    assert traitees == 0
+    assert faux.appels == []
+
+
+async def test_la_boucle_s_arrete_sur_demande() -> None:
+    import asyncio
+
+    from app.modules.publications.dispatcher import boucle
+
+    class Vide:
+        def __call__(self) -> "Vide":
+            return self
+
+        async def __aenter__(self) -> Any:
+            class Session:
+                async def execute(self, *_: Any) -> Any:
+                    class Resultat:
+                        def scalars(self) -> Any:
+                            class Ids:
+                                def all(self) -> list[int]:
+                                    return []
+
+                            return Ids()
+
+                    return Resultat()
+
+            return Session()
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+    arret = asyncio.Event()
+    tache = asyncio.create_task(boucle(Vide(), 3600, arret))  # type: ignore[arg-type]
+    await asyncio.sleep(0.05)
+    arret.set()
+    await asyncio.wait_for(tache, timeout=2)
+
+
+async def test_les_hashtags_sont_envoyes_avec_le_texte(
+    client: AsyncClient, acteurs: Acteurs, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    await compte_facebook(session)
+    pub = await approuvee(client, acteurs, caption="Bonjour", hashtags=["formation", "#IA"])
+    faux = FauxConnecteur()
+    await envoyer_une(
+        session,
+        pub["id_publications"],
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert faux.appels[0][2].texte == "Bonjour\n\n#formation #IA"
+    # Un hashtag déjà dans le texte n'est pas répété.
+    deuxieme = await approuvee(client, acteurs, caption="Salut #IA", hashtags=["#IA"])
+    await envoyer_une(
+        session,
+        deuxieme["id_publications"],
+        connecteur_de=lambda code: faux,
+        stockage=stockage_de_test,
+        maintenant=apres_l_echeance(),
+    )
+    assert faux.appels[1][2].texte == "Salut #IA"
+
+
+async def test_facebook_corps_inattendus() -> None:
+    def liste(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=["inattendu"])
+
+    with pytest.raises(EnvoiIncertainError, match="sans identifiant"):
+        await facebook(liste).publier(
+            plateforme(), compte(), "j", DemandeEnvoi(texte="t", medias=())
+        )
+
+    def erreur_texte(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": "invalid_token"})
+
+    with pytest.raises(EnvoiError, match="invalid_token"):
+        await facebook(erreur_texte).publier(
+            plateforme(), compte(), "j", DemandeEnvoi(texte="t", medias=())
+        )
+
+    def connexion_lente(_: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("lent")
+
+    # La connexion n'a pas abouti : rien n'est parti, c'est un échec net, pas une incertitude.
+    with pytest.raises(EnvoiError, match="Impossible de joindre") as erreur:
+        await facebook(connexion_lente).publier(
+            plateforme(), compte(), "j", DemandeEnvoi(texte="t", medias=())
+        )
+    assert not isinstance(erreur.value, EnvoiIncertainError)
+
+
+async def test_l_intervalle_du_repartiteur_doit_etre_positif() -> None:
+    from app.core.config import Settings
+
+    with pytest.raises(ValueError, match="PUBLICATION_DISPATCH_INTERVAL_SECONDS"):
+        Settings(PUBLICATION_DISPATCH_INTERVAL_SECONDS=0)

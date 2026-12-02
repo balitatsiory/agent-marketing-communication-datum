@@ -2,8 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
 
+from app.core.config import get_settings
 from tests.conftest import entete
 
 
@@ -11,7 +13,10 @@ async def test_cycle_validation_et_notifications(
     client: AsyncClient,
     fabrique_utilisateur,  # type: ignore[no-untyped-def]
     connexion,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Le test vérifie le chemin « envoi désactivé » : il ne doit pas dépendre du `.env` local.
+    monkeypatch.setattr(get_settings(), "PUBLICATION_SENDING_ENABLED", False)
     user_a = await fabrique_utilisateur(
         email="alice@iagora.example.com",
         droits=["read_publications", "create_publications"],
