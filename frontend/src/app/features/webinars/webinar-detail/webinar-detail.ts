@@ -14,6 +14,10 @@ import { RouterLink } from '@angular/router';
 
 import { toApiError } from '../../../core/api/api-error';
 import {
+  PublicationsApi,
+  PublicationSummaryDto,
+} from '../../../core/api/publications.api';
+import {
   RegistrationDto,
   WebinarDetailDto,
   WebinarReferenceDto,
@@ -96,6 +100,7 @@ export class WebinarDetailDialog {
   readonly changed = output<void>();
 
   private readonly api = inject(WebinarsApi);
+  private readonly publicationsApi = inject(PublicationsApi);
   private readonly session = inject(Session);
 
   protected readonly dateBlock = dateBlock;
@@ -107,6 +112,7 @@ export class WebinarDetailDialog {
   protected readonly speakerSubtitle = speakerSubtitle;
 
   protected readonly canManage = computed(() => this.session.has('manage_webinars'));
+  protected readonly canReadPublications = computed(() => this.session.has('read_publications'));
   protected readonly canCreateMeetings = computed(() =>
     this.session.has('create_zoom_meetings'),
   );
@@ -150,6 +156,29 @@ export class WebinarDetailDialog {
   /* ---------- publications ---------- */
 
   protected readonly newLink = signal({ type_code: '', platform_code: '', url: '', label: '' });
+  protected readonly catalogPublications = signal<readonly PublicationSummaryDto[]>([]);
+  protected readonly catalogLoading = signal(false);
+  protected readonly catalogError = signal<string | null>(null);
+  protected readonly catalogSearch = signal('');
+  protected readonly catalogTypeCode = signal('');
+  private catalogLoaded = false;
+
+  protected readonly linkedUrls = computed<ReadonlySet<string>>(
+    () => new Set((this.webinar()?.publication_links ?? []).map((l) => l.url.trim())),
+  );
+
+  protected readonly filteredCatalogPublications = computed<readonly PublicationSummaryDto[]>(() => {
+    const term = this.catalogSearch().trim().toLowerCase();
+    const list = this.catalogPublications();
+    if (!term) return list;
+    return list.filter(
+      (pub) =>
+        pub.title.toLowerCase().includes(term) ||
+        pub.caption.toLowerCase().includes(term) ||
+        (pub.account_display_name?.toLowerCase().includes(term) ?? false) ||
+        pub.platform_codes.some((code) => code.toLowerCase().includes(term)),
+    );
+  });
 
   protected readonly publicationTypes = computed(() => {
     const passe = this.webinar()?.status_code === 'past';
@@ -278,10 +307,15 @@ export class WebinarDetailDialog {
     this.notice.set(null);
     if (tab === 'registrations') void this.loadRegistrations(1);
     if (tab === 'publications') {
+      const defaultType = this.publicationTypes()[0]?.code ?? '';
       this.newLink.update((lien) => ({
         ...lien,
-        type_code: this.publicationTypes()[0]?.code ?? '',
+        type_code: defaultType,
       }));
+      if (!this.catalogTypeCode()) this.catalogTypeCode.set(defaultType);
+      if (this.canManage() && this.canReadPublications() && !this.catalogLoaded) {
+        void this.loadCatalogPublications();
+      }
     }
   }
 
@@ -477,6 +511,54 @@ export class WebinarDetailDialog {
   protected removeLink(idLink: number): Promise<void> {
     return this.agir(async () => {
       await this.api.removePublicationLink(this.id(), idLink);
+      await this.relire();
+    });
+  }
+
+  protected async loadCatalogPublications(): Promise<void> {
+    this.catalogLoading.set(true);
+    this.catalogError.set(null);
+    try {
+      const page = await this.publicationsApi.list({ page: 1, size: 50, sort: 'recent' });
+      this.catalogPublications.set(page.items);
+      this.catalogLoaded = true;
+    } catch (erreur) {
+      this.catalogError.set(toApiError(erreur).message);
+    } finally {
+      this.catalogLoading.set(false);
+    }
+  }
+
+  protected urlForPublication(pub: PublicationSummaryDto): string {
+    const permalink = pub.permalink?.trim();
+    if (permalink && /^https?:\/\//i.test(permalink)) return permalink;
+    return new URL(`/publications/${pub.id_publications}`, document.baseURI).href;
+  }
+
+  protected isPublicationLinked(pub: PublicationSummaryDto): boolean {
+    return this.linkedUrls().has(this.urlForPublication(pub));
+  }
+
+  protected publicationLabel(pub: PublicationSummaryDto): string {
+    const title = pub.title.trim();
+    if (title) return title.slice(0, 200);
+    const firstLine = pub.caption.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+    return (firstLine || `Publication #${pub.id_publications}`).slice(0, 200);
+  }
+
+  protected linkExistingPublication(pub: PublicationSummaryDto): Promise<void> {
+    const typeCode = this.catalogTypeCode() || this.publicationTypes()[0]?.code || 'promotion';
+    const knownPlatforms = new Set((this.reference()?.platforms ?? []).map((p) => p.code));
+    const platformCode = pub.platform_codes.find((c) => knownPlatforms.has(c)) ?? null;
+    const label = this.publicationLabel(pub);
+    return this.agir(async () => {
+      await this.api.addPublicationLink(this.id(), {
+        type_code: typeCode,
+        url: this.urlForPublication(pub),
+        platform_code: platformCode,
+        label,
+      });
+      this.notice.set(`« ${label} » liée au webinaire.`);
       await this.relire();
     });
   }

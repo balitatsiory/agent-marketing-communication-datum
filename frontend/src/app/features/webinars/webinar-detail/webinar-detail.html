@@ -446,26 +446,112 @@
             }
 
             @if (canManage()) {
-              <hr class="divider" />
-              <form class="add-form" (submit)="$event.preventDefault(); addLink()">
-                <select class="select" aria-label="Rôle de la publication" (change)="typeLink('type_code', $any($event.target).value)">
-                  @for (type of publicationTypes(); track type.code) {
-                    <option [value]="type.code" [selected]="newLink().type_code === type.code">{{ type.label }}</option>
+              @if (canReadPublications()) {
+                <hr class="divider" />
+                <div class="pub-picker">
+                  <div class="pub-picker-head">
+                    <span class="label">Lier depuis les publications IAGORA</span>
+                    <a class="link" routerLink="/publications" (click)="closed.emit()">Voir toutes les publications</a>
+                  </div>
+
+                  <div class="pub-picker-bar">
+                    <select
+                      class="select"
+                      aria-label="Rôle de la publication sélectionnée"
+                      (change)="catalogTypeCode.set($any($event.target).value)"
+                    >
+                      @for (type of publicationTypes(); track type.code) {
+                        <option [value]="type.code" [selected]="catalogTypeCode() === type.code">
+                          {{ type.label }}
+                        </option>
+                      }
+                    </select>
+                    <input
+                      class="input pub-picker-search"
+                      type="search"
+                      placeholder="Rechercher une publication par titre, légende ou réseau…"
+                      aria-label="Rechercher dans les publications IAGORA"
+                      [value]="catalogSearch()"
+                      (input)="catalogSearch.set($any($event.target).value)"
+                    />
+                  </div>
+
+                  @if (catalogError(); as err) {
+                    <p class="cap err" role="alert">
+                      {{ err }}
+                      <button class="btn btn-sm" type="button" (click)="loadCatalogPublications()">Réessayer</button>
+                    </p>
+                  } @else if (catalogLoading()) {
+                    <p class="cap"><span class="spinner" aria-hidden="true"></span> Chargement des publications…</p>
+                  } @else {
+                    <div class="pub-picker-list" role="list" aria-label="Publications disponibles">
+                      @for (pub of filteredCatalogPublications(); track pub.id_publications) {
+                        @let already = isPublicationLinked(pub);
+                        <div class="pub-picker-item" role="listitem">
+                          @if (pub.thumbnail_url || pub.media_url; as imgUrl) {
+                            <img class="pub-picker-thumb" [src]="imgUrl" [alt]="publicationLabel(pub)" loading="lazy" />
+                          }
+                          <span class="who">
+                            <b class="pub-picker-title">{{ publicationLabel(pub) }}</b>
+                            <span class="cap">
+                              #{{ pub.id_publications }}
+                              @if (pub.platform_codes.length) {
+                                · {{ pub.platform_codes.join(', ') }}
+                              }
+                              @if (pub.account_display_name) {
+                                · {{ pub.account_display_name }}
+                              }
+                              @if (pub.published_at || pub.scheduled_at; as pubDate) {
+                                · {{ pubDate | date: 'd MMM y' }}
+                              }
+                            </span>
+                          </span>
+                          @if (already) {
+                            <span class="status status-published">Déjà liée</span>
+                          } @else {
+                            <button
+                              class="btn btn-sm btn-primary"
+                              type="button"
+                              [disabled]="busy()"
+                              (click)="linkExistingPublication(pub)"
+                            >
+                              Lier
+                            </button>
+                          }
+                        </div>
+                      } @empty {
+                        <p class="cap pub-picker-empty">
+                          {{ catalogSearch().trim() ? 'Aucune publication ne correspond à cette recherche.' : 'Aucune publication disponible dans IAGORA.' }}
+                        </p>
+                      }
+                    </div>
                   }
-                </select>
-                <select class="select" aria-label="Réseau" (change)="typeLink('platform_code', $any($event.target).value)">
-                  <option value="" [selected]="!newLink().platform_code">Réseau (facultatif)</option>
-                  @for (reseau of reference()?.platforms ?? []; track reseau.code) {
-                    <option [value]="reseau.code" [selected]="newLink().platform_code === reseau.code">{{ reseau.label }}</option>
-                  }
-                </select>
-                <input class="input wide" type="url" required placeholder="https://… adresse de la publication" aria-label="Adresse de la publication" maxlength="1024" [value]="newLink().url" (input)="typeLink('url', $any($event.target).value)" />
-                <input class="input" placeholder="Intitulé (facultatif)" aria-label="Intitulé" maxlength="200" [value]="newLink().label" (input)="typeLink('label', $any($event.target).value)" />
-                <button class="btn btn-primary" type="submit" [disabled]="busy() || !newLink().url.trim() || !newLink().type_code">Lier</button>
-              </form>
-              @if (fiche.status_code !== 'past') {
-                <p class="cap">Compte rendu et rediffusion se lient une fois le webinaire passé.</p>
+                </div>
               }
+
+              <hr class="divider" />
+              <div class="pub-manual">
+                <span class="label">Ou lier par adresse externe</span>
+                <form class="add-form" (submit)="$event.preventDefault(); addLink()">
+                  <select class="select" aria-label="Rôle de la publication" (change)="typeLink('type_code', $any($event.target).value)">
+                    @for (type of publicationTypes(); track type.code) {
+                      <option [value]="type.code" [selected]="newLink().type_code === type.code">{{ type.label }}</option>
+                    }
+                  </select>
+                  <select class="select" aria-label="Réseau" (change)="typeLink('platform_code', $any($event.target).value)">
+                    <option value="" [selected]="!newLink().platform_code">Réseau (facultatif)</option>
+                    @for (reseau of reference()?.platforms ?? []; track reseau.code) {
+                      <option [value]="reseau.code" [selected]="newLink().platform_code === reseau.code">{{ reseau.label }}</option>
+                    }
+                  </select>
+                  <input class="input wide" type="url" required placeholder="https://… adresse de la publication" aria-label="Adresse de la publication" maxlength="1024" [value]="newLink().url" (input)="typeLink('url', $any($event.target).value)" />
+                  <input class="input" placeholder="Intitulé (facultatif)" aria-label="Intitulé" maxlength="200" [value]="newLink().label" (input)="typeLink('label', $any($event.target).value)" />
+                  <button class="btn btn-primary" type="submit" [disabled]="busy() || !newLink().url.trim() || !newLink().type_code">Lier</button>
+                </form>
+                @if (fiche.status_code !== 'past') {
+                  <p class="cap">Compte rendu et rediffusion se lient une fois le webinaire passé.</p>
+                }
+              </div>
             }
           </div>
         }

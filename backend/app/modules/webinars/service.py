@@ -162,6 +162,39 @@ async def get_reference(session: AsyncSession) -> WebinarReferenceRead:
     )
 
 
+def _slug_categorie(libelle: str, pris: set[str]) -> str:
+    sans_accents = unicodedata.normalize("NFKD", libelle).encode("ascii", "ignore").decode()
+    base = re.sub(r"[^a-z0-9]+", "_", sans_accents.lower()).strip("_")[:55] or "categorie"
+    code = base
+    numero = 2
+    while code in pris:
+        suffixe = f"_{numero}"
+        code = f"{base[: 60 - len(suffixe)]}{suffixe}"
+        numero += 1
+    return code
+
+
+async def create_category(session: AsyncSession, label: str) -> RefItem:
+    """Crée une nouvelle catégorie thématique pour les webinaires."""
+    nettoye = " ".join(label.split())
+    if not nettoye:
+        raise ApiError("invalid_category_label", "Saisissez un libellé de catégorie.", 422)
+    lignes = await session.execute(
+        select(WebinarCategory.label, WebinarCategory.code, WebinarCategory.sort_order)
+    )
+    pris: set[str] = set()
+    rang = 0
+    for nom, code_connu, ordre in lignes.all():
+        if nom.casefold() == nettoye.casefold():
+            raise ConflictError("category_exists", f"La catégorie « {nom} » existe déjà.")
+        pris.add(code_connu)
+        rang = max(rang, ordre)
+    code = _slug_categorie(nettoye, pris)
+    session.add(WebinarCategory(code=code, label=nettoye[:120], sort_order=rang + 10))
+    await session.commit()
+    return RefItem(code=code, label=nettoye[:120])
+
+
 # ---------------------------------------------------------------------------
 # Liste et détail
 # ---------------------------------------------------------------------------

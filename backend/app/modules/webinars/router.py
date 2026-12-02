@@ -37,6 +37,7 @@ from app.modules.webinars.schemas import (
     PublicPageRead,
     PublicRegistrationCreate,
     PublicRegistrationRead,
+    RefItem,
     RegistrantSyncResult,
     RegistrationCreate,
     RegistrationPageLink,
@@ -45,6 +46,7 @@ from app.modules.webinars.schemas import (
     RegistrationUpdate,
     SortDirection,
     SortKey,
+    WebinarCategoryCreate,
     WebinarCreate,
     WebinarDetailRead,
     WebinarListItem,
@@ -136,6 +138,20 @@ async def get_stats(
 @router.get("/reference", response_model=WebinarReferenceRead, summary="Listes de valeurs")
 async def get_reference(session: SessionDep, _: CurrentUser) -> WebinarReferenceRead:
     return await service.get_reference(session)
+
+
+@router.post(
+    "/categories",
+    response_model=RefItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Créer une catégorie de webinaire",
+)
+async def create_category(
+    corps: WebinarCategoryCreate,
+    session: SessionDep,
+    _: GestionnaireWebinaires,
+) -> RefItem:
+    return await service.create_category(session, corps.label)
 
 
 # --- import et synchronisation --------------------------------------------
