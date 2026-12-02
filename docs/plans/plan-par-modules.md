@@ -441,7 +441,7 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 | Lot | Contenu | Terminé quand |
 |---|---|---|
 | P1 ✅ | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
-| P2 | Service et routes, notifications conservées | Tests des scénarios A à G du document |
+| P2 ✅ | Service et routes, notifications conservées | Tests des scénarios A à D du document (le document n'en contient pas d'autres) |
 | P3 | Écrans de création (médias, comptes), bouton du générateur, liste, détail, calendrier, tableau de bord, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
 | P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
 | P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
@@ -498,7 +498,19 @@ Fait hors liste, lot P1 (migration `0021`, branche `claude/publications-p1`). D�
 | `publication_media` | Les médias, à leur place dans le carrousel (place et média uniques) |
 | `history_publications`, `history_publication_targets` | Journaux **en ajout seul** : un déclencheur refuse toute modification ou suppression, y compris pour le propriétaire de la base |
 
-Les neuf tables vivent à côté de `publication_workflows`, que rien ne remplace avant P2 : aucun code ne les lit encore.
+Les neuf tables vivent à côté de `publication_workflows`, que rien ne remplace avant P3 et P5.
+
+Fait hors liste, lot P2 (branche `claude/publications-p2`, empilée sur P1, aucune migration). Détail : [le rapport](rapport-publications-p2.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Service `cycle_service.py` | Une seule fonction écrit la ligne et son journal par publication, une seule par cible. Création (brouillon ou soumise), modification, soumission, correction demandée, approbation avec verrou de version (409), programmation, modification par cible selon l'étape, annulation de la publication ou d'une cible, relance d'une cible en échec, commentaire, lecture, liste |
+| Routes `cycle_router.py` | Sous `/api/v1/publications-v2` (préfixe provisoire : `/publications` appartient à l'ancien module jusqu'à P5) |
+| Droits | `create_publications` pour créer et soumettre (auteur seulement), `review_publications` pour relire, `validate_own_publications` pour approuver la sienne, `publish_publications` pour programmer, reprogrammer, relancer, annuler après approbation |
+| Notifications | Conservées : demande de validation, correction, approbation, annulation. Type d'entité `publication_cycle` ; le lien `/publications/{id}` entre en collision avec l'ancien module jusqu'à P3 |
+| Tests | 32 tests : scénarios A à D, droits, verrou de version, dates et légendes, correction avec retrait d'un compte, annulation en cascade, relance, notifications, liste |
+
+Laissé pour plus tard : le retrait **après envoi** (`removed`) demande un appel au réseau, il attend P4. Le planificateur et le connecteur n'écrivent pas encore sur les cibles : les tests simulent leurs écritures. La liste, les statistiques et l'import restent sur l'ancien module.
 
 ### 4.8 Reste à faire
 
@@ -506,9 +518,9 @@ Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot P, volontairement :
 
-- **P2 et P3** : le service, les routes et les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries`
-  en est une première version, par réseau et non par compte. Les tables sont prêtes (P1). Le lien définitif vers les médias
-  (`publication_media`) et vers les webinaires (W3) reste à faire.
+- **P3** : les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries` en est une première version,
+  par réseau et non par compte. Le service et les routes sont prêts (P2, `/publications-v2`). Le lien définitif vers les
+  webinaires (W3) reste à faire.
 - **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
   LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
@@ -516,11 +528,11 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Dépôt des médias** : il demande le droit `manage_media`. Un auteur qui n'a que `create_publications` ne peut
   pas joindre de fichier (le message le dit). À trancher : D12 (chapitre 9).
 - **Options** : `/publications/options` demande `create_publications`.
-- **Retrait par cible** et **légende modifiable par cible** : après P2.
+- **Retrait par cible** et **légende modifiable par cible** : faits côté API en P2 (annulation avant envoi) ; les écrans attendent P3, le retrait après envoi attend P4.
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P5 : P1 est fait ; P4 est amorcé (Facebook, sans essai réel) ; P2, P3 et P5 ne sont pas commencés.
+Lots P1 à P5 : P1 et P2 sont faits ; P4 est amorcé (Facebook, sans essai réel) ; P3 et P5 ne sont pas commencés.
 
 ## 5. Webinaires
 
