@@ -1,8 +1,4 @@
 <app-topbar [trail]="['Tableau de bord']">
-  <button class="btn" type="button">
-    30 derniers jours
-    <app-icon name="chevron" size="sm" />
-  </button>
   @if (canCreate()) {
     <a class="btn btn-primary" routerLink="/publications/nouvelle">
       <app-icon name="plus" size="sm" />
@@ -15,11 +11,21 @@
   <div class="page-head">
     <div>
       <h1>Tableau de bord</h1>
-      <p class="sub">
-        Ce qui attend une action, puis ce que les 30 derniers jours ont donné.
-      </p>
+      <p class="sub">Ce qui attend une action, puis l'état des publications, des réseaux et des webinaires.</p>
     </div>
   </div>
+
+  @if (failedBlocks().length) {
+    <p class="notice is-error" role="alert">
+      <app-icon name="warn" size="sm" />
+      Impossible de charger {{ failedBlocks().join(', ') }}. Ces blocs n'affichent rien plutôt que
+      des zéros.
+      <button class="btn btn-sm" type="button" (click)="reload()">Réessayer</button>
+    </p>
+  }
+  @if (isLoading()) {
+    <p class="notice" role="status">Chargement des chiffres…</p>
+  }
 
   <!-- ---------- à traiter ---------- -->
   @if (actionItems().length) {
@@ -41,125 +47,133 @@
   }
 
   <!-- ---------- compteurs ---------- -->
-  <div class="stats">
-    <div class="stat">
-      <span class="label">Publiées</span>
-      <span class="v">{{ publicationCounts().published }}</span>
-      <span class="d">sur 30 jours</span>
+  @if (publicationCounts(); as counts) {
+    <div class="stats">
+      <div class="stat">
+        <span class="label">Publiées</span>
+        <span class="v">{{ counts.published }}</span>
+        <span class="d">au total</span>
+      </div>
+      <div class="stat">
+        <span class="label">Programmées</span>
+        <span class="v">{{ counts.scheduled }}</span>
+        <span class="d">départs à venir</span>
+      </div>
+      <div class="stat">
+        <span class="label">À valider</span>
+        <span class="v" [class.v-wait]="counts.review">{{ counts.review }}</span>
+        <span class="d">rien ne part sans validation</span>
+      </div>
+      <div class="stat">
+        <span class="label">Brouillons</span>
+        <span class="v">{{ counts.draft }}</span>
+        <span class="d">pas encore soumis</span>
+      </div>
     </div>
-    <div class="stat">
-      <span class="label">Programmées</span>
-      <span class="v">{{ publicationCounts().scheduled }}</span>
-      <span class="d">départs à venir</span>
-    </div>
-    <div class="stat">
-      <span class="label">À valider</span>
-      <span class="v" [class.v-wait]="publicationCounts().review">{{ publicationCounts().review }}</span>
-      <span class="d">rien ne part sans validation</span>
-    </div>
-    <div class="stat">
-      <span class="label">Messages non lus</span>
-      <span class="v" [class.v-wait]="unreadMessageCount()">{{ unreadMessageCount() }}</span>
-      <span class="d">sur {{ lateMessageCount() }} hors délai</span>
-    </div>
-  </div>
+  }
 
   <div class="grid">
     <!-- ---------- abonnés ---------- -->
     <section class="panel span-2" aria-label="Abonnés">
       <div class="panel-head">
         <h2>Abonnés</h2>
-        <div class="segmented" role="group" aria-label="Fenêtre d'observation">
-          <button type="button" [class.is-on]="window() === 7" (click)="window.set(7)">7 jours</button>
-          <button type="button" [class.is-on]="window() === 30" (click)="window.set(30)">30 jours</button>
-        </div>
+        @if (hasFollowers()) {
+          <div class="segmented" role="group" aria-label="Fenêtre d'observation">
+            <button type="button" [class.is-on]="window() === 7" (click)="window.set(7)">7 jours</button>
+            <button type="button" [class.is-on]="window() === 30" (click)="window.set(30)">30 jours</button>
+          </div>
+        }
       </div>
 
-      <div class="panel-pad chart-block">
-        <div class="chart-figures">
-          <span class="chart-total">{{ followerTotal().toLocaleString('fr-FR') }}</span>
-          <span class="chart-gain" [class.is-flat]="followerGain() === 0">
-            {{ followerGain() > 0 ? '+' : '' }}{{ followerGain().toLocaleString('fr-FR') }}
-            <span class="rate">({{ isGaining() ? '+' : '' }}{{ followerGainRate() }} %)</span>
-          </span>
-          <span class="chart-note">tous comptes raccordés, sur {{ window() }} jours</span>
-        </div>
-
-        <div class="plot" [appChart]="followerChartOption()"></div>
-
-        <p class="chart-scale">
-          échelle de {{ followerScale().min.toLocaleString('fr-FR') }} à
-          {{ followerScale().max.toLocaleString('fr-FR') }} — elle ne part pas de zéro
-        </p>
-
-        <!-- La légende donne aussi le gain : elle en dit plus que celle
-             d'ECharts, qui ne sait afficher qu'un nom. -->
-        <div class="legend">
-          @for (row of gainByNetwork(); track row.network.code) {
-            <span class="gain">
-              <span class="swatch" [style.background]="colorOf(row.network.code)"></span>
-              <app-network-logo [network]="row.network.code" />
-              <b>{{ row.network.label }}</b>
-              <span class="g" [class.is-flat]="row.gain === 0">
-                {{ row.gain > 0 ? '+' : '' }}{{ row.gain }}
-              </span>
+      @if (hasFollowers()) {
+        <div class="panel-pad chart-block">
+          <div class="chart-figures">
+            <span class="chart-total">{{ followerTotal().toLocaleString('fr-FR') }}</span>
+            <span class="chart-gain" [class.is-flat]="followerGain() === 0">
+              {{ followerGain() > 0 ? '+' : '' }}{{ followerGain().toLocaleString('fr-FR') }}
+              <span class="rate">({{ isGaining() ? '+' : '' }}{{ followerGainRate() }} %)</span>
             </span>
-          }
-        </div>
+            <span class="chart-note">tous comptes raccordés, sur la période relevée ({{ window() }} jours au plus)</span>
+          </div>
 
-      </div>
+          <div class="plot" [appChart]="followerChartOption()"></div>
+
+          <p class="chart-scale">
+            échelle de {{ followerScale().min.toLocaleString('fr-FR') }} à
+            {{ followerScale().max.toLocaleString('fr-FR') }} — elle ne part pas de zéro
+          </p>
+
+          <div class="legend">
+            @for (row of gainByNetwork(); track row.series.code) {
+              <span class="gain">
+                <span class="swatch" [style.background]="colorOf(row.series.code)"></span>
+                <app-network-logo [network]="row.series.code" />
+                <b>{{ row.series.label }}</b>
+                <span class="g" [class.is-flat]="row.gain === 0">
+                  {{ row.gain > 0 ? '+' : '' }}{{ row.gain }}
+                </span>
+              </span>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="panel-pad">
+          <p class="muted-note">
+            Aucun relevé d'abonnés pour l'instant. Raccordez un compte et lancez la
+            synchronisation des statistiques dans
+            <a class="link" routerLink="/reseaux">Réseaux &amp; plateformes</a>.
+          </p>
+        </div>
+      }
     </section>
 
     <!-- ---------- webinaires ---------- -->
-    <section class="panel" aria-label="Webinaires">
-      <div class="panel-head">
-        <h2>Webinaires</h2>
-        <a class="link" routerLink="/webinaires">Tout voir</a>
-      </div>
-
-      <div class="panel-pad">
-        <div class="mini-stats">
-          <div class="mini">
-            <span class="label">À venir</span>
-            <span class="v">{{ webinarCounts().upcoming }}</span>
-          </div>
-          <div class="mini">
-            <span class="label">Passés</span>
-            <span class="v">{{ webinarCounts().past }}</span>
-          </div>
-          <div class="mini">
-            <span class="label">Brouillons</span>
-            <span class="v">{{ webinarCounts().draft }}</span>
-          </div>
+    @if (webinarCounts(); as counts) {
+      <section class="panel" aria-label="Webinaires">
+        <div class="panel-head">
+          <h2>Webinaires</h2>
+          <a class="link" routerLink="/webinaires">Tout voir</a>
         </div>
 
-        <div class="attendance">
-          <span class="label">Présence observée</span>
-          <div class="bar" [attr.aria-label]="attendanceRate() + ' % de présence'">
-            <span [style.width.%]="attendanceRate()"></span>
+        <div class="panel-pad">
+          <div class="mini-stats">
+            <div class="mini">
+              <span class="label">À venir</span>
+              <span class="v">{{ counts.upcoming }}</span>
+            </div>
+            <div class="mini">
+              <span class="label">Passés</span>
+              <span class="v">{{ counts.past }}</span>
+            </div>
+            <div class="mini">
+              <span class="label">Brouillons</span>
+              <span class="v">{{ counts.draft }}</span>
+            </div>
           </div>
-          <span class="attendance-note">
-            {{ attendanceRate() }} % — {{ webinarCounts().attendees }} présents sur
-            {{ webinarCounts().registrations }} inscrits
-          </span>
-        </div>
 
-        <div class="next">
-          <span class="label">Prochaines séances</span>
-          @for (webinar of nextWebinars(); track webinar.id) {
-            <a class="next-row" routerLink="/webinaires">
-              <span class="next-date num">
-                {{ webinar.date?.day }} {{ webinar.date?.month }}
-              </span>
-              <span class="next-title">{{ webinar.title }}</span>
-              <span class="next-n num">{{ webinar.registrationCount }}</span>
-            </a>
-          } @empty {
-            <p class="muted-note">Aucune séance programmée.</p>
-          }
+          <div class="attendance">
+            <span class="label">Inscriptions</span>
+            <span class="attendance-note">
+              {{ counts.registrations }} inscrit{{ counts.registrations > 1 ? 's' : '' }},
+              dont {{ counts.consented }} avec accord pour les newsletters
+            </span>
+          </div>
+
+          <div class="next">
+            <span class="label">Prochaines séances</span>
+            @for (webinar of nextWebinars(); track webinar.id_webinars) {
+              <a class="next-row" [routerLink]="['/webinaires', webinar.id_webinars]">
+                <span class="next-date num">{{ webinarDay(webinar) }}</span>
+                <span class="next-title">{{ webinar.title }}</span>
+                <span class="next-n num">{{ webinar.registration_count ?? '—' }}</span>
+              </a>
+            } @empty {
+              <p class="muted-note">Aucune séance programmée.</p>
+            }
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    }
 
     <!-- ---------- meilleures publications ---------- -->
     <section class="panel span-2" aria-label="Publications les plus vues">
@@ -179,72 +193,86 @@
         </div>
       </div>
 
-      <div class="tbl-wrap">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>Publication</th>
-              <th>Réseaux</th>
-              <th>Statut</th>
-              <th class="num">{{ topMetric() === 'views' ? 'Vues' : 'Réactions' }}</th>
-              <th class="num">Comm.</th>
-              <th>Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (publication of topPublications(); track publication.id) {
+      @if (topPublications().length) {
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
               <tr>
-                <td class="top-title">{{ publication.title }}</td>
-                <td>
-                  <span class="nets">
-                    @for (code of publication.networks; track code) {
-                      <app-network-logo [network]="code" />
-                    }
-                  </span>
-                </td>
-                <td><app-status-badge [status]="publication.status" /></td>
-                <td class="num strong">{{ metricOf(publication).toLocaleString('fr-FR') }}</td>
-                <td class="num">{{ publication.commentCount }}</td>
-                <td class="num when">{{ displayDate(publication) }}</td>
+                <th>Publication</th>
+                <th>Réseaux</th>
+                <th>Statut</th>
+                <th class="num">{{ topMetric() === 'views' ? 'Vues' : 'Réactions' }}</th>
+                <th class="num">Comm.</th>
+                <th>Date</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (publication of topPublications(); track publication.id) {
+                <tr>
+                  <td class="top-title">
+                    <a class="link" [routerLink]="['/publications', publication.id]">{{ publication.title }}</a>
+                  </td>
+                  <td>
+                    <span class="nets">
+                      @for (code of publication.networks; track code) {
+                        <app-network-logo [network]="code" />
+                      }
+                    </span>
+                  </td>
+                  <td><app-status-badge [status]="publication.status" /></td>
+                  <td class="num strong">{{ metricOf(publication).toLocaleString('fr-FR') }}</td>
+                  <td class="num">{{ publication.commentCount }}</td>
+                  <td class="num when">{{ displayDate(publication) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="panel-pad">
+          <p class="muted-note">Aucune publication parue pour l'instant.</p>
+        </div>
+      }
     </section>
 
     <!-- ---------- par canal ---------- -->
-    <section class="panel" aria-label="Performance par canal">
-      <div class="panel-head">
-        <h2>Par canal</h2>
-        <a class="link" routerLink="/reseaux">Détail</a>
-      </div>
+    @if (byChannel().length) {
+      <section class="panel" aria-label="Performance par canal">
+        <div class="panel-head">
+          <h2>Par canal</h2>
+          <a class="link" routerLink="/reseaux">Détail</a>
+        </div>
 
-      <div class="panel-pad channels">
-        @for (row of byChannel(); track row.network.code) {
-          <div class="channel">
-            <div class="channel-top">
-              <app-network-logo [network]="row.network.code" />
-              <b>{{ row.network.label }}</b>
-              <span class="channel-n num">
-                {{ row.publications }} {{ row.publications > 1 ? 'publications' : 'publication' }}
+        <div class="panel-pad channels">
+          @for (row of byChannel(); track row.code) {
+            <div class="channel">
+              <div class="channel-top">
+                <app-network-logo [network]="row.code" />
+                <b>{{ row.label }}</b>
+                <span class="channel-n num">
+                  {{ row.publications }} {{ row.publications > 1 ? 'publications' : 'publication' }}
+                </span>
+              </div>
+              <div class="channel-bar">
+                <span [style.width.%]="row.share"></span>
+              </div>
+              <span class="channel-note">
+                @if (row.followers !== null) {
+                  {{ row.followers.toLocaleString('fr-FR') }} abonnés
+                } @else {
+                  abonnés non relevés
+                }
               </span>
             </div>
-            <div class="channel-bar">
-              <span [style.width.%]="row.share"></span>
-            </div>
-            <span class="channel-note">
-              {{ row.followers.toLocaleString('fr-FR') }} abonnés
-            </span>
-          </div>
-        }
+          }
 
-        <!-- Dire ce qui n'est pas mesuré vaut mieux que de l'inventer. -->
-        <p class="channel-caveat">
-          Les vues ne sont pas ventilées par réseau : une publication partie sur trois réseaux
-          ne porte qu'un seul total. Le détail par canal demandera un relevé réseau par réseau.
-        </p>
-      </div>
-    </section>
+          <!-- Dire ce qui n'est pas mesuré vaut mieux que de l'inventer. -->
+          <p class="channel-caveat">
+            Les vues ne sont pas ventilées par réseau : une publication partie sur trois réseaux
+            ne porte qu'un seul total. Le détail par canal demandera un relevé réseau par réseau.
+          </p>
+        </div>
+      </section>
+    }
   </div>
 </div>

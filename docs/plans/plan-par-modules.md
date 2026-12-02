@@ -7,7 +7,8 @@ Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits e
 avec la migration `0018`. Les corrections PUB-1 à PUB-10 sont écrites et testées sur la branche
 `claude/publications-corrections` ([PR 46](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/46), non fusionnée),
 avec la migration `0019`. SOC-1, `formats`, `social_platform_formats` et `generation_object_types` sont écrits sur la
-branche `claude/socle-formats-generation-types` (migration `0020`, empilée sur la PR 46). Rien d'autre n'est codé.
+branche `claude/socle-formats-generation-types` (migration `0020`, empilée sur la PR 46). Les trois corrections critiques restantes (NL-1, CAL-1, TDB-1), plus CAL-2, sont écrites et testées sur la
+branche `claude/corrections-critiques` (non fusionnée, aucune migration). Rien d'autre n'est codé.
 Les points marqués « proposé » attendent votre validation. ✅ marque une correction appliquée.
 
 ## Sources
@@ -66,25 +67,25 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Vingt-cinq corrections sont appliquées (✅) : quatre le 01/12, vingt et une le 02/12. Les
+« Reste à faire ». Vingt-neuf corrections sont appliquées (✅) : quatre le 01/12, vingt-cinq le 02/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
 
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
-| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 8 | 3 |
+| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
 | 2 · Importante | Fonction attendue absente ou incomplète | 31 | 13 | 18 |
-| 3 · Confort | Finition et nettoyage | 17 | 4 | 13 |
-| **Total** | | **59** | **25** | **34** |
+| 3 · Confort | Finition et nettoyage | 17 | 5 | 12 |
+| **Total** | | **59** | **29** | **30** |
 
 Ordre conseillé pour la priorité 1 :
 
 | Rang | Objet | Corrections |
 |---|---|---|
-| 1 | Droits, validation et envois | PUB-1 ✅, PUB-2 ✅, NL-1 |
+| 1 | Droits, validation et envois | PUB-1 ✅, PUB-2 ✅, NL-1 ✅ |
 | 2 | Travail perdu ou faussé | PUB-3 ✅, PUB-5 ✅, GEN-2 ✅, IA-1 ✅ |
-| 3 | Affichages trompeurs | PUB-4 ✅, GEN-1 ✅, CAL-1, TDB-1 |
+| 3 | Affichages trompeurs | PUB-4 ✅, GEN-1 ✅, CAL-1 ✅, TDB-1 ✅ |
 
 ## 0. Préalables
 
@@ -509,7 +510,7 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Options** : `/publications/options` demande `create_publications`.
 - **Retrait par cible** et **légende modifiable par cible** : après P2.
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
-  sont masqués sans le droit ; le calendrier et le tableau de bord lisent encore des données fictives (CAL-1, TDB-1).
+  sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
 Lots P1 à P5 : P4 est amorcé (Facebook, sans essai réel) ; le reste n'est pas commencé.
 
@@ -592,7 +593,7 @@ sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Re
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NL-1 | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | Maintenant |
+| NL-1 ✅ | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : valeurs saisies ou tirées du webinaire ; un envoi sans valeur est refusé |
 | NL-2 | 2 · Importante | E-mails et envois | Le pied « Se désabonner » est en commentaire (prévu pour les e-mails non transactionnels), aucune désinscription n'est gérée et les adresses saisies à la main ne sont pas contrôlées | N1 à N3 |
 | NL-3 | 2 · Importante | `/newsletter/envois` | Rattacher l'envoi à un webinaire en base, pas seulement à un texte | Après N2 |
 | NL-4 | 2 · Importante | `/newsletter/envois` | Ajouter l'envoi programmé et les rappels : aujourd'hui tout part immédiatement | Après N2 |
@@ -602,15 +603,19 @@ sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Re
 
 ### 6.2 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+NL-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
+[le rapport](rapport-corrections-critiques.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| NL-1 ✅ | Un envoi n'utilise plus aucune valeur d'exemple. Les valeurs se saisissent à l'écran (un champ par variable du modèle, `variables_to_fill`) ou se tirent d'un webinaire (titre, date, heure, fuseau, durée, liens, via `GET /newsletter/webinar-variables/{id}` ou `id_webinars`) ; la saisie prime. Une valeur manquante bloque l'envoi (422 `missing_variables`) avant tout enregistrement. Le prénom vient du nom de chaque destinataire ; un destinataire sans nom bloque l'envoi (422 `missing_recipient_name`) tant qu'un prénom par défaut n'est pas saisi. Dernier filet : un message qui contiendrait encore un `{{…}}` (hors commentaires) est refusé. L'aperçu d'un modèle garde ses valeurs d'exemple |
 
 ### 6.3 Reste à faire
 
-Corrections : 7 restantes sur 7.
+Corrections : 6 restantes sur 7.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| NL-1 | 1 · Critique | `/newsletter/envois`, nouvel envoi | Maintenant |
 | NL-2 | 2 · Importante | E-mails et envois | N1 à N3 |
 | NL-3 | 2 · Importante | `/newsletter/envois` | Après N2 |
 | NL-4 | 2 · Importante | `/newsletter/envois` | Après N2 |
@@ -690,8 +695,8 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| CAL-1 | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | Maintenant |
-| CAL-2 | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | Maintenant |
+| CAL-1 ✅ | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : publications et webinaires viennent de l'API |
+| CAL-2 ✅ | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : le bouton ouvre la publication |
 
 ### 8.5 Corrections : messagerie
 
@@ -703,7 +708,7 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| TDB-1 | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | Maintenant |
+| TDB-1 ✅ | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : blocs branchés sur l'API, blocs sans donnée retirés |
 | TDB-2 | 2 · Importante | Menu latéral | Les compteurs sont écrits en dur (publications, calendrier, messages, réseaux, modèles IA, utilisateurs) : les calculer ou les retirer | Maintenant |
 
 ### 8.7 Corrections : activité, paramètres, connaissances, webhooks
@@ -716,16 +721,21 @@ Lot C1 : rien n'est commencé.
 
 ### 8.8 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+CAL-1 ✅, CAL-2 ✅ et TDB-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
+[le rapport](rapport-corrections-critiques.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| CAL-1 ✅ | Le calendrier charge les publications de l'API (le magasin ne contient plus de publication d'exemple) et les webinaires datés ; états de chargement et d'erreur, avec « Réessayer ». Vue mois et vue Kanban lisent les mêmes données |
+| CAL-2 ✅ | Le bouton du panneau ouvre la publication ; les cartes du Kanban aussi |
+| TDB-1 ✅ | « À traiter » (publications à valider, comptes à reconnecter, envois de newsletter à reprendre), compteurs par statut, courbe d'abonnés (relevés des comptes), webinaires (statistiques et prochaines séances), publications les plus vues et activité par canal viennent de l'API. Un bloc qui échoue le dit au lieu d'afficher des zéros. Retirés, faute de donnée : les messages (aucune API), la présence aux webinaires, le sélecteur « 30 derniers jours » sans effet |
 
 ### 8.9 Reste à faire
 
-Corrections : 13 restantes sur 13.
+Corrections : 10 restantes sur 13.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| CAL-1 | 1 · Critique | `/calendrier` | Maintenant |
-| TDB-1 | 1 · Critique | `/tableau-de-bord` | Maintenant |
 | AUT-1 | 2 · Importante | `/profil` | Maintenant |
 | MED-1 | 2 · Importante | Publications, `/medias` | Avec P3 et P4 |
 | NOT-1 | 2 · Importante | `/notifications` | Selon les modules |
@@ -733,7 +743,6 @@ Corrections : 13 restantes sur 13.
 | TDB-2 | 2 · Importante | Menu latéral | Maintenant |
 | AUT-2 | 3 · Confort | `/utilisateurs`, historique | Après ajout de la table |
 | MED-2 | 3 · Confort | Base | Maintenant |
-| CAL-2 | 3 · Confort | `/calendrier`, panneau | Maintenant |
 | ACT-1 | 3 · Confort | `/historique` | Après conception |
 | SET-1 | 3 · Confort | `/parametres` | Après conception |
 | RAG-1 | 3 · Confort | Aucune page | Après conception |

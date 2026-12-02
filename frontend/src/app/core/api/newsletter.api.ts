@@ -31,6 +31,8 @@ export interface MailTemplateDto {
   readonly preheader: string | null;
   readonly body_html: string;
   readonly variables: readonly string[];
+  /** Variables à renseigner pour envoyer ce modèle (sans la coquille ni le prénom). */
+  readonly variables_to_fill: readonly string[];
   readonly status: MailTemplateStatus;
   readonly version_label: string;
   readonly is_standard: boolean;
@@ -137,8 +139,16 @@ export interface NewsletterSendCreate {
   readonly id_mail_templates: number;
   readonly id_email_accounts?: number | null;
   readonly event_title?: string | null;
+  /** Webinaire dont le serveur tire titre, date, heure, durée et liens (les valeurs saisies priment). */
+  readonly id_webinars?: number | null;
   readonly recipients: readonly { email: string; display_name?: string | null }[];
+  /** `prenom` sert de valeur par défaut aux destinataires sans nom. */
   readonly variables?: Record<string, string>;
+}
+
+/** Valeurs de message qu'un webinaire fournit : seulement celles qu'il connaît. */
+export interface WebinarVariablesDto {
+  readonly variables: Record<string, string>;
 }
 
 /** Filtres de la boîte d'envois. `id_email_accounts` vide = tous les comptes. */
@@ -241,6 +251,12 @@ export class NewsletterApi {
     if (idEmailAccounts) params = params.set('id_email_accounts', String(idEmailAccounts));
     return firstValueFrom(
       this.http.get<NewsletterStatsDto>(`${this.base}/sends/stats`, { params }),
+    );
+  }
+
+  webinarVariables(idWebinars: number): Promise<WebinarVariablesDto> {
+    return firstValueFrom(
+      this.http.get<WebinarVariablesDto>(`${this.base}/webinar-variables/${idWebinars}`),
     );
   }
 

@@ -21,6 +21,7 @@ from app.modules.newsletter.schemas import (
     NewsletterSendRead,
     NewsletterStatsRead,
     SendStatusRead,
+    WebinarVariablesRead,
 )
 from app.modules.users.deps import CurrentUser, require
 from app.modules.users.models import User
@@ -228,3 +229,15 @@ async def obtenir_envoi(
     id_newsletter_sends: int, session: SessionDep, _: CurrentUser
 ) -> NewsletterSendDetailRead:
     return await service.obtenir_envoi(session, id_newsletter_sends)
+
+
+@router.get(
+    "/webinar-variables/{id_webinars}",
+    response_model=WebinarVariablesRead,
+    summary="Valeurs de message que ce webinaire fournit (titre, date, heure, durée, liens)",
+)
+async def variables_du_webinaire(
+    id_webinars: int, session: SessionDep, _: Expediteur
+) -> WebinarVariablesRead:
+    valeurs = await service.variables_depuis_webinaire(session, id_webinars)
+    return WebinarVariablesRead(variables=valeurs)
