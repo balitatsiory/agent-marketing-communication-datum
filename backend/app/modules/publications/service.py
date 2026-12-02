@@ -41,7 +41,6 @@ from app.modules.publications.constants import (
     EVENT_SCHEDULED,
     EVENT_SUBMITTED,
     EVENT_WITHDRAWN,
-    FORMATS_VALIDES,
     STATUT_APPROVED,
     STATUT_CHANGES_REQUESTED,
     STATUT_DRAFT,
@@ -73,6 +72,7 @@ from app.modules.publications.schemas import (
     WebinarOptionRead,
     WebinarRoleOptionRead,
 )
+from app.modules.referentials import service as referentials_service
 from app.modules.social_accounts import service as social_accounts_service
 from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import (
@@ -1146,8 +1146,10 @@ async def _soumettre_et_notifier(
 async def creer(
     session: AsyncSession, data: PublicationCreate, auteur: User
 ) -> PublicationDetailRead:
-    if data.format_code not in FORMATS_VALIDES:
-        raise ApiError("invalid_format", f"Format inconnu : {data.format_code}.")
+    await referentials_service.exiger_format(session, data.format_code)
+    await referentials_service.verifier_formats_acceptes(
+        session, data.format_code, list(data.platform_codes)
+    )
     if data.scheduled_at is not None:
         _exiger_date_future(data.scheduled_at)
     await _exiger_validateur(session, data.id_users_validator, auteur)
@@ -1242,8 +1244,14 @@ async def modifier(
         )
 
     # Tout est vérifié avant la première écriture : un refus ne laisse rien de modifié.
-    if data.format_code is not None and data.format_code not in FORMATS_VALIDES:
-        raise ApiError("invalid_format", f"Format inconnu : {data.format_code}.")
+    if data.format_code is not None:
+        await referentials_service.exiger_format(session, data.format_code)
+    if data.format_code is not None or data.platform_codes:
+        await referentials_service.verifier_formats_acceptes(
+            session,
+            data.format_code or pub.format_code,
+            list(data.platform_codes or pub.platform_codes),
+        )
     if date_demandee and data.scheduled_at is not None and data.scheduled_at != pub.scheduled_at:
         _exiger_date_future(data.scheduled_at)
     if (

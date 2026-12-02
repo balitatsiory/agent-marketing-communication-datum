@@ -21,14 +21,9 @@ import {
   WebinarOptionDto,
   WebinarRoleOptionDto,
 } from '../../../core/api/publications.api';
-import {
-  CAPTION_LIMITS,
-  FORMAT_BOUNDS,
-  MediaKind,
-  acceptsFormat,
-} from '../../../core/data/platform-formats.data';
 import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
 import { PUBLICATION_FORMAT_LABELS, PublicationFormat } from '../../../core/models/publication';
+import { FormatsStore, MediaKind } from '../../../core/services/formats-store';
 import { NotificationBadgeStore } from '../../../core/services/notification-badge-store';
 import { Session } from '../../../core/services/session';
 import { SocialNetworkCode } from '../../../core/models/social-network';
@@ -109,6 +104,7 @@ export class PublicationComposer implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly publicationsApi = inject(PublicationsApi);
   private readonly mediaApi = inject(MediaApi);
+  private readonly formatsStore = inject(FormatsStore);
   private readonly session = inject(Session);
 
   /** Déposer un fichier dans la Médiathèque demande `manage_media` (décision D12 du plan). */
@@ -134,6 +130,7 @@ export class PublicationComposer implements OnInit {
       .validators()
       .then((list) => this.validators.set(list))
       .catch(() => this.validators.set([]));
+    void this.formatsStore.load();
     void this.publicationsApi
       .options()
       .then((options) => this.options.set(options))
@@ -155,9 +152,10 @@ export class PublicationComposer implements OnInit {
     const platform = this.options()?.platforms.find((entry) => entry.code === code);
     return platform ? platform.accounts.map((account) => account.name).join(', ') : '';
   }
-  protected readonly formats = Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[];
+  /** Formats proposés : ceux de la base, dans son ordre. */
+  protected readonly formats = this.formatsStore.formatCodes;
+  protected readonly formatsError = this.formatsStore.error;
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
-  protected readonly bounds = FORMAT_BOUNDS;
   protected readonly trail: readonly string[] = ['Publier', 'Créer une publication'];
 
   /* ---------- 1 · format ---------- */
@@ -171,7 +169,7 @@ export class PublicationComposer implements OnInit {
   /** Bornes du format retenu. Sans format, rien n'est permis. */
   protected readonly activeBounds = computed(() => {
     const format = this.format();
-    return format ? FORMAT_BOUNDS[format] : null;
+    return format ? (this.formatsStore.bounds()[format] ?? null) : null;
   });
 
   /** Ce format attend-il des médias ? « Texte seul » n'en attend aucun. */
@@ -243,7 +241,7 @@ export class PublicationComposer implements OnInit {
   /** Ce réseau accepte-t-il le format retenu ? */
   protected isNetworkAvailable(code: SocialNetworkCode): boolean {
     const format = this.format();
-    return format !== null && acceptsFormat(code, format);
+    return format !== null && this.formatsStore.acceptsFormat(code, format);
   }
 
   /** Pourquoi un réseau est fermé — affiché à côté de son nom. */
@@ -473,12 +471,18 @@ export class PublicationComposer implements OnInit {
     this.captions.update((current) => ({ ...current, [code]: text }));
   }
 
-  protected captionLimit(code: SocialNetworkCode): number {
-    return CAPTION_LIMITS[code];
+  /** Longueur maximale d'une légende sur ce réseau ; `null` : pas de limite connue. */
+  protected captionLimit(code: SocialNetworkCode): number | null {
+    return this.formatsStore.captionLimit(code);
   }
 
   protected isCaptionOverLimit(code: SocialNetworkCode): boolean {
-    return this.captionFor(code).length > CAPTION_LIMITS[code];
+    const limit = this.captionLimit(code);
+    return limit !== null && this.captionFor(code).length > limit;
+  }
+
+  protected hintOf(format: PublicationFormat): string {
+    return this.formatsStore.hintOf(format);
   }
 
   /** Recopie une légende sur tous les autres réseaux visés. */

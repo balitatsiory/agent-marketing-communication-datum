@@ -1,15 +1,5 @@
 """Constantes du module Publications et validation."""
 
-FORMATS_VALIDES = (
-    "reel",
-    "video",
-    "image",
-    "carousel",
-    "story",
-    "document",
-    "text",
-)
-
 STATUT_DRAFT = "draft"
 STATUT_REVIEW = "review"
 STATUT_CHANGES_REQUESTED = "changes_requested"

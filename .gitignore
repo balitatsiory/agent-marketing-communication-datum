@@ -36,3 +36,6 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Sauvegardes locales du script retirer_tables_pilote_publications
+backend/sauvegarde_tables_pilote_publications_*.json

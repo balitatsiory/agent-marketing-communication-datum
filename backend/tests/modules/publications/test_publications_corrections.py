@@ -744,7 +744,8 @@ async def test_tout_se_modifie_avant_approbation(
     inconnu = await client.patch(
         f"{BASE}/{pub['id_publications']}", headers=acteurs.h_autrice, json={"format_code": "gif"}
     )
-    assert inconnu.status_code == 400
+    assert inconnu.status_code == 422
+    assert inconnu.json()["error"]["code"] == "invalid_format"
     vider = await client.patch(
         f"{BASE}/{pub['id_publications']}", headers=acteurs.h_autrice, json={"media_items": []}
     )

@@ -311,7 +311,7 @@
         <div class="field">
           <span class="label">Format</span>
           <div class="chips">
-            @for (option of formats; track option) {
+            @for (option of formats(); track option) {
               <button
                 class="chip"
                 type="button"
@@ -773,7 +773,7 @@
             <span class="label">Format de la publication</span>
             <span class="tag">
               {{ formatLabels[format()] }} · {{ currentFormatSpec().ratio }}
-              ({{ currentFormatSpec().dimensions }}) · {{ formatBounds[format()].hint }}
+              ({{ currentFormatSpec().dimensions }}) · {{ hintOf(format()) }}
             </span>
             <span class="grow"></span>
             <button class="btn btn-sm" type="button" (click)="toggleFormatDrawer()">
@@ -785,7 +785,7 @@
           @if (isFormatDrawerOpen()) {
             <div class="format-drawer">
               <div class="chips">
-                @for (option of formats; track option) {
+                @for (option of formats(); track option) {
                   <button
                     class="chip"
                     type="button"
@@ -794,7 +794,7 @@
                     (click)="chooseFormat(option)"
                   >
                     <span>{{ formatLabels[option] }}</span>
-                    <span class="chip-hint">{{ formatBounds[option].hint }}</span>
+                    <span class="chip-hint">{{ hintOf(option) }}</span>
                   </button>
                 }
               </div>

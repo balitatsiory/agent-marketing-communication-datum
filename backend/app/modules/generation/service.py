@@ -27,7 +27,8 @@ from app.modules.ai_models.schemas import (
     PublicationVisualGenerationRequest,
 )
 from app.modules.generation.constants import (
-    FORMAT_ASPECT_RATIOS,
+    DEFAULT_ASPECT_RATIO,
+    OBJECT_TYPE_PUBLICATION,
     REQUEST_STATUS_COMPLETED,
     REQUEST_STATUS_IN_PROGRESS,
     REVIEW_PUBLICATIONS,
@@ -40,6 +41,7 @@ from app.modules.generation.constants import (
     VISUAL_ORIGIN_IMPORTED,
 )
 from app.modules.generation.models import (
+    GenerationObjectType,
     GenerationProposal,
     GenerationRequest,
     GenerationRun,
@@ -810,8 +812,15 @@ async def creer_demande(
             select(Tone).where(Tone.is_enabled.is_(True)).order_by(Tone.sort_order).limit(1)
         )
     ).scalar_one_or_none()
+    await referentials_service.exiger_format(session, donnees.format_code)
+    type_publication = (
+        await session.execute(
+            select(GenerationObjectType).where(GenerationObjectType.code == OBJECT_TYPE_PUBLICATION)
+        )
+    ).scalar_one()
     demande = GenerationRequest(
         id_users_created_by=utilisateur.id_users,
+        id_generation_object_types=type_publication.id_generation_object_types,
         format_code=donnees.format_code,
         subject=donnees.subject,
         visual_description="",
@@ -871,6 +880,8 @@ async def modifier_demande(
         valeur = getattr(donnees, nom)
         if nom in champs and valeur is not None:
             valeurs[nom] = valeur
+    if "format_code" in valeurs:
+        await referentials_service.exiger_format(session, valeurs["format_code"])
     # Ces champs se vident : `null` envoyé explicitement les efface.
     for nom in (
         "id_publication_types",
@@ -1357,7 +1368,10 @@ async def _requete_visuel(
         visual_description=demande.visual_description,
         selected_caption=await _texte_retenu(session, demande.id_generation_requests),
         format=demande.format_code,
-        aspect_ratio=FORMAT_ASPECT_RATIOS[demande.format_code],
+        aspect_ratio=(
+            await referentials_service.exiger_format(session, demande.format_code)
+        ).image_aspect_ratio
+        or DEFAULT_ASPECT_RATIO,
         retouch_instruction=(donnees.retouch_prompt or "").strip() or None,
         source_image_url=source,
         reference_media_ids=list(references),
