@@ -25,6 +25,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Temps laissé à un envoi de publication en cours pour finir, à l'arrêt du serveur.
+DELAI_ARRET_ENVOI_SECONDES = 60
+
 DESCRIPTION = """
 API de la plateforme **IAGORA** — agent IA de marketing et communication
 digitale de DATUM Academy.
@@ -85,18 +88,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # L'envoi des publications échues ne tourne que s'il est activé : par défaut,
         # rien ne part vers les réseaux (voir `PUBLICATION_SENDING_ENABLED`).
         tache: asyncio.Task[None] | None = None
+        arret = asyncio.Event()
         if settings.PUBLICATION_SENDING_ENABLED and settings.ENVIRONMENT != "test":
             from app.modules.publications.dispatcher import boucle
 
             tache = asyncio.create_task(
-                boucle(SessionFactory, settings.PUBLICATION_DISPATCH_INTERVAL_SECONDS)
+                boucle(SessionFactory, settings.PUBLICATION_DISPATCH_INTERVAL_SECONDS, arret)
             )
         try:
             yield
         finally:
             if tache is not None:
-                tache.cancel()
-                await asyncio.gather(tache, return_exceptions=True)
+                # On laisse finir l'envoi en cours plutôt que de l'interrompre : un envoi
+                # coupé après l'acceptation par le réseau ne serait pas enregistré.
+                arret.set()
+                try:
+                    await asyncio.wait_for(tache, timeout=DELAI_ARRET_ENVOI_SECONDES)
+                except TimeoutError:
+                    logger.warning("Un envoi de publication n'a pas fini à l'arrêt du serveur.")
+                except Exception:
+                    logger.exception("Le répartiteur de publications s'est arrêté en erreur.")
 
     app = FastAPI(
         lifespan=cycle_de_vie,

@@ -27,7 +27,7 @@ down_revision: str | None = "0018"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-STATUTS_ENVOI = ("pending", "published", "failed", "cancelled")
+STATUTS_ENVOI = ("pending", "sending", "published", "failed", "unknown", "cancelled")
 
 DROITS = (
     (
@@ -138,7 +138,10 @@ def upgrade() -> None:
             sa.String(20),
             nullable=False,
             server_default="pending",
-            comment="pending (pas encore envoyee), published, failed ou cancelled.",
+            comment=(
+                "pending (pas encore envoyee), sending (envoi en cours), published, failed, "
+                "unknown (resultat inconnu : a verifier sur le reseau) ou cancelled."
+            ),
         ),
         sa.Column(
             "id_social_accounts",

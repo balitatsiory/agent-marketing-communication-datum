@@ -63,6 +63,13 @@
         L'envoi a échoué sur tous les réseaux. Le détail est indiqué réseau par réseau.
       </p>
     }
+    @if (hasUnknownDelivery()) {
+      <p class="notice is-warn" role="status">
+        <app-icon name="warn" size="sm" />
+        Le résultat est inconnu sur au moins un réseau : la publication a peut-être paru.
+        Vérifiez la Page avant de relancer l'envoi, sous peine de la publier deux fois.
+      </p>
+    }
     @if (pub.status_code === 'partiallyPublished') {
       <p class="notice is-warn" role="status">
         <app-icon name="warn" size="sm" />
@@ -77,6 +84,7 @@
     }
 
     <!-- ---------- Cycle de validation ---------- -->
+    @if (pub.status_code !== 'withdrawn') {
     <section class="stepper panel" aria-label="Cycle de validation">
       <div class="step" [class]="'is-' + stepState('draft')">
         <span class="dot">1</span>
@@ -107,6 +115,7 @@
         </div>
       </div>
     </section>
+    }
 
     <!-- ---------- Bannière de correction si demandée ---------- -->
     @if (pub.status_code === 'changes_requested' && latestCorrection(); as corr) {
@@ -233,6 +242,7 @@
                       </button>
                     </div>
                   }
+                  @if (canUploadMedia()) {
                   <label class="btn btn-sm file-add">
                     <app-icon name="plus" size="sm" />
                     Ajouter des fichiers
@@ -245,6 +255,11 @@
                     />
                   </label>
                   <p class="cap">Les nouveaux fichiers sont déposés dans la Médiathèque à l'enregistrement.</p>
+                  } @else {
+                    <p class="cap">
+                      Ajouter un fichier demande le droit « manage_media » (Médiathèque).
+                    </p>
+                  }
                 </fieldset>
 
                 <div class="field">
@@ -527,7 +542,7 @@
           <section class="card card-pad block">
             <div class="block-head">
               <span class="label">
-                {{ pub.status_code === 'failed' ? "Envoi à relancer" : 'Publication prête' }}
+                {{ can('retry') ? "Envoi à relancer" : 'Publication prête' }}
               </span>
               <div class="btn-row">
                 @if (can('retry')) {

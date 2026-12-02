@@ -154,6 +154,11 @@
           <p class="fmt-note">Choisissez un format : il fixe le nombre et la nature des médias.</p>
         } @else if (!wantsMedia()) {
           <p class="fmt-note">Ce format ne porte aucun média. Passez aux légendes.</p>
+        } @else if (!canUploadMedia()) {
+          <p class="fmt-note" role="status">
+            Joindre un fichier demande le droit « manage_media » (Médiathèque), que vous n'avez
+            pas. Choisissez « Texte seul », ou demandez ce droit à un administrateur.
+          </p>
         } @else {
           <input
             #fileInput

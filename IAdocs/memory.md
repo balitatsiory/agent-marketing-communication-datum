@@ -116,6 +116,9 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 02/12 | Une date de publication **passée est refusée** partout (création, modification, soumission, approbation) | le défaut de l'écran était déjà passé |
 | 02/12 | Le retrait d'une publication est **définitif** et réservé à l'auteur avant l'approbation ou à qui programme ; une publication déjà publiée ne se retire pas | on n'efface pas un post déjà paru depuis cet écran |
 | 02/12 | L'envoi est **un par publication et par réseau** (`publication_workflow_deliveries`), fait par une boucle **désactivée par défaut** (`PUBLICATION_SENDING_ENABLED`) ; Facebook seul, jamais de simulation pour les autres réseaux | un envoi réel doit être choisi, pas subi ; un réseau non écrit échoue avec un message |
+| 02/12 | Un envoi suit **trois temps validés un à un** : lignes « en cours » (`sending`), résultat de chaque réseau validé aussitôt, puis statut et notifications. Un envoi dont le résultat est incertain (délai dépassé, serveur arrêté) est **« à vérifier » (`unknown`)** et n'est jamais renvoyé tout seul ; l'utilisateur regarde la Page avant de relancer | un doublon sur la Page d'un client est pire qu'un retard ; relancer sans savoir peut publier deux fois |
+| 02/12 | Les gestes d'écriture sur une publication **verrouillent sa ligne** avant de lire le statut, et sont refusés tant qu'un envoi est en cours | le répartiteur et un relecteur peuvent agir en même temps |
+| 02/12 | Un validateur doit **avoir le droit de relire** ; « toute l'équipe » = ceux qui relisent | une demande de validation ne part pas vers quelqu'un qui ne peut pas agir |
 
 ## 5. Faits vérifiés
 
