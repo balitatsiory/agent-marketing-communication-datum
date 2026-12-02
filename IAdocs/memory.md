@@ -119,6 +119,9 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 02/12 | Un envoi suit **trois temps validés un à un** : lignes « en cours » (`sending`), résultat de chaque réseau validé aussitôt, puis statut et notifications. Un envoi dont le résultat est incertain (délai dépassé, serveur arrêté) est **« à vérifier » (`unknown`)** et n'est jamais renvoyé tout seul ; l'utilisateur regarde la Page avant de relancer | un doublon sur la Page d'un client est pire qu'un retard ; relancer sans savoir peut publier deux fois |
 | 02/12 | Les gestes d'écriture sur une publication **verrouillent sa ligne** avant de lire le statut, et sont refusés tant qu'un envoi est en cours | le répartiteur et un relecteur peuvent agir en même temps |
 | 02/12 | Un validateur doit **avoir le droit de relire** ; « toute l'équipe » = ceux qui relisent | une demande de validation ne part pas vers quelqu'un qui ne peut pas agir |
+| 02/12 | Les **neuf tables cibles de Publications** (migration `0021`) vivent à côté de `publication_workflows` jusqu'au lot P5 ; leurs modèles portent d'autres noms (`PublicationRecord`, `PublicationTarget`…) et rien ne les écrit avant P2 | on remplace l'ancienne table sans casser l'écran actuel |
+| 02/12 | Les journaux `history_publications` et `history_publication_targets` sont **en ajout seul**, par `refuser_reecriture()` (déclencheur) et non par un droit retiré | un droit retiré ne tient pas face au propriétaire de la base |
+| 02/12 | La date de départ d'une cible est **facultative en base**, exigée à la soumission par le service (D13, à valider) | un brouillon n'a pas toujours de date |
 
 ## 5. Faits vérifiés
 
