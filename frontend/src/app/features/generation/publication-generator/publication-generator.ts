@@ -1,163 +1,1132 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+
+import { toApiError } from '../../../core/api/api-error';
 import {
-  APPLIED_PALETTE,
-  DEFAULT_BRIEF,
-  PROPOSALS,
-  REMAINING_GENERATIONS,
-  RETOUCH_CONVERSATION,
-  RETOUCH_SUGGESTIONS,
-  VISUAL_VERSIONS,
-} from '../../../core/data/generation.data';
-import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
+  GenerationApi,
+  GenerationFormat,
+  GenerationOptionsDto,
+  GenerationProposalDto,
+  GenerationRequestDto,
+  GenerationRequestPatch,
+  GenerationRunDto,
+  GenerationVisualDto,
+  GenerationVisualPreviewDto,
+} from '../../../core/api/generation.api';
+import { MediaApi } from '../../../core/api/media.api';
 import {
-  GENERATION_TONE_LABELS,
-  GenerationProposal,
-  GenerationTone,
-  RetouchMessage,
-  captionLength,
-} from '../../../core/models/generation';
+  AiModelDto,
+  AiReasoningEffort,
+  OpenRouterApi,
+  PublicationGenerationContextDto,
+} from '../../../core/api/openrouter.api';
+import { FORMAT_BOUNDS } from '../../../core/data/platform-formats.data';
+import {
+  MediaReferenceNature,
+  MediaReferenceView,
+  toMediaReferenceNature,
+  toMediaReferenceView,
+  toMediaView,
+} from '../../../core/models/media-reference';
 import { PUBLICATION_FORMAT_LABELS, PublicationFormat } from '../../../core/models/publication';
 import { SocialNetworkCode } from '../../../core/models/social-network';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 
-/** Cadrages proposés dans la pop-up de retouche. */
-const RETOUCH_CROPS = ['Instagram Reels', 'Feed 4:5', 'Story', 'Facebook'] as const;
+/** Les cinq étapes du parcours, dans l'ordre. */
+const STEPS = [
+  { n: 1, label: 'Forme et destination' },
+  { n: 2, label: 'Le sujet' },
+  { n: 3, label: 'Les propositions' },
+  { n: 4, label: 'Le visuel' },
+  { n: 5, label: 'Récapitulatif' },
+] as const;
+
+type RoleFilter = string;
+
+interface FormatVisualSpec {
+  readonly ratio: string;
+  readonly dimensions: string;
+}
+
+/** Ce que le format impose au visuel, tel que `FORMAT_ASPECT_RATIOS` le demande au serveur. */
+const FORMAT_VISUAL_SPECS: Readonly<Record<PublicationFormat, FormatVisualSpec>> = {
+  image: { ratio: '4 / 5', dimensions: '1080 × 1350' },
+  carousel: { ratio: '1 / 1', dimensions: '1080 × 1080' },
+  reel: { ratio: '9 / 16', dimensions: '1080 × 1920' },
+  video: { ratio: '16 / 9', dimensions: '1920 × 1080' },
+  story: { ratio: '9 / 16', dimensions: '1080 × 1920' },
+  document: { ratio: '4 / 5', dimensions: 'PDF A4' },
+  text: { ratio: '1 / 1', dimensions: 'aucun média' },
+};
+
+const RETOUCH_QUICK_PROMPTS: readonly string[] = [
+  'Agrandis le logo et remonte la date.',
+  'Utilise la palette bleu nuit #232F3E et orange #FF9900.',
+  'Renforce le contraste sous le titre.',
+];
+
+const REASONING_EFFORT_OPTIONS: readonly {
+  readonly value: AiReasoningEffort | '';
+  readonly label: string;
+}[] = [
+  { value: '', label: 'Par défaut' },
+  { value: 'none', label: 'Aucun (none)' },
+  { value: 'minimal', label: 'Minimal' },
+  { value: 'low', label: 'Faible (low)' },
+  { value: 'medium', label: 'Moyen (medium)' },
+  { value: 'high', label: 'Élevé (high)' },
+];
+
+export interface ModelSelectOption {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: string;
+}
+
+export interface ChatBubble {
+  readonly author: 'ai' | 'me';
+  readonly text: string;
+}
+
+/** Date locale « 2027-01-12 » et heure « 09:00 » d'un instant ISO. */
+function localParts(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+    time: `${p(d.getHours())}:${p(d.getMinutes())}`,
+  };
+}
 
 /**
- * Générer une publication — maquettes 4a et 4a1.
+ * Générer une publication — parcours en cinq étapes, écrit au fil de l'eau.
  *
- * Deux colonnes : le brief à gauche, les trois propositions à droite.
- * « Voir aperçu & éditer » ouvre la pop-up 4a1, où le visuel se retouche
- * par conversation.
+ * Chaque génération a son adresse `/publications/generer/:id` : le brief, les textes,
+ * les visuels et leurs coûts sont enregistrés par le serveur, on peut recharger la page
+ * ou reprendre plus tard depuis l'historique sans rien perdre.
  *
- * La génération est simulée : voir `generation.data.ts` pour ce qu'il
- * restera à brancher.
+ * Branché sur : Modèles IA et prompts (contexte), Médias de référence, Comptes sociaux,
+ * Webinaires, et Publications pour la création finale.
  */
 @Component({
   selector: 'app-publication-generator',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
+  imports: [DatePipe, FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
   templateUrl: './publication-generator.html',
   styleUrl: './publication-generator.scss',
 })
 export class PublicationGenerator {
-  protected readonly networks = SOCIAL_NETWORKS.filter((network) => network.isConnected);
-  protected readonly toneLabels = GENERATION_TONE_LABELS;
-  protected readonly tones = Object.keys(GENERATION_TONE_LABELS) as GenerationTone[];
+  private readonly api = inject(GenerationApi);
+  private readonly mediaApi = inject(MediaApi);
+  private readonly openRouterApi = inject(OpenRouterApi);
+
+  /** Identifiant de la demande, lu dans l'adresse. */
+  readonly id = input<string>();
+
+  protected readonly steps = STEPS;
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
+  protected readonly formatBounds = FORMAT_BOUNDS;
   protected readonly formats = Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[];
-  protected readonly remainingGenerations = REMAINING_GENERATIONS;
-  protected readonly palette = APPLIED_PALETTE;
-  protected readonly retouchSuggestions = RETOUCH_SUGGESTIONS;
-  protected readonly crops = RETOUCH_CROPS;
-  protected readonly versions = VISUAL_VERSIONS;
+  protected readonly quickPrompts = RETOUCH_QUICK_PROMPTS;
+  protected readonly effortOptions = REASONING_EFFORT_OPTIONS;
+  protected readonly variantChoices = [1, 2, 3] as const;
 
-  /* ---------- brief ---------- */
+  /* ---------- la demande ---------- */
 
-  protected readonly subject = signal(DEFAULT_BRIEF.subject);
-  protected readonly context = signal(DEFAULT_BRIEF.context);
-  protected readonly tone = signal<GenerationTone>(DEFAULT_BRIEF.tone);
-  protected readonly format = signal<PublicationFormat>(DEFAULT_BRIEF.format);
-  protected readonly language = signal(DEFAULT_BRIEF.language);
-  protected readonly includeHashtags = signal(DEFAULT_BRIEF.includeHashtags);
-  protected readonly briefNetworks = signal<ReadonlySet<SocialNetworkCode>>(DEFAULT_BRIEF.networks);
+  protected readonly request = signal<GenerationRequestDto | null>(null);
+  protected readonly options = signal<GenerationOptionsDto | null>(null);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly requestId = computed(() => this.request()?.id_generation_requests ?? null);
+  protected readonly readonly = computed(() => !(this.request()?.can_edit ?? false));
+  protected readonly step = signal(1);
+  protected readonly noticeMessage = signal<string | null>(null);
 
-  protected readonly isGenerating = signal(false);
+  /* ---------- le brief (copie locale, écrite au serveur au fil des changements) ---------- */
 
-  /* ---------- propositions ---------- */
+  protected readonly format = signal<GenerationFormat>('image');
+  protected readonly briefNetworks = signal<ReadonlySet<string>>(new Set());
+  protected readonly subject = signal('');
+  protected readonly visualDescription = signal('');
+  protected readonly toneId = signal<number | null>(null);
+  protected readonly languageId = signal<number | null>(null);
+  protected readonly publicationTypeId = signal<number | null>(null);
+  protected readonly webinarId = signal<number | null>(null);
+  protected readonly eventName = signal('');
+  protected readonly eventStartsAt = signal('');
+  protected readonly registrationUrl = signal('');
+  protected readonly targetAudience = signal('');
+  protected readonly durationText = signal('');
+  protected readonly hashtagsMin = signal(3);
+  protected readonly hashtagsMax = signal(6);
+  protected readonly referenceIds = signal<ReadonlySet<number>>(new Set());
+  protected readonly scheduleMode = signal<'now' | 'later'>('later');
+  protected readonly scheduledDate = signal('');
+  protected readonly scheduledTime = signal('09:00');
 
-  protected readonly proposals = signal<readonly GenerationProposal[]>(PROPOSALS);
-  protected readonly selectedId = signal(PROPOSALS[0].id);
+  protected readonly currentFormatSpec = computed<FormatVisualSpec>(
+    () => FORMAT_VISUAL_SPECS[this.format()],
+  );
+  protected readonly hasVisualStep = computed(() => this.format() !== 'text');
 
-  protected readonly selected = computed(
-    () => this.proposals().find((proposal) => proposal.id === this.selectedId()) ?? PROPOSALS[0],
+  protected readonly currentPublicationType = computed(() => {
+    const id = this.publicationTypeId();
+    return this.options()?.publication_types.find((t) => t.id_publication_types === id) ?? null;
+  });
+
+  protected readonly platforms = computed(() => this.options()?.platforms ?? []);
+  protected readonly targets = computed(() =>
+    this.platforms().filter((p) => this.briefNetworks().has(p.code)),
   );
 
-  /* ---------- pop-up de retouche ---------- */
+  /* ---------- écriture au fil de l'eau ---------- */
 
-  protected readonly isRetouchOpen = signal(false);
-  protected readonly retouchProposal = signal<GenerationProposal>(PROPOSALS[0]);
-  protected readonly versionIndex = signal(0);
-  protected readonly crop = signal<string>(RETOUCH_CROPS[0]);
-  protected readonly conversation = signal<readonly RetouchMessage[]>(RETOUCH_CONVERSATION);
-  protected readonly draftMessage = signal('');
-  protected readonly isRetouching = signal(true);
+  protected readonly saveState = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  protected readonly saveError = signal<string | null>(null);
+  protected readonly savedAt = signal<Date | null>(null);
+  private pending: Record<string, unknown> = {};
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saving: Promise<void> = Promise.resolve();
+  private hydrating = false;
 
-  protected readonly currentVersion = computed(() => this.versions[this.versionIndex()]);
+  /* ---------- contexte IA et choix des modèles ---------- */
 
-  /** Historique, de la plus ancienne retouche à la plus récente. */
-  protected readonly retouchHistory = computed(() =>
-    [...this.versions]
-      .reverse()
-      .filter((version) => version.change !== null)
-      .map((version) => `${version.label} → ${version.change}`),
-  );
+  protected readonly aiContext = signal<PublicationGenerationContextDto | null>(null);
+  protected readonly aiContextError = signal<string | null>(null);
+  private contextSeq = 0;
+  protected readonly isAiConfigOpen = signal(false);
+  protected readonly availableModels = signal<readonly AiModelDto[]>([]);
+  protected readonly loadingModels = signal(false);
+  protected readonly selectedTextModelId = signal<string>('');
+  protected readonly selectedTextEffort = signal<AiReasoningEffort | ''>('');
+  protected readonly selectedImageModelId = signal<string>('');
+  protected readonly selectedImageEffort = signal<AiReasoningEffort | ''>('');
 
-  protected lengthOf(proposal: GenerationProposal): number {
-    return captionLength(proposal);
+  private modelOptions(
+    defaultId: string | null | undefined,
+    defaultName: string | null | undefined,
+    keep: (model: AiModelDto) => boolean,
+  ): readonly ModelSelectOption[] {
+    const options: ModelSelectOption[] = [];
+    const seen = new Set<string>();
+    const push = (id: string | null | undefined, name: string | null | undefined, provider = '') => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      options.push({ id, name: name || id, provider });
+    };
+    push(defaultId, defaultName);
+    for (const m of this.availableModels()) {
+      if (keep(m)) push(m.openrouter_model_id, m.name, m.provider_slug);
+    }
+    return options;
   }
 
-  protected toggleBriefNetwork(code: SocialNetworkCode): void {
+  protected readonly textModelOptions = computed(() => {
+    const ctx = this.aiContext();
+    return this.modelOptions(
+      ctx?.text_model.model_id,
+      ctx?.text_model.model_name,
+      (m) => m.output_modalities.length === 0 || m.output_modalities.includes('text'),
+    );
+  });
+
+  protected readonly imageModelOptions = computed(() => {
+    const ctx = this.aiContext();
+    return this.modelOptions(ctx?.image_model.model_id, ctx?.image_model.model_name, (m) =>
+      m.output_modalities.includes('image'),
+    );
+  });
+
+  protected readonly activeTextModelLabel = computed(() => {
+    const id = this.selectedTextModelId() || this.aiContext()?.text_model.model_id;
+    if (!id) return 'Non affecté';
+    return (
+      this.textModelOptions().find((m) => m.id === id)?.name ??
+      this.aiContext()?.text_model.model_name ??
+      id
+    );
+  });
+
+  protected readonly activeImageModelLabel = computed(() => {
+    const id = this.selectedImageModelId() || this.aiContext()?.image_model.model_id;
+    if (!id) return 'Non affecté';
+    return (
+      this.imageModelOptions().find((m) => m.id === id)?.name ??
+      this.aiContext()?.image_model.model_name ??
+      id
+    );
+  });
+
+  protected readonly activeTextEffort = computed<AiReasoningEffort | null>(
+    () =>
+      (this.selectedTextEffort() ||
+        this.aiContext()?.text_model.reasoning_effort ||
+        null) as AiReasoningEffort | null,
+  );
+
+  protected readonly activeImageEffort = computed<AiReasoningEffort | null>(
+    () =>
+      (this.selectedImageEffort() ||
+        this.aiContext()?.image_model.reasoning_effort ||
+        null) as AiReasoningEffort | null,
+  );
+
+  protected readonly hasCustomModelSelection = computed(() => {
+    const ctx = this.aiContext();
+    if (!ctx) return false;
+    return (
+      (this.selectedTextModelId() !== '' &&
+        this.selectedTextModelId() !== (ctx.text_model.model_id ?? '')) ||
+      (this.selectedImageModelId() !== '' &&
+        this.selectedImageModelId() !== (ctx.image_model.model_id ?? '')) ||
+      this.selectedTextEffort() !== (ctx.text_model.reasoning_effort ?? '') ||
+      this.selectedImageEffort() !== (ctx.image_model.reasoning_effort ?? '')
+    );
+  });
+
+  /* ---------- médias de référence (bibliothèque et pop-up) ---------- */
+
+  private readonly natures = signal<readonly MediaReferenceNature[]>([]);
+  protected readonly library = signal<readonly MediaReferenceView[]>([]);
+  protected readonly references = computed(() =>
+    this.library().filter((entry) => this.referenceIds().has(entry.idMediaReferences)),
+  );
+  protected readonly isLibraryOpen = signal(false);
+  protected readonly librarySearch = signal('');
+  protected readonly libraryRoleFilter = signal<RoleFilter>('all');
+  protected readonly libraryDraft = signal<ReadonlySet<number>>(new Set<number>());
+
+  protected readonly roleFilterOptions = computed(() => {
+    const all = this.library();
+    return [
+      { key: 'all' as RoleFilter, label: 'Tous', count: all.length },
+      ...this.natures().map((nature) => ({
+        key: nature.code as RoleFilter,
+        label: nature.label,
+        count: all.filter((entry) => entry.natureCode === nature.code).length,
+      })),
+    ];
+  });
+
+  protected readonly libraryResults = computed(() => {
+    const roleFilter = this.libraryRoleFilter();
+    const needle = this.librarySearch().trim().toLowerCase();
+    let list = this.library();
+    if (roleFilter !== 'all') list = list.filter((entry) => entry.natureCode === roleFilter);
+    if (!needle) return list;
+    return list.filter(
+      (entry) =>
+        entry.label.toLowerCase().includes(needle) ||
+        (entry.description?.toLowerCase().includes(needle) ?? false) ||
+        entry.natureLabel.toLowerCase().includes(needle),
+    );
+  });
+
+  /* ---------- étape 3 : propositions ---------- */
+
+  protected readonly isGenerating = signal(false);
+  protected readonly textError = signal<string | null>(null);
+  protected readonly pageSize = signal(3);
+  protected readonly hasGeneratedTexts = computed(
+    () => (this.request()?.proposals.length ?? 0) > 0,
+  );
+  protected readonly textRuns = computed(
+    () => this.request()?.runs.filter((r) => r.run_kind === 'text') ?? [],
+  );
+  protected readonly lastTextRun = computed<GenerationRunDto | null>(() => {
+    const runs = this.textRuns().filter((r) => r.status_code === 'done');
+    return runs.length ? runs[runs.length - 1] : null;
+  });
+
+  protected readonly editingProposal = signal<GenerationProposalDto | null>(null);
+  protected readonly editBodyDraft = signal('');
+  protected readonly editTagsDraft = signal('');
+
+  /* ---------- étape 4 : visuel ---------- */
+
+  protected readonly variantCount = signal<number>(3);
+  protected readonly retouchDraft = signal('');
+  protected readonly isGeneratingVisual = signal(false);
+  protected readonly visualError = signal<string | null>(null);
+  protected readonly visualImportError = signal<string | null>(null);
+  protected readonly isVisualDragOver = signal(false);
+  protected readonly isFormatDrawerOpen = signal(false);
+  protected readonly promptPreview = signal<GenerationVisualPreviewDto | null>(null);
+  protected readonly promptLoading = signal(false);
+  protected readonly promptError = signal<string | null>(null);
+  protected readonly promptMode = signal<'create' | 'retouch'>('create');
+
+  protected readonly visuals = computed(() => this.request()?.visuals ?? []);
+  protected readonly selectedVisual = computed<GenerationVisualDto | null>(
+    () => this.visuals().find((v) => v.is_selected) ?? null,
+  );
+
+  protected readonly conversation = computed<readonly ChatBubble[]>(() => {
+    const bubbles: ChatBubble[] = [
+      {
+        author: 'ai',
+        text: "Choisissez les médias de référence, vérifiez le prompt, puis lancez la génération. Une fois un visuel retenu, vous pouvez me demander de le retoucher.",
+      },
+    ];
+    const ordered = [...this.visuals()].sort((a, b) => a.version_number - b.version_number);
+    for (const v of ordered) {
+      if (v.retouch_prompt) {
+        bubbles.push({ author: 'me', text: v.retouch_prompt });
+        bubbles.push({ author: 'ai', text: `Nouvelle version v${v.version_number} enregistrée.` });
+      }
+    }
+    return bubbles;
+  });
+
+  /* ---------- étape 5 : publication ---------- */
+
+  protected readonly isCreating = signal(false);
+  protected readonly createError = signal<string | null>(null);
+  protected readonly missingTexts = computed(() =>
+    this.targets().filter((t) => !this.selectedProposalFor(t.code)),
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => void this.flush());
+    effect(() => {
+      const raw = this.id();
+      untracked(() => void this.load(raw));
+    });
+  }
+
+  /* ========================================================================
+     Chargement
+     ======================================================================== */
+
+  private async load(raw: string | undefined): Promise<void> {
+    const id = Number(raw);
+    if (!raw || !Number.isInteger(id) || id < 1) {
+      this.loading.set(false);
+      this.loadError.set('Adresse de génération invalide.');
+      return;
+    }
+    this.loading.set(true);
+    this.loadError.set(null);
+    try {
+      const [dto, options] = await Promise.all([this.api.get(id), this.api.options()]);
+      this.options.set(options);
+      this.request.set(dto);
+      this.hydrate(dto);
+      this.step.set(this.firstStepToShow(dto));
+      this.loading.set(false);
+      void this.chargerContexteIA(dto);
+      void this.chargerReferences();
+    } catch (err) {
+      this.loading.set(false);
+      this.loadError.set(toApiError(err).message);
+    }
+  }
+
+  /** Reprend à l'étape atteinte, sans dépasser ce que les données permettent. */
+  private firstStepToShow(dto: GenerationRequestDto): number {
+    if (dto.status === 'completed') return 5;
+    return dto.format_code === 'text' && dto.current_step === 4 ? 5 : dto.current_step;
+  }
+
+  private hydrate(dto: GenerationRequestDto): void {
+    this.hydrating = true;
+    this.format.set(dto.format_code);
+    this.briefNetworks.set(new Set(dto.platform_codes));
+    this.subject.set(dto.subject);
+    this.visualDescription.set(dto.visual_description);
+    this.toneId.set(dto.id_tones);
+    this.languageId.set(dto.id_languages);
+    this.publicationTypeId.set(dto.id_publication_types);
+    this.webinarId.set(dto.id_webinars);
+    this.eventName.set(dto.event_name ?? '');
+    this.eventStartsAt.set(dto.event_starts_at ? dto.event_starts_at.slice(0, 16) : '');
+    this.registrationUrl.set(dto.registration_url ?? '');
+    this.targetAudience.set(dto.target_audience ?? '');
+    this.durationText.set(dto.duration_text ?? '');
+    this.hashtagsMin.set(dto.hashtags_min);
+    this.hashtagsMax.set(dto.hashtags_max);
+    this.referenceIds.set(new Set(dto.reference_media_ids));
+    this.scheduleMode.set(dto.schedule_mode);
+    if (dto.scheduled_at) {
+      const parts = localParts(dto.scheduled_at);
+      this.scheduledDate.set(parts.date);
+      this.scheduledTime.set(parts.time);
+    } else {
+      const demain = new Date(Date.now() + 24 * 3600 * 1000);
+      this.scheduledDate.set(localParts(demain.toISOString()).date);
+    }
+    this.selectedTextEffort.set(dto.text_reasoning_effort ?? '');
+    this.selectedImageEffort.set(dto.image_reasoning_effort ?? '');
+    this.hydrating = false;
+  }
+
+  private selectedLanguageLabel(): string {
+    const id = this.languageId();
+    return this.options()?.languages.find((l) => l.id_languages === id)?.label ?? 'Français';
+  }
+
+  private async chargerContexteIA(dto: GenerationRequestDto): Promise<void> {
+    this.loadingModels.set(true);
+    const seq = ++this.contextSeq;
+    try {
+      const [ctx, enabledModels] = await Promise.all([
+        this.openRouterApi.generationContext(this.selectedLanguageLabel()),
+        this.openRouterApi
+          .listModels({ enabledOnly: true })
+          .catch(() => [] as readonly AiModelDto[]),
+      ]);
+      if (seq === this.contextSeq) {
+        this.aiContext.set(ctx);
+        this.aiContextError.set(null);
+        this.selectedTextModelId.set(dto.text_model_id ?? ctx.text_model.model_id ?? '');
+        this.selectedImageModelId.set(dto.image_model_id ?? ctx.image_model.model_id ?? '');
+        if (!dto.text_reasoning_effort) {
+          this.selectedTextEffort.set(ctx.text_model.reasoning_effort ?? '');
+        }
+        if (!dto.image_reasoning_effort) {
+          this.selectedImageEffort.set(ctx.image_model.reasoning_effort ?? '');
+        }
+      }
+      this.availableModels.set(
+        enabledModels.length > 0
+          ? enabledModels
+          : await this.openRouterApi.listModels().catch(() => [] as readonly AiModelDto[]),
+      );
+    } catch (err) {
+      if (seq === this.contextSeq) this.aiContextError.set(toApiError(err).message);
+    } finally {
+      this.loadingModels.set(false);
+    }
+  }
+
+  private async chargerReferences(): Promise<void> {
+    try {
+      const [naturesDto, refsPage, mediasPage] = await Promise.all([
+        this.mediaApi.natures(),
+        this.mediaApi.listReferences({ page: 1, size: 200 }, false),
+        this.mediaApi.list({ page: 1, size: 200 }, false),
+      ]);
+      const natures = naturesDto
+        .map(toMediaReferenceNature)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const mediasParId = new Map(mediasPage.items.map((m) => [m.id_media, toMediaView(m)]));
+      const naturesParCode = new Map(natures.map((n) => [n.code, n]));
+      this.natures.set(natures);
+      this.library.set(
+        refsPage.items
+          .filter((r) => r.is_active && r.deleted_at === null)
+          .map((r) => toMediaReferenceView(r, mediasParId, naturesParCode)),
+      );
+    } catch {
+      // Sans le droit sur les médias, la bibliothèque reste vide : les médias déjà joints restent.
+    }
+  }
+
+  /* ========================================================================
+     Écriture du brief
+     ======================================================================== */
+
+  private queue(patch: GenerationRequestPatch): void {
+    if (this.hydrating || this.readonly()) return;
+    Object.assign(this.pending, patch);
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.flush(), 700);
+  }
+
+  /** Écrit sans attendre ce qui est en attente. À appeler avant toute action du serveur. */
+  protected async flush(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const id = this.requestId();
+    if (!id) return;
+    this.saving = this.saving.then(async () => {
+      const patch = this.pending as GenerationRequestPatch;
+      if (Object.keys(patch).length === 0) return;
+      this.pending = {};
+      this.saveState.set('saving');
+      try {
+        this.request.set(await this.api.update(id, patch));
+        this.saveState.set('saved');
+        this.saveError.set(null);
+        this.savedAt.set(new Date());
+      } catch (err) {
+        // Ce qui n'a pas pu partir est remis en attente, sans écraser un changement plus récent.
+        this.pending = { ...patch, ...this.pending };
+        this.saveState.set('error');
+        this.saveError.set(toApiError(err).message);
+      }
+    });
+    await this.saving;
+  }
+
+  protected setSubject(value: string): void {
+    this.subject.set(value);
+    this.queue({ subject: value });
+  }
+
+  protected setVisualDescription(value: string): void {
+    this.visualDescription.set(value);
+    this.queue({ visual_description: value });
+  }
+
+  protected setTone(id: number): void {
+    this.toneId.set(id);
+    this.queue({ id_tones: id });
+  }
+
+  protected setPublicationType(id: number | null): void {
+    this.publicationTypeId.set(id);
+    this.queue({ id_publication_types: id });
+  }
+
+  protected setEventName(value: string): void {
+    this.eventName.set(value);
+    this.queue({ event_name: value.trim() || null });
+  }
+
+  protected setEventStartsAt(value: string): void {
+    this.eventStartsAt.set(value);
+    this.queue({ event_starts_at: value || null });
+  }
+
+  protected setRegistrationUrl(value: string): void {
+    this.registrationUrl.set(value);
+    this.queue({ registration_url: value.trim() || null });
+  }
+
+  protected setTargetAudience(value: string): void {
+    this.targetAudience.set(value);
+    this.queue({ target_audience: value.trim() || null });
+  }
+
+  protected setDurationText(value: string): void {
+    this.durationText.set(value);
+    this.queue({ duration_text: value.trim() || null });
+  }
+
+  protected setHashtags(which: 'min' | 'max', value: number | string): void {
+    const n = Math.max(0, Math.min(30, Number(value) || 0));
+    if (which === 'min') {
+      this.hashtagsMin.set(n);
+      this.queue({ hashtags_min: n });
+    } else {
+      this.hashtagsMax.set(n);
+      this.queue({ hashtags_max: n });
+    }
+  }
+
+  /** Lier un webinaire renseigne l'événement : on relit ce que le serveur a rempli. */
+  protected async setWebinar(id: number | null): Promise<void> {
+    this.webinarId.set(id);
+    this.queue({ id_webinars: id });
+    await this.flush();
+    const dto = this.request();
+    if (!dto || id === null) return;
+    this.hydrating = true;
+    this.eventName.set(dto.event_name ?? '');
+    this.eventStartsAt.set(dto.event_starts_at ? dto.event_starts_at.slice(0, 16) : '');
+    this.registrationUrl.set(dto.registration_url ?? '');
+    this.hydrating = false;
+  }
+
+  /** Les prompts et le modèle du gabarit dépendent de la langue. */
+  protected async changeLanguage(id: number): Promise<void> {
+    const previous = this.languageId();
+    this.languageId.set(id);
+    this.queue({ id_languages: id });
+    const seq = ++this.contextSeq;
+    try {
+      const ctx = await this.openRouterApi.generationContext(this.selectedLanguageLabel());
+      if (seq !== this.contextSeq) return;
+      const before = this.aiContext();
+      // Un modèle choisi à la main est gardé ; sinon on suit le nouveau contexte.
+      if (this.selectedTextModelId() === (before?.text_model.model_id ?? '')) {
+        this.selectedTextModelId.set(ctx.text_model.model_id ?? '');
+      }
+      if (this.selectedImageModelId() === (before?.image_model.model_id ?? '')) {
+        this.selectedImageModelId.set(ctx.image_model.model_id ?? '');
+      }
+      this.aiContext.set(ctx);
+      this.aiContextError.set(null);
+    } catch (err) {
+      if (seq === this.contextSeq) {
+        // Le contexte affiché reste celui de la langue précédente : on y revient.
+        this.languageId.set(previous);
+        this.queue({ id_languages: previous });
+        this.aiContextError.set(toApiError(err).message);
+      }
+    }
+  }
+
+  /** Modèle à imposer au serveur : seulement s'il a été choisi à la main. */
+  private modelOverride(selected: string, byDefault: string | null | undefined): string | null {
+    return selected && selected !== byDefault ? selected : null;
+  }
+
+  protected setTextModel(id: string): void {
+    this.selectedTextModelId.set(id);
+    this.queue({ text_model_id: this.modelOverride(id, this.aiContext()?.text_model.model_id) });
+  }
+
+  protected setImageModel(id: string): void {
+    this.selectedImageModelId.set(id);
+    this.queue({ image_model_id: this.modelOverride(id, this.aiContext()?.image_model.model_id) });
+  }
+
+  protected setTextEffort(value: AiReasoningEffort | ''): void {
+    this.selectedTextEffort.set(value);
+    this.queue({ text_reasoning_effort: value || null });
+  }
+
+  protected setImageEffort(value: AiReasoningEffort | ''): void {
+    this.selectedImageEffort.set(value);
+    this.queue({ image_reasoning_effort: value || null });
+  }
+
+  protected toggleAiConfig(): void {
+    this.isAiConfigOpen.update((v) => !v);
+  }
+
+  protected resetModelSelection(): void {
+    const ctx = this.aiContext();
+    if (!ctx) return;
+    this.setTextModel(ctx.text_model.model_id ?? '');
+    this.setTextEffort(ctx.text_model.reasoning_effort ?? '');
+    this.setImageModel(ctx.image_model.model_id ?? '');
+    this.setImageEffort(ctx.image_model.reasoning_effort ?? '');
+  }
+
+  protected setScheduleMode(mode: 'now' | 'later'): void {
+    this.scheduleMode.set(mode);
+    this.queue({ schedule_mode: mode });
+    this.queueSchedule();
+  }
+
+  protected setScheduledDate(value: string): void {
+    this.scheduledDate.set(value);
+    this.queueSchedule();
+  }
+
+  protected setScheduledTime(value: string): void {
+    this.scheduledTime.set(value);
+    this.queueSchedule();
+  }
+
+  private queueSchedule(): void {
+    if (this.scheduleMode() !== 'later' || !this.scheduledDate()) {
+      this.queue({ scheduled_at: null });
+      return;
+    }
+    const quand = new Date(`${this.scheduledDate()}T${this.scheduledTime() || '09:00'}`);
+    this.queue({ scheduled_at: Number.isNaN(quand.getTime()) ? null : quand.toISOString() });
+  }
+
+  /* ========================================================================
+     Navigation
+     ======================================================================== */
+
+  protected async goTo(n: number): Promise<void> {
+    if (n === 4 && !this.hasVisualStep() && this.step() !== 4) return;
+    this.step.set(n);
+    this.queue({ current_step: n });
+    // La date affichée par défaut à l'étape 5 doit aussi être écrite.
+    if (n === 5) this.queueSchedule();
+    await this.flush();
+  }
+
+  protected next(): void {
+    const n = this.step() + 1;
+    void this.goTo(n === 4 && !this.hasVisualStep() ? 5 : n);
+  }
+
+  protected previous(): void {
+    const n = this.step() - 1;
+    void this.goTo(n === 4 && !this.hasVisualStep() ? 3 : Math.max(1, n));
+  }
+
+  /* ========================================================================
+     Format, réseaux, médias de référence
+     ======================================================================== */
+
+  protected toggleFormatDrawer(): void {
+    this.isFormatDrawerOpen.update((open) => !open);
+  }
+
+  protected chooseFormat(option: PublicationFormat): void {
+    this.format.set(option);
+    this.queue({ format_code: option });
+  }
+
+  protected toggleNetwork(code: string): void {
     this.briefNetworks.update((current) => {
       const next = new Set(current);
       if (!next.delete(code)) next.add(code);
       return next;
     });
+    this.queue({ platform_codes: [...this.briefNetworks()] });
   }
 
-  /**
-   * Simule l'appel au modèle.
-   *
-   * Le délai est volontaire : l'écran doit savoir afficher son état
-   * d'attente avant même que le backend existe.
-   */
-  protected generate(): void {
+  protected logo(code: string): SocialNetworkCode {
+    return code as SocialNetworkCode;
+  }
+
+  protected removeReference(id: number): void {
+    this.referenceIds.update((current) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+    this.queue({ reference_media_ids: [...this.referenceIds()] });
+  }
+
+  protected openLibrary(): void {
+    this.libraryDraft.set(new Set(this.referenceIds()));
+    this.librarySearch.set('');
+    this.libraryRoleFilter.set('all');
+    this.isLibraryOpen.set(true);
+  }
+
+  protected setLibraryRoleFilter(role: RoleFilter): void {
+    this.libraryRoleFilter.set(role);
+  }
+
+  protected toggleDraft(id: number): void {
+    this.libraryDraft.update((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  protected confirmLibrary(): void {
+    this.referenceIds.set(new Set(this.libraryDraft()));
+    this.queue({ reference_media_ids: [...this.referenceIds()] });
+    this.isLibraryOpen.set(false);
+  }
+
+  protected closeLibrary(): void {
+    this.isLibraryOpen.set(false);
+  }
+
+  /* ========================================================================
+     Étape 3 : textes
+     ======================================================================== */
+
+  protected paragraphsOf(content: string): readonly string[] {
+    return content
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  }
+
+  protected proposalsFor(code: string): readonly GenerationProposalDto[] {
+    const all = (this.request()?.proposals ?? []).filter((p) => p.platform_code === code);
+    return all.slice(0, this.pageSize());
+  }
+
+  protected selectedProposalFor(code: string): GenerationProposalDto | null {
+    return (
+      (this.request()?.proposals ?? []).find((p) => p.platform_code === code && p.is_selected) ??
+      null
+    );
+  }
+
+  protected proposalCount(code: string): number {
+    return (this.request()?.proposals ?? []).filter((p) => p.platform_code === code).length;
+  }
+
+  protected lengthOf(proposal: GenerationProposalDto): number {
+    return proposal.content.length;
+  }
+
+  protected async generateTexts(): Promise<void> {
+    const id = this.requestId();
+    if (!id || this.isGenerating()) return;
+    if (this.subject().trim().length < 3) {
+      this.textError.set('Saisissez un sujet d’au moins 3 caractères avant de générer.');
+      return;
+    }
+    if (this.targets().length === 0) {
+      this.textError.set('Sélectionnez au moins un réseau à l’étape 1.');
+      return;
+    }
+    this.textError.set(null);
     this.isGenerating.set(true);
-    setTimeout(() => this.isGenerating.set(false), 800);
+    this.step.set(3);
+    try {
+      this.queue({ current_step: 3 });
+      await this.flush();
+      this.request.set(await this.api.generateTexts(id));
+    } catch (err) {
+      this.textError.set(toApiError(err).message);
+      await this.refresh();
+    } finally {
+      this.isGenerating.set(false);
+    }
   }
 
-  protected select(proposal: GenerationProposal): void {
-    this.selectedId.set(proposal.id);
+  protected async select(proposal: GenerationProposalDto): Promise<void> {
+    if (proposal.is_selected || this.readonly()) return;
+    await this.apply(() =>
+      this.api.updateProposal(proposal.id_generation_proposals, { is_selected: true }),
+    );
   }
 
-  protected openRetouch(proposal: GenerationProposal): void {
-    this.retouchProposal.set(proposal);
-    this.selectedId.set(proposal.id);
-    this.versionIndex.set(0);
-    this.isRetouchOpen.set(true);
+  protected openEditProposal(event: Event, proposal: GenerationProposalDto): void {
+    event.stopPropagation();
+    this.editingProposal.set(proposal);
+    this.editBodyDraft.set(proposal.content);
+    this.editTagsDraft.set(proposal.hashtags.join(' '));
   }
 
-  protected closeRetouch(): void {
-    this.isRetouchOpen.set(false);
+  protected openEditForNetwork(code: string): void {
+    const proposal = this.selectedProposalFor(code);
+    if (!proposal) return;
+    this.editingProposal.set(proposal);
+    this.editBodyDraft.set(proposal.content);
+    this.editTagsDraft.set(proposal.hashtags.join(' '));
   }
 
-  protected showVersion(index: number): void {
-    this.versionIndex.set(index);
+  protected async saveEditProposal(): Promise<void> {
+    const target = this.editingProposal();
+    if (!target) return;
+    const body = this.editBodyDraft().trim();
+    if (!body) return;
+    const hashtags = this.editTagsDraft()
+      .split(/[\s,]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    this.editingProposal.set(null);
+    const ok = await this.apply(() =>
+      this.api.updateProposal(target.id_generation_proposals, {
+        edited_content: body,
+        hashtags,
+      }),
+    );
+    if (ok) this.flashNotice('Texte de la proposition mis à jour.');
   }
 
-  /** Ajoute le message à la conversation et simule la régénération. */
-  protected sendMessage(text = this.draftMessage()): void {
-    const trimmed = text.trim();
-    if (!trimmed) return;
+  protected async copyProposalToOthers(event: Event, proposal: GenerationProposalDto): Promise<void> {
+    event.stopPropagation();
+    const ok = await this.apply(() => this.api.copyProposalToAll(proposal.id_generation_proposals));
+    if (ok) this.flashNotice('Texte repris et retenu pour les autres réseaux.');
+  }
 
-    this.conversation.update((log) => [...log, { author: 'user', text: trimmed }]);
-    this.draftMessage.set('');
-    this.isRetouching.set(true);
+  /* ========================================================================
+     Étape 4 : visuel (rien ne part sans un clic)
+     ======================================================================== */
 
+  protected runOf(visual: GenerationVisualDto): GenerationRunDto | null {
+    return (
+      this.request()?.runs.find((r) => r.id_generation_runs === visual.id_generation_runs) ?? null
+    );
+  }
+
+  protected async generateVisuals(): Promise<void> {
+    const id = this.requestId();
+    if (!id || this.isGeneratingVisual()) return;
+    this.visualError.set(null);
+    this.isGeneratingVisual.set(true);
+    try {
+      await this.flush();
+      this.request.set(
+        await this.api.generateVisuals(id, { mode: 'create', count: this.variantCount() }),
+      );
+    } catch (err) {
+      this.visualError.set(toApiError(err).message);
+      await this.refresh();
+    } finally {
+      this.isGeneratingVisual.set(false);
+    }
+  }
+
+  protected async sendRetouch(): Promise<void> {
+    const id = this.requestId();
+    const parent = this.selectedVisual();
+    const prompt = this.retouchDraft().trim();
+    if (!id || !parent || !prompt || this.isGeneratingVisual()) return;
+    this.visualError.set(null);
+    this.isGeneratingVisual.set(true);
+    try {
+      await this.flush();
+      this.request.set(
+        await this.api.generateVisuals(id, {
+          mode: 'retouch',
+          id_generation_visuals_parent: parent.id_generation_visuals,
+          retouch_prompt: prompt,
+        }),
+      );
+      this.retouchDraft.set('');
+    } catch (err) {
+      this.visualError.set(toApiError(err).message);
+      await this.refresh();
+    } finally {
+      this.isGeneratingVisual.set(false);
+    }
+  }
+
+  protected applyQuickPrompt(prompt: string): void {
+    this.retouchDraft.set(prompt);
+  }
+
+  protected async selectVisual(visual: GenerationVisualDto): Promise<void> {
+    if (visual.is_selected || this.readonly()) return;
+    await this.apply(() => this.api.selectVisual(visual.id_generation_visuals));
+  }
+
+  /** « Voir le prompt » : ce qui partirait au modèle, sans l'appeler. */
+  protected async openPrompt(mode: 'create' | 'retouch'): Promise<void> {
+    const id = this.requestId();
+    if (!id) return;
+    this.promptMode.set(mode);
+    this.promptError.set(null);
+    this.promptPreview.set(null);
+    this.promptLoading.set(true);
+    try {
+      await this.flush();
+      const parent = this.selectedVisual();
+      this.promptPreview.set(
+        await this.api.previewVisual(id, {
+          mode,
+          id_generation_visuals_parent: mode === 'retouch' ? (parent?.id_generation_visuals ?? null) : null,
+          retouch_prompt: mode === 'retouch' ? this.retouchDraft().trim() || 'consigne de retouche' : null,
+        }),
+      );
+    } catch (err) {
+      this.promptError.set(toApiError(err).message);
+    } finally {
+      this.promptLoading.set(false);
+    }
+  }
+
+  protected closePrompt(): void {
+    this.promptPreview.set(null);
+    this.promptError.set(null);
+    this.promptLoading.set(false);
+  }
+
+  protected isPromptOpen(): boolean {
+    return this.promptLoading() || this.promptPreview() !== null || this.promptError() !== null;
+  }
+
+  protected onVisualFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) void this.importVisualFile(file);
+    input.value = '';
+  }
+
+  protected onVisualDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.isVisualDragOver.set(true);
+  }
+
+  protected onVisualDragLeave(): void {
+    this.isVisualDragOver.set(false);
+  }
+
+  protected onVisualDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.isVisualDragOver.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) void this.importVisualFile(file);
+  }
+
+  /** Le fichier est déposé dans la Médiathèque, puis devient un visuel de la demande. */
+  private async importVisualFile(file: File): Promise<void> {
+    const id = this.requestId();
+    if (!id || this.readonly()) return;
+    if (!file.type.startsWith('image/')) {
+      this.visualImportError.set(
+        `« ${file.name} » n'est pas une image. Formats acceptés : PNG, JPG, WebP.`,
+      );
+      return;
+    }
+    this.visualImportError.set(null);
+    this.isGeneratingVisual.set(true);
+    try {
+      const media = await this.mediaApi.upload(file);
+      this.request.set(await this.api.importVisual(id, media.id_media));
+      this.flashNotice(`Fichier « ${file.name} » enregistré dans la Médiathèque et retenu.`);
+    } catch (err) {
+      this.visualImportError.set(toApiError(err).message);
+    } finally {
+      this.isGeneratingVisual.set(false);
+    }
+  }
+
+  /* ========================================================================
+     Étape 5 : créer la publication
+     ======================================================================== */
+
+  protected async createPublication(): Promise<void> {
+    const id = this.requestId();
+    if (!id || this.isCreating()) return;
+    this.createError.set(null);
+    this.isCreating.set(true);
+    try {
+      this.queue({ current_step: 5 });
+      this.queueSchedule();
+      await this.flush();
+      this.request.set(await this.api.createPublication(id, {}));
+    } catch (err) {
+      this.createError.set(toApiError(err).message);
+    } finally {
+      this.isCreating.set(false);
+    }
+  }
+
+  /* ========================================================================
+     Utilitaires
+     ======================================================================== */
+
+  /** Relit la demande : après un échec, le serveur a quand même gardé une trace. */
+  private async refresh(): Promise<void> {
+    const id = this.requestId();
+    if (!id) return;
+    try {
+      this.request.set(await this.api.get(id));
+    } catch {
+      // L'erreur déjà affichée reste la plus utile.
+    }
+  }
+
+  /** Lance une action du serveur sur la demande et en garde le résultat. */
+  private async apply(action: () => Promise<GenerationRequestDto>): Promise<boolean> {
+    try {
+      await this.flush();
+      this.request.set(await action());
+      return true;
+    } catch (err) {
+      this.noticeMessage.set(toApiError(err).message);
+      return false;
+    }
+  }
+
+  protected formatCost(value: string | number | null | undefined): string {
+    return `$${Number(value ?? 0).toFixed(4)}`;
+  }
+
+  private flashNotice(msg: string): void {
+    this.noticeMessage.set(msg);
     setTimeout(() => {
-      this.conversation.update((log) => [
-        ...log,
-        {
-          author: 'assistant',
-          text: "Visuel régénéré avec cette consigne. Dites-moi si l'équilibre vous convient.",
-          actions: ['Garder cette version', 'Revenir à la précédente'],
-        },
-      ]);
-      this.isRetouching.set(false);
-    }, 900);
+      if (this.noticeMessage() === msg) this.noticeMessage.set(null);
+    }, 4000);
   }
 }

@@ -12,7 +12,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import encrypt_token
-from app.modules.ai_models.constants import MANAGE_AI_MODELS, UNFILLED_VARIABLE_TEXT
+from app.modules.ai_models.constants import (
+    CREATE_PUBLICATIONS,
+    MANAGE_AI_MODELS,
+    UNFILLED_VARIABLE_TEXT,
+)
 from app.modules.ai_models.models import (
     AiModel,
     AiPrompt,
@@ -201,7 +205,7 @@ async def api(
     fabrique_utilisateur: Callable[..., Awaitable[Any]],
     connexion: Callable[..., Awaitable[dict[str, str]]],
 ) -> Api:
-    admin = await fabrique_utilisateur(droits=[MANAGE_AI_MODELS])
+    admin = await fabrique_utilisateur(droits=[MANAGE_AI_MODELS, CREATE_PUBLICATIONS])
     return Api(client, session, entete(await connexion(admin.email)))
 
 

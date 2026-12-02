@@ -572,13 +572,21 @@ class PublicationTextGenerationRequest(BaseModel):
     subject: str = Field(..., min_length=3, max_length=2000)
     format: str = Field(default="image", max_length=30)
     networks: list[str] = Field(..., min_length=1, max_length=8)
-    tone: str = Field(default="professional", max_length=40)
+    tone: str = Field(default="professional", max_length=300)
     language: str = Field(default="Français", max_length=40)
     hashtags_min: int = Field(default=3, ge=0, le=30)
     hashtags_max: int = Field(default=6, ge=0, le=30)
     use_knowledge_base: bool = True
     run_number: int = Field(default=1, ge=1, le=50)
     angles: list[str] = Field(default_factory=lambda: ["Annonce", "Bénéfice", "Question"])
+    angle_instructions: dict[str, str] = Field(
+        default_factory=dict,
+        description="Consigne propre à chaque angle, ajoutée au prompt système.",
+    )
+    extra_variables: dict[str, str] = Field(
+        default_factory=dict,
+        description="Variables du brief (nom_formation, date_evenement...) pour les prompts.",
+    )
     model_id: str | None = Field(default=None, max_length=180)
     reasoning_effort: ReasoningEffort | None = None
 
@@ -608,7 +616,13 @@ class PublicationTextGenerationResponse(BaseModel):
     key_source: Literal["standard", "sandbox"]
     latency_ms: int
     total_tokens: int
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
     cost_usd: float
+    system_prompt_text: str = ""
+    user_prompt_text: str = ""
+    id_ai_prompts_system: int | None = None
+    id_ai_prompts_template: int | None = None
     proposals_by_network: dict[str, list[PublicationTextProposalRead]]
 
 
@@ -626,6 +640,7 @@ class PublicationVisualGenerationRequest(BaseModel):
     retouch_instruction: str | None = Field(default=None, max_length=2000)
     source_image_url: str | None = Field(default=None, max_length=12_000_000)
     reference_media_ids: list[int] = Field(default_factory=list, max_length=8)
+    extra_variables: dict[str, str] = Field(default_factory=dict)
     language: str = Field(default="Français", max_length=40)
     model_id: str | None = Field(default=None, max_length=180)
     reasoning_effort: ReasoningEffort | None = None
@@ -646,3 +661,27 @@ class PublicationVisualGenerationResponse(BaseModel):
     key_source: Literal["standard", "sandbox"]
     latency_ms: int
     cost_usd: float
+    width: int | None = None
+    height: int | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    system_prompt_text: str = ""
+    user_prompt_text: str = ""
+    id_ai_prompts_system: int | None = None
+    id_ai_prompts_template: int | None = None
+
+
+class PublicationVisualPreviewResponse(BaseModel):
+    """Ce qui serait envoyé au modèle d'image, sans l'appeler."""
+
+    system_prompt_text: str
+    user_prompt_text: str
+    model_id: str | None = None
+    model_name: str | None = None
+    reasoning_effort: ReasoningEffort | None = None
+    system_prompt_label: str | None = None
+    template_prompt_label: str | None = None
+    reference_notes: list[str] = Field(default_factory=list)
+    image_count: int = 0
+    unfilled_variables: list[str] = Field(default_factory=list)
+    has_api_key: bool = True

@@ -1,0 +1,843 @@
+# Plan par modules
+
+**Mise à jour du 02/12.** Les corrections IA-1, IA-2, IA-5 et IA-6 sont fusionnées
+([PR 44](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/44), migration `0017`).
+Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits et testés sur la branche
+`claude/generation-historique` (non fusionnée), avec la migration `0018`. Rien d'autre n'est codé. Les points marqués « proposé »
+attendent votre validation. ✅ marque une correction appliquée.
+
+## Sources
+
+| Source | Rôle dans ce plan |
+|---|---|
+| `modele_de_donnees_iagora.html` (12 nov. 2026 ; 82 tables, 124 relations) | **Référence principale pour les tables et les colonnes** |
+| `docs/Architecture_technique_conception_v1.3.docx` | Règles de gestion, contraintes, scénarios |
+| `origin/main` (commit `10c3263`) et base locale `iagora` (révision `0015`) | Existant à faire évoluer |
+
+Le schéma HTML marque 66 tables « validées », 1 « existante » (`format_mappings`) et 15 « à
+valider » : 12 pour l'IA et la génération, et `tools_platforms`, `social_api_calls`,
+`social_account_unknown_errors`. Adopter ce plan vaut validation des tables « à valider » qu'il
+crée.
+
+### Là où les deux conceptions diffèrent
+
+| Sujet | Schéma HTML | Document v1.3 | Proposé |
+|---|---|---|---|
+| Brouillon de webinaire, type de publication « Autre » | Absents (« pas de brouillon ») | Décidés le 11 nov., à reporter | Suivre le document : déjà en base |
+| `publication_targets.current_scheduled_at_denormalized` | Facultatif | Obligatoire | Obligatoire : la date est exigée à la soumission |
+| `refresh_tokens.consumed_at` | Absent | Présent | Suivre le HTML : la base utilise `revoked_at` et `revoked_reason` |
+| Visuel d'une proposition | `generation_visuals.id_media` | `generation_proposals.id_media` | Suivre le HTML, plus détaillé |
+
+## Vue d'ensemble
+
+| Pôle | Tables cibles | Même nom en base | Équivalent sous un autre nom | Absentes |
+|---|---|---|---|---|
+| Authentification et droits | 4 | 4 | 0 | 0 |
+| Média | 4 | 4 | 0 | 0 |
+| Modèles IA, prompts et génération | 20 | 1 | 4 | 15 |
+| Publications | 12 | 10 | 1 | 1 |
+| Réseaux, connecteurs, outils tiers | 14 | 11 | 0 | 3 |
+| Webinaires | 19 | 1 | 10 | 8 |
+| Newsletters | 9 | 0 | 6 | 3 |
+| **Total** | **82** | **31** | **21** | **30** |
+
+« Même nom » ne veut pas dire « identique » : les écarts de colonnes sont donnés par module. Les
+10 tables de publications au même nom, comme `platform_formats`, n'existent que dans la base locale,
+pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nommées autrement
+(Zoom, SMTP, messagerie, OpenRouter, etc.).
+
+### Ordre de réalisation
+
+| Étape | Contenu | Dépend de |
+|---|---|---|
+| 0 | Préalables | |
+| 1 | Socle commun (S1) | 0 |
+| 2 | Prompts et modèles IA (I1 à I3) | S1 ; I3 attend G2 |
+| 3 | Génération de contenu (G1 à G3) | S1, I1 |
+| 4 | Publications (P1 à P5) | S1, G2 |
+| 5 | Webinaires (W1 à W4) | S1 ; W3 attend P1 |
+| 6 | Newsletters (N1 à N3) | S1, W1, P1 |
+| 7 | Réseaux et connecteurs (C1) | Avec P4 |
+
+### Corrections par priorité
+
+Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
+« Reste à faire ». Quatorze corrections sont appliquées (✅) : quatre le 01/12, dix le 02/12. Les
+constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
+l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
+correction peut se faire sans attendre un lot.
+
+| Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
+|---|---|---|---|---|
+| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 3 | 8 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 7 | 24 |
+| 3 · Confort | Finition et nettoyage | 17 | 4 | 13 |
+| **Total** | | **59** | **14** | **45** |
+
+Ordre conseillé pour la priorité 1 :
+
+| Rang | Objet | Corrections |
+|---|---|---|
+| 1 | Droits, validation et envois | PUB-1, PUB-2, NL-1 |
+| 2 | Travail perdu ou faussé | PUB-3, PUB-5, GEN-2 ✅, IA-1 ✅ |
+| 3 | Affichages trompeurs | PUB-4, GEN-1 ✅, CAL-1, TDB-1 |
+
+## 0. Préalables
+
+1. **Conflit de migration : réglé.** La description des intervenants (PR 40 et 43) est la
+   `0016` sur `main`. Les corrections IA prennent la `0017`.
+2. **Tables déjà présentes en local.** Les 11 tables de publications de la base locale ne viennent
+   d'aucune migration de `main`. La migration qui crée `formats` (lot S1) échouerait dessus.
+   Proposé : sauvegarde, puis suppression par un script séparé, **après votre confirmation**
+   (`publications` contient 2 lignes).
+3. **Numéros de migration.** Pris sur `origin/main` au moment d'écrire chacune ; une seule tête
+   (`alembic heads`) après chaque lot.
+
+Conventions : clé `id_<table>`, dates `timestamptz`, tables de référence `code` et `label`.
+
+## 1. Socle commun
+
+| Table (lot S1) | Colonnes (hors clé et dates) | Utilisée par |
+|---|---|---|
+| `languages` | `code`, `label`, `is_enabled`, `sort_order` | Prompts, génération, webinaires, newsletters |
+| `formats` | `code`, `label`, `min_media_count`, `max_media_count`, `is_enabled`, `sort_order` | Génération, publications |
+| `social_platform_formats` | `id_social_platforms`, `id_formats`, `format_duration_hours` ; unique (réseau, format) | Publications ; remplace le nom local `platform_formats` |
+| `publication_types` | `code`, `label`, `description`, `requires_event_dates`, `requires_registration_url`, `expected_fields_json`, `is_enabled`, `sort_order` | Prompts, génération |
+| `ai_task_types` | `code`, `label`, `description`, `is_enabled`, `sort_order` | Modèles et prompts |
+| `tools_platforms` | `code`, `label`, `is_enabled`, `api_base_url`, `api_version`, `api_settings` | Webinaires, newsletters |
+
+Terminé quand la migration monte et descend sur une copie de la base, avec ses valeurs de départ.
+
+### 1.1 Corrections
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| SOC-1 | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | Après S1 |
+| SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Le lien `/admin/outils-tierces` n'a pas de page : créer l'écran de `tools_platforms`, ou retirer le lien | Lien : maintenant ; écran : après S1 |
+
+### 1.2 Corrigé
+
+Aucune correction de la liste (SOC-1, SOC-2).
+
+Fait hors liste, dans la migration `0017` (PR 44, non fusionnée) : les tables `languages` (Français, Anglais) et `publication_types` (cinq types), qui font partie du lot S1.
+
+### 1.3 Reste à faire
+
+Corrections : 2 restantes sur 2.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| SOC-1 | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Après S1 |
+| SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Lien : maintenant ; écran : après S1 |
+
+Lot S1, restant : `formats`, `social_platform_formats`, `ai_task_types` et `tools_platforms`. La liste de `publication_types` reste « À valider » dans la conception. Préalable 2 (tables de publications présentes en local) avant `formats`.
+
+## 2. Prompts et modèles IA
+
+### 2.1 Aujourd'hui
+
+| Constat sur `main` et la base locale | Conséquence |
+|---|---|
+| Une seule table `ai_prompts` (9 lignes), prompts système et gabarits mélangés | Un prompt système ne peut pas être partagé explicitement |
+| « Modifier » remplace le contenu d'une version existante | On ne peut plus savoir quel texte a produit un contenu |
+| Les gabarits actifs utilisent `{{cible}}`, `{{duree}}`, `{{lien_inscription}}`, `{{nom_formation}}` et `{{date_evenement}}`, que le code ne remplit pas | Ces marqueurs partent tels quels au modèle |
+| La génération ne lit que `publication_description` et `image_generation` | Les autres prompts ne sont pas lus |
+| Sans version par défaut, un texte écrit dans le code prend le relais | Le prompt envoyé n'est pas celui qu'on administre |
+| `ai_models` est le catalogue OpenRouter (431 modèles), avec affectations par tâche, clés et espaces de travail | Structure différente de la conception |
+
+### 2.2 Tables cibles
+
+| Table | Colonnes (hors clé et dates) |
+|---|---|
+| `ai_system_prompts` | `id_ai_task_types`, `code`, `name`, `description`, `is_enabled`, `id_users_created_by`, `deleted_at` |
+| `ai_system_prompt_versions` | `id_ai_system_prompts`, `id_languages`, `version_number`, `system_prompt_text`, `change_note`, `is_in_service`, `id_users_created_by` |
+| `ai_prompt_templates` | `id_ai_task_types`, `id_ai_system_prompts`, `id_ai_models_default`, `id_publication_types`, `code`, `name`, `is_enabled`, `id_users_created_by`, `deleted_at` |
+| `ai_prompt_template_versions` | `id_ai_prompt_templates`, `id_languages`, `version_number`, `prompt_template`, `variables_schema_json`, `output_schema_json`, `change_note`, `is_in_service`, `id_users_created_by` |
+
+Proposé : versions non modifiables (déclencheur) ; une seule version en service par entité et par
+langue ; version unique par entité, langue et numéro.
+
+Ces tables remplacent `ai_prompt_tasks` et `ai_prompt_variables`, que je proposais avant : les
+variables sont décrites dans `variables_schema_json`.
+
+### 2.3 Modèles IA : adapter sans remplacer
+
+| Conception | Proposé |
+|---|---|
+| `ai_models` avec fournisseur, type de tâche, tarifs numériques, `is_default` | Garder le catalogue OpenRouter actuel, qui est synchronisé |
+| `ai_task_types` : `text_generation`, `image_generation`, `image_description`, `rag_embedding` | Les créer et y rattacher `ai_task_assignments`, qui porte déjà ces quatre tâches et sert de modèle par défaut |
+| `ai_providers` | Ne pas la créer pour l'instant : `provider_slug` suffit |
+
+### 2.4 Reprise des données
+
+| Existant | Devient |
+|---|---|
+| 6 lignes système | 5 `ai_system_prompts` et 6 versions |
+| 3 lignes gabarit | 3 `ai_prompt_templates` et 3 versions |
+| `task_code` | `code` de l'entité, rattachée à un type de tâche |
+| `is_default` | `is_in_service`, langue française |
+| `title` d'une version | `change_note` |
+
+Rattachement proposé : `publication_description`, `message_reply` et `rag_synthesis` à
+`text_generation` ; les deux tâches d'image à leur type du même nom.
+
+### 2.5 Lots
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| I1 | Quatre tables, déclencheurs, reprise des 9 prompts | Chaque ancien prompt actif a sa version en service |
+| I2 | Service, routes et écrans sur le nouveau modèle ; retrait d'`ai_prompts` | Changer un texte crée une version ; la génération lit la version en service |
+| I3 | Variables contrôlées par `variables_schema_json` et remplies depuis le brief | Aucun `{{...}}` ne part au modèle |
+
+**À corriger sans attendre I3** : ne plus envoyer de marqueur non rempli.
+
+### 2.6 Corrections
+
+IA-1, IA-2, IA-5 et IA-6 sont appliquées (✅) sur la branche `claude/corrections-prompts-ia`
+(PR 44 ouverte, non fusionnée) : voir [le rapport](rapport-corrections-IA.md). Les constats de 2.1 décrivent l'état d'avant. La
+migration `0017` crée déjà `languages` et `publication_types` : le lot S1 n'a plus à le faire,
+et I1 reprendra les colonnes ajoutées à `ai_prompts`.
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| IA-1 ✅ | 1 · Critique | `/admin/prompts/templates`, génération | Cinq variables des gabarits actifs partent telles quelles au modèle : ne plus envoyer de marqueur non rempli | ✅ Appliquée le 01/12 (PR 44, non fusionnée) |
+| IA-2 ✅ | 2 · Importante | `/admin/prompts/system`, `/admin/prompts/templates` | « Modifier » écrase le texte : créer une nouvelle version et garder l'ancienne | ✅ Appliquée le 01/12 (PR 44, non fusionnée) |
+| IA-3 | 2 · Importante | Menu « Modèles IA » (`/modeles-ia`) | Il ouvre un écran à données fictives, sans contrôle de droit : pointer vers `/modeles-ia_v2` et retirer l'ancien | Maintenant |
+| IA-4 | 2 · Importante | `/admin/prompts/templates` | Ajouter la liste des variables permises et refuser les inconnues | Après I3 |
+| IA-5 ✅ | 2 · Importante | `/admin/prompts/system`, `/admin/prompts/templates` | Ajouter la langue par version, le prompt système lié au gabarit, le type de publication et le modèle par défaut | ✅ Appliquée le 01/12 sur `ai_prompts` (PR 44, non fusionnée) |
+| IA-6 ✅ | 3 · Confort | `/admin/prompts/system`, `/admin/prompts/templates` | Signaler les tâches dont la génération ne lit pas les prompts | ✅ Appliquée le 01/12 (PR 44, non fusionnée) |
+
+### 2.7 Corrigé
+
+Quatre corrections sur six, sur la branche `claude/corrections-prompts-ia` (PR 44 ouverte, non fusionnée). Détail : [le rapport](rapport-corrections-IA.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| IA-1 ✅ | Une variable non remplie devient « [non précisé] », avec la consigne de ne rien inventer : plus aucun `{{...}}` n'est envoyé au modèle |
+| IA-2 ✅ | Modifier le texte, la langue ou un lien crée une version et garde l'ancienne |
+| IA-5 ✅ | Langue par version, prompt système lié, type de publication et modèle par défaut, sur la table `ai_prompts` ; une version en service par tâche et par langue |
+| IA-6 ✅ | Étiquette « Non lu par la génération » et bandeau sur les tâches concernées |
+
+Fait hors liste, dans la même PR :
+
+- **Consignes des médias de référence** : tâche `reference_media_usage`, une consigne facultative par nature de média (logo, personne…) et par langue, ajoutée au prompt du visuel quand un média de cette nature est joint (pas à la retouche). Consignes de départ pour les logos de partenaires et les intervenants.
+- Les 11 retours de revue de CodeRabbit sont appliqués (liens archivés, verrous, coût, modèle sans entrée image, écran des prompts, générateur).
+- Tables `languages` et `publication_types` (voir 1.2).
+
+### 2.8 Reste à faire
+
+Corrections : 2 restantes sur 6.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| IA-3 | 2 · Importante | Menu « Modèles IA » (`/modeles-ia`) | Maintenant |
+| IA-4 | 2 · Importante | `/admin/prompts/templates` | Après I3 |
+
+Lots :
+
+- **I1** : les quatre tables (`ai_system_prompts`, `ai_system_prompt_versions`, `ai_prompt_templates`, `ai_prompt_template_versions`), les déclencheurs de versions non modifiables et la reprise des 9 prompts. Non commencé : `ai_prompts` reste une table unique, étendue de colonnes.
+- **I2** : service, routes et écrans sur le nouveau modèle, retrait d'`ai_prompts`. Le service ne réécrit plus un texte, mais la base ne l'interdit pas encore.
+- **I3** : variables remplies depuis le brief et contrôlées par `variables_schema_json`. Cinq variables des gabarits de départ restent « [non précisé] » (`cible`, `duree`, `lien_inscription`, `nom_formation`, `date_evenement`).
+
+## 3. Génération de contenu
+
+### 3.1 Aujourd'hui
+
+| Constat sur `main` | Où |
+|---|---|
+| Les textes générés ne sont pas enregistrés | `ai_models/service.py`, `generer_textes_publication` |
+| Le coût et les jetons sont affichés puis perdus | même fichier |
+| Les visuels vont dans `media`, sans dimensions, seulement si R2 répond | `_stocker_image_publication` |
+| « Créer la publication » affiche un message mais ne crée rien | `publication-generator-v2.ts`, `finalizePublication` |
+| L'option « base de connaissances » est ignorée par le service | `use_knowledge_base` |
+| Tons et angles sont écrits dans le code | `inspiring`, `direct`, `funny`, `professional` ; Annonce, Bénéfice, Question |
+| Ancien écran `/publications/generer` à données fictives | `app.routes.ts` |
+| Générer demande seulement d'être connecté | `ai_models/router.py` |
+
+### 3.2 Tables de référence (lot G1)
+
+| Table | Colonnes propres | Valeurs de la conception |
+|---|---|---|
+| `generation_object_types` | `default_proposal_count`, `allows_media`, `is_enabled` | publication (3), message (1), newsletter (1, désactivé) |
+| `tones` | `prompt_fragment`, `is_enabled` | professionnel, inspirant, direct, pédagogique, enjoué, troll (désactivé) |
+| `generation_text_angles` | `prompt_fragment`, `is_enabled` | exemples : factuel, storytelling, question |
+| `generation_run_statuses` | | en attente, en cours, terminé, échec, annulé |
+
+### 3.3 Tables de données (lot G2)
+
+| Table | Colonnes (hors clé et dates) |
+|---|---|
+| `generation_requests` | `id_users_created_by`, `id_generation_object_types`, `id_publication_types`, `id_tones`, `id_languages`, `id_formats`, `id_webinars` (`id_meetings` dans la conception, facultatif), `subject`, `visual_description`, `hashtags_min`, `hashtags_max`, `uses_knowledge_base`, `event_starts_at`, `registration_url`, `type_metadata_json` |
+| `generation_request_platforms` | `id_generation_requests`, `id_social_platforms`, `is_shared_selection` ; unique (demande, réseau) |
+| `generation_request_media_references` | `id_generation_requests`, `id_media_references`, `usage_hint`, `sort_order` |
+| `generation_runs` | `id_generation_requests`, `id_ai_models`, `id_ai_system_prompt_versions`, `id_ai_prompt_template_versions`, `id_generation_run_statuses`, `run_scope`, `run_number`, `variables_values_json`, `rendered_system_prompt`, `rendered_user_prompt`, `raw_response_json`, `input_tokens`, `output_tokens`, `cost_usd`, `duration_ms`, `error_message`, `started_at`, `finished_at` |
+| `generation_run_rag_sources` | `id_generation_runs`, `document_chunk_ref`, `similarity_score`, `rank_position` |
+| `generation_proposals` | `id_generation_requests`, `id_generation_request_platforms`, `id_generation_runs`, `id_generation_text_angles`, `proposal_batch_number`, `slot_number`, `initial_content`, `edited_content`, `hashtags_json`, `is_selected`, `is_selected_for_all_platforms` |
+| `generation_visuals` | `id_generation_requests`, `id_generation_runs`, `id_media`, `id_generation_visuals_parent`, `visual_batch_number`, `slot_number`, `version_number`, `retouch_prompt`, `is_selected` |
+
+Conséquences par rapport à ma proposition précédente :
+
+- une correction de texte s'écrit dans `edited_content` ; `initial_content` ne change pas ;
+- les visuels ont leur table, avec l'arbre des retouches ;
+- les informations d'événement du brief remplissent les variables des prompts (I3).
+
+### 3.4 Écarts avec l'écran actuel
+
+| Conception | Écran `generer_v2` |
+|---|---|
+| Type de publication et champs attendus | Absents |
+| 3 visuels proposés, puis retouches | Un visuel à la fois |
+| Sélection d'une proposition par réseau, ou commune à tous | Par réseau |
+| Webinaire lié | À ajouter |
+
+### 3.5 Lots
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| G1 | Quatre tables de référence | Les listes de l'écran viennent de la base |
+| G2 | Sept tables, module `backend/app/modules/generation`, enregistrement par les routes actuelles | Un appel réussi ou en échec laisse une trace avec son coût |
+| G3 | Écran : type de publication, webinaire, 3 visuels, retouches, reprise d'une demande | Recharger la page ne perd aucune proposition |
+
+Le bouton « Créer la publication » crée déjà la publication sur l'API actuelle (GEN-2) ; son lien définitif reste au lot P3.
+
+### 3.6 Corrections
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| GEN-1 ✅ | 1 · Critique | Menu « Générer une publication » | Il ouvre l'ancien écran à données fictives (`/publications/generer`) : pointer vers `/publications/generer_v2` et retirer l'ancien | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-2 ✅ | 1 · Critique | `/publications/generer_v2`, récapitulatif | « Créer la publication » annonce qu'elle est prête mais ne crée rien : la créer réellement, ou désactiver le bouton | ✅ Appliquée le 02/12 sur l'API actuelle : la publication est créée ; le lien définitif attend P3 |
+| GEN-3 ✅ | 2 · Importante | API `/generation/texts`, `/generation/visual` | Exiger le droit `create_publications` (décision D5) | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-4 ✅ | 2 · Importante | `/publications/generer_v2`, visuel | Si R2 ne répond pas, le visuel n'est pas enregistré et l'écran ne le signale pas | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-5 ✅ | 2 · Importante | `/publications/generer_v2`, brief | L'option « base de connaissances » est sans effet : la désactiver et le dire | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-6 ✅ | 2 · Importante | `/publications/generer_v2` | Conserver les briefs, les propositions et les coûts ; permettre de reprendre une demande | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-7 ✅ | 2 · Importante | `/publications/generer_v2`, brief | Ajouter le type de publication, le webinaire lié et les informations d'événement | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-8 ✅ | 3 · Confort | `/publications/generer_v2`, visuel | Proposer trois visuels puis les retouches ; permettre une sélection commune aux réseaux | ✅ Appliquée le 02/12 (1 à 3 variantes, retouches en arbre, texte repris pour tous les réseaux) |
+| GEN-9 ✅ | 3 · Confort | `/publications/generer_v2`, brief | Lire les tons, angles et langues depuis la base | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-10 ✅ | 3 · Confort | Génération de visuels | Enregistrer la largeur et la hauteur dans `media` | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+
+### 3.7 Corrigé
+
+Les dix corrections GEN-1 à GEN-10, plus l'historique des générations demandé en parallèle.
+Branche `claude/generation-historique`, migration `0018`. Détail :
+[le rapport](rapport-generation-de-contenu.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| GEN-1 ✅ | L'ancien écran à données fictives est supprimé. Le menu ouvre `/publications/generer`, qui crée une demande et redirige vers `/publications/generer/:id`. `generer_v2` redirige vers la nouvelle adresse |
+| GEN-2 ✅ | « Créer la publication » crée réellement la publication (textes retenus par réseau, visuel, date, hashtags) sur l'API actuelle ; la demande passe en « terminée » et devient lecture seule |
+| GEN-3 ✅ | Toutes les routes de génération, nouvelles et anciennes (`/openrouter/generation/*`), exigent le droit `create_publications` ; le menu masque l'entrée sans ce droit |
+| GEN-4 ✅ | Un visuel que le stockage n'a pas pu enregistrer est refusé avec un message clair, et l'essai est marqué en échec avec ce message ; le coût de l'appel perdu n'est pas relevé |
+| GEN-5 ✅ | L'option « base de connaissances » est grisée, avec l'explication |
+| GEN-6 ✅ | Le brief, les textes, les visuels, les prompts envoyés et les coûts sont écrits au fil des étapes (`generation_requests` et tables liées) ; recharger la page ou revenir par l'historique reprend à l'étape atteinte |
+| GEN-7 ✅ | Type de publication, webinaire lié (qui reprend titre, date et lien), nom de la formation, date, lien d'inscription, public et durée remplissent les variables des prompts : plus de `[non précisé]` quand le brief est complet |
+| GEN-8 ✅ | 1 à 3 variantes par génération, retouches en arbre (chaque retouche garde son parent), « Pour tous les réseaux » reprend un texte et le retient partout |
+| GEN-9 ✅ | Tons (`tones`), angles (`generation_text_angles`) et langues (`languages`) viennent de la base, avec leur consigne de prompt |
+| GEN-10 ✅ | Largeur et hauteur des visuels générés sont lues sur le fichier et enregistrées dans `media` |
+
+Demandes de la session, faites en plus :
+
+- **Adresse par génération** : `/publications/generer/:id`.
+- **Étape du visuel manuelle** : plus de génération automatique ; un bouton « Générer N visuels »,
+  le choix des médias de référence, « Voir le prompt » (aperçu sans appel au modèle, y compris sans
+  clé OpenRouter) et le changement de format.
+- **Historique des générations** (`/publications/generations`) : qui, quoi, quand, avec quel modèle,
+  combien de jetons et pour quel coût ; chaque essai montre ses prompts tels qu'envoyés ; « Reprendre »
+  pour une génération inachevée ; « Toute l'équipe » pour qui a le droit de relire les publications.
+
+### 3.8 Reste à faire
+
+Corrections : 0 restante sur 10.
+
+Ce qui n'a pas été fait du lot G, volontairement :
+
+- **G1** : `generation_object_types` (messages et newsletters n'existent pas encore) ; `formats` reste
+  de S1 (le format est un code contrôlé par une contrainte).
+- **G2** : `generation_run_rag_sources` (aucune base de connaissances) ; les essais citent les versions de
+  prompts par `ai_prompts`, en attendant I1 et I2.
+- **Création de la publication** : le visuel est gardé dans `media_items` (JSON) ; le lien définitif vers
+  les médias et leurs variantes par réseau attendent P3.
+- **Base de connaissances** : option grisée tant que le dépôt des documents n'est pas conçu (RAG-1).
+- **Routes sans état** `/openrouter/generation/texts` et `/visual` : protégées mais plus utilisées par
+  l'écran ; à retirer quand plus aucun script ne les appelle.
+- **Variantes** : les trois visuels partent l'un après l'autre, pas en parallèle.
+- **Hors module** : les routes d'écriture de Publications ne contrôlent toujours pas les droits (PUB-1).
+
+## 4. Publications
+
+### 4.1 Aujourd'hui
+
+| Constat sur `main` | Conséquence |
+|---|---|
+| `publication_workflows` : réseaux et médias en JSON, une date, un statut | Pas de suivi par réseau |
+| L'écran de création n'envoie que le nom, le type, la taille et la durée des fichiers | Les médias ne sont pas conservés |
+| La cible est un réseau, pas un compte | Impossible de choisir entre deux comptes d'un même réseau |
+| « Publier maintenant » passe au statut « publiée » ; aucun appel à un réseau trouvé dans le module | Le statut ne reflète pas un envoi réel |
+
+À préserver : 11 routes, notifications, import des posts, statistiques et droits `*_publications`.
+
+### 4.2 Tables
+
+`formats` et `social_platform_formats` viennent de S1, `format_mappings` de C1. Restent neuf tables :
+
+| Table | Contraintes à porter |
+|---|---|
+| `publication_statuses`, `delivery_statuses`, `publication_event_types`, `delivery_event_types` | `code` unique |
+| `publications` | statut et format obligatoires ; `title` ajouté (proposé) |
+| `publication_targets` | unique (publication, compte) ; `id_social_posts` unique ; `id_generation_proposals` facultatif |
+| `publication_media` | unique (publication, position) et (publication, média) ; position ≥ 1 |
+| `history_publications`, `history_publication_targets` | en ajout seul, protégés par déclencheur |
+
+La migration `0005_publications.py` (branche `claude/discussion-context-33b58a`) sert de modèle.
+
+Une proposition retenue est un texte. Le visuel retenu (`generation_visuals`) rejoint la publication
+par `publication_media`.
+
+### 4.3 Correspondances
+
+| Statut sur `main` | Cible |
+|---|---|
+| `draft` | `draft` (proposé : absent de la conception) |
+| `review` | `pending_review` |
+| `changes_requested` | `needs_correction` |
+| `approved`, `scheduled`, `published`, `failed` | identiques |
+| `partiallyPublished` | `partially_published` |
+| `withdrawn` | `cancelled` avant envoi, `removed` après (proposé) |
+| (absent) | `publishing` |
+
+| Événement sur `main` | Cible |
+|---|---|
+| `created` | `created` (proposé, pour le brouillon) |
+| `submitted` | `created_submitted` la première fois, puis `submitted` |
+| `comment` | `comment` (proposé) |
+| `changes_requested` | `correction_requested` |
+| `approved`, `scheduled`, `published`, `failed` | identiques |
+| `modified` | `content_modified` après approbation ; `description_edited` sur la cible |
+| `withdrawn` | `cancelled` ou `removed` |
+| (absent) | `sent`, `partially_published`, `retried` |
+
+### 4.4 API
+
+Les chemins restent. Le contenu de la création et de la modification change :
+
+| Aujourd'hui | Cible |
+|---|---|
+| `platform_codes`, `captions_by_platform`, `scheduled_at` | `targets[]` : compte, légende, date, proposition IA |
+| `media_items` (métadonnées seules) | `media_ids[]` ordonnés, déposés d'abord dans la Médiathèque |
+| `hashtags` | intégrés à la légende (proposé) |
+| `/{id}/approve` | contrôle de version (409) et règle « valider ses propres publications » |
+
+Une seule fonction de service écrit la ligne et le journal, dans la même transaction.
+
+### 4.5 Lots
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| P1 | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
+| P2 | Service et routes, notifications conservées | Tests des scénarios A à G du document |
+| P3 | Écrans de création (médias, comptes), bouton du générateur, liste, détail, calendrier, tableau de bord, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
+| P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
+| P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
+
+Livrer P2 et P3 ensemble. Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
+existantes pointent vers les anciens identifiants : `publication_workflows` est vide en local, à
+vérifier ailleurs avant P5.
+
+### 4.6 Corrections
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| PUB-1 | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | Maintenant |
+| PUB-2 | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | Maintenant |
+| PUB-3 | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | Maintenant ; définitif avec P3 |
+| PUB-4 | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | Message : maintenant ; envoi réel : P4 |
+| PUB-5 | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | Maintenant ; lien définitif en W3 |
+| PUB-6 | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | Liste : maintenant ; cibles : P3 |
+| PUB-7 | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | Maintenant |
+| PUB-8 | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | Maintenant ; par cible après P2 |
+| PUB-9 | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | Après P3 |
+| PUB-10 | 2 · Importante | Programmation | Aucune tâche n'envoie les publications à l'heure prévue | P4 |
+
+### 4.7 Corrigé
+
+Aucune correction de ce module n'est appliquée pour l'instant.
+
+### 4.8 Reste à faire
+
+Corrections : 10 restantes sur 10.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| PUB-1 | 1 · Critique | API `/publications` (écritures) | Maintenant |
+| PUB-2 | 1 · Critique | `/publications/:id`, API de modification | Maintenant |
+| PUB-3 | 1 · Critique | `/publications/nouvelle` | Maintenant ; définitif avec P3 |
+| PUB-4 | 1 · Critique | `/publications/:id` | Message : maintenant ; envoi réel : P4 |
+| PUB-5 | 1 · Critique | `/publications/nouvelle`, événement lié | Maintenant ; lien définitif en W3 |
+| PUB-6 | 2 · Importante | `/publications/nouvelle`, réseaux | Liste : maintenant ; cibles : P3 |
+| PUB-7 | 2 · Importante | `/publications/nouvelle`, programmation | Maintenant |
+| PUB-8 | 2 · Importante | `/publications/:id` | Maintenant ; par cible après P2 |
+| PUB-9 | 2 · Importante | `/publications/:id`, modification | Après P3 |
+| PUB-10 | 2 · Importante | Programmation | P4 |
+
+Lots P1 à P5 : rien n'est commencé.
+
+## 5. Webinaires
+
+La conception nomme l'événement `meetings` (19 tables). La base utilise surtout `webinar_*`.
+Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
+
+| Lot | Ajouts (nom de la conception) | Terminé quand |
+|---|---|---|
+| W1 | `history_meetings` ; `registration_sources` à la place de la colonne `source` ; sur les inscriptions `is_present`, `unsubscribed_at`, `id_languages` ; sur les types `supports_video_link`, `supports_recording`, `is_enabled` ; sur les catégories `is_enabled` ; `topic` sur le lien d'intervenant | Chaque changement de statut ou report est journalisé |
+| W2 | `meeting_resource_types`, `meeting_resources`, `meeting_recordings` (la colonne `replay_url` est reprise) | Un support fichier ou lien s'ajoute à un webinaire |
+| W3 | `meeting_publications` avec `id_publications`, à la place de l'adresse seule (aucun lien en base aujourd'hui) | Une publication est rattachée avec son rôle |
+| W4 | `meeting_statistic_types`, `meeting_statistics`, `meeting_statistic_values` | Un relevé Zoom est conservé sans écraser le précédent |
+
+Écarts conservés (proposé) :
+
+| Conception | Base actuelle, gardée |
+|---|---|
+| `meeting_speakers` par réunion, photos dans `meeting_speaker_media` | Annuaire de 32 personnes, lien `webinar_meeting_speakers`, une photo par personne |
+| `meeting_platform_links` | Colonnes Zoom de `webinars` et comptes Zoom |
+| 3 statuts, sans brouillon | 4 statuts, avec brouillon (`past` pour « terminé ») |
+
+### 5.1 Corrections
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| WEB-1 | 2 · Importante | `/webinaires`, fiche | Ajouter « Annuler le webinaire » : le statut existe, aucune action ne le pose | Maintenant ; journalisé après W1 |
+| WEB-2 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Journaliser les reports et changements de statut, et les afficher | Après W1 |
+| WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Ajouter la présence et le désabonnement | Après W1 |
+| WEB-4 | 2 · Importante | `/inscription/:slug` | IAGORA n'envoie ni confirmation ni rappel : vérifier ce que le site DATUM envoie déjà avant de l'ajouter | Après N2 |
+| WEB-5 | 2 · Importante | Fiche, onglet publications | Choisir une publication existante au lieu de saisir une adresse | Après P1 (W3) |
+| WEB-6 | 3 · Confort | Fiche, détail | Ajouter les supports (fichier ou lien) et le compte rendu | Après W2 |
+| WEB-7 | 3 · Confort | `/webinaires`, statistiques | Conserver des relevés datés | Après W4 |
+| WEB-8 | 3 · Confort | Menu « Webinaires (démo) » | Retirer `/webinaires_prototype` et ses formulaires | Maintenant |
+
+### 5.2 Corrigé
+
+Aucune correction de ce module n'est appliquée pour l'instant.
+
+Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les webinaires, photos et description), PR 39, 40 et 43.
+
+### 5.3 Reste à faire
+
+Corrections : 8 restantes sur 8.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| WEB-1 | 2 · Importante | `/webinaires`, fiche | Maintenant ; journalisé après W1 |
+| WEB-2 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Après W1 |
+| WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Après W1 |
+| WEB-4 | 2 · Importante | `/inscription/:slug` | Après N2 |
+| WEB-5 | 2 · Importante | Fiche, onglet publications | Après P1 (W3) |
+| WEB-6 | 3 · Confort | Fiche, détail | Après W2 |
+| WEB-7 | 3 · Confort | `/webinaires`, statistiques | Après W4 |
+| WEB-8 | 3 · Confort | Menu « Webinaires (démo) » | Maintenant |
+
+Lots W1 à W4 : rien n'est commencé.
+
+## 6. Newsletters
+
+Proposé : **étendre les tables actuelles** sans les renommer.
+
+| Conception | En base | Lot | Ajouts |
+|---|---|---|---|
+| `newsletter_template_categories` | `mail_categories` | | |
+| `newsletter_templates` | `mail_templates` | N1 | le texte passe dans les versions |
+| `newsletter_template_versions` | `mail_template_versions` | N1 | `version_number`, `is_in_service` |
+| `newsletter_template_version_texts` | absente | N1 | objet, pré-en-tête et corps par langue |
+| `newsletter_batch_statuses` | `newsletter_send_statuses` | N1 | « en cours » et « annulé » |
+| `history_newsletter_batches` | absente | N1 | journal en ajout seul |
+| `newsletter_reminder_schedules` | absente | N2 | délais avant la séance |
+| `newsletter_batches` | `newsletter_sends` | N2 | webinaire, publication, outil d'envoi, rappel, `is_manual`, `is_registration_confirmation` |
+| `newsletter_batch_recipients` | `newsletter_send_recipients` | N3 | inscription, `is_rejected`, `attempts`, `retry_after` |
+
+Dans la conception, un lot concerne toujours un webinaire et ses inscrits. La base permet un envoi
+sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Reprise : 5 modèles, 5 versions, 1 envoi.
+
+### 6.1 Corrections
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| NL-1 | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | Maintenant |
+| NL-2 | 2 · Importante | E-mails et envois | Le pied « Se désabonner » est en commentaire (prévu pour les e-mails non transactionnels), aucune désinscription n'est gérée et les adresses saisies à la main ne sont pas contrôlées | N1 à N3 |
+| NL-3 | 2 · Importante | `/newsletter/envois` | Rattacher l'envoi à un webinaire en base, pas seulement à un texte | Après N2 |
+| NL-4 | 2 · Importante | `/newsletter/envois` | Ajouter l'envoi programmé et les rappels : aujourd'hui tout part immédiatement | Après N2 |
+| NL-5 | 2 · Importante | `/newsletter/envois`, détail | Relancer les seuls destinataires en échec et compter les essais | Après N3 |
+| NL-6 | 3 · Confort | `/newsletter/modeles` | Ajouter les textes par langue et la version « en service » | Après N1 |
+| NL-7 | 3 · Confort | Prototypes | Retirer `/newsletter/envois_prototype` (au menu) et `/newsletter/modeles_prototype` | Maintenant |
+
+### 6.2 Corrigé
+
+Aucune correction de ce module n'est appliquée pour l'instant.
+
+### 6.3 Reste à faire
+
+Corrections : 7 restantes sur 7.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| NL-1 | 1 · Critique | `/newsletter/envois`, nouvel envoi | Maintenant |
+| NL-2 | 2 · Importante | E-mails et envois | N1 à N3 |
+| NL-3 | 2 · Importante | `/newsletter/envois` | Après N2 |
+| NL-4 | 2 · Importante | `/newsletter/envois` | Après N2 |
+| NL-5 | 2 · Importante | `/newsletter/envois`, détail | Après N3 |
+| NL-6 | 3 · Confort | `/newsletter/modeles` | Après N1 |
+| NL-7 | 3 · Confort | Prototypes | Maintenant |
+
+Lots N1 à N3 : rien n'est commencé.
+
+## 7. Réseaux et connecteurs
+
+Les 11 tables de comptes sociaux sont en base ; `social_posts` y a des colonnes en plus (contenu et
+compteurs), à conserver.
+
+| Lot | Tables | Quand |
+|---|---|---|
+| C1 | `social_api_calls`, `social_account_unknown_errors`, `format_mappings` (dite « existante », mais absente de la base et de `main`) | Avec P4 |
+
+### 7.1 Corrections
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| RES-1 | 2 · Importante | `/reseaux/:id` | Statistiques et posts ne se collectent qu'à la demande : ajouter un relevé automatique quotidien | Maintenant |
+| RES-2 | 2 · Importante | `/reseaux/:id` | Ajouter le journal des appels API et la file des erreurs non classées | Après C1 |
+| RES-3 | 3 · Confort | `/reseaux`, notifications | Notifier quand un compte est à reconnecter | Maintenant |
+
+### 7.2 Corrigé
+
+Aucune correction de ce module n'est appliquée pour l'instant.
+
+### 7.3 Reste à faire
+
+Corrections : 3 restantes sur 3.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| RES-1 | 2 · Importante | `/reseaux/:id` | Maintenant |
+| RES-2 | 2 · Importante | `/reseaux/:id` | Après C1 |
+| RES-3 | 3 · Confort | `/reseaux`, notifications | Maintenant |
+
+Lot C1 : rien n'est commencé.
+
+## 8. Autres modules
+
+| Module | Ce que disent les conceptions | Proposé |
+|---|---|---|
+| Authentification et droits | Complet ; `user_events` proposé | Ajouter le journal des droits ; garder la suppression logique |
+| Média | Complet | Suppression en cascade des variantes (document) |
+| Notifications | `id_social_accounts` évoqué | À valider |
+| Calendrier | Vue calculée | Aucune table |
+| Messagerie | « À explorer » | Garder les 3 tables existantes |
+| Tableau de bord | « À explorer » ; `social_post_statistics` recommandée (document) | Après P4 |
+| Base de connaissances | Pas de tables ; liens prévus depuis la génération | Concevoir avant d'activer l'option du générateur |
+| Activité, Webhooks | « À explorer » ou principe seul | À concevoir |
+
+### 8.1 Corrections : utilisateurs et droits
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| AUT-1 | 2 · Importante | `/profil` | Page « à venir » : permettre de changer son mot de passe, l'API existe déjà | Maintenant |
+| AUT-2 | 3 · Confort | `/utilisateurs`, historique | Le panneau est vide : journaliser les droits (`user_events`) et les afficher | Après ajout de la table |
+
+### 8.2 Corrections : média
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| MED-1 | 2 · Importante | Publications, `/medias` | Aucune variante par réseau n'est créée : les générer et les montrer | Avec P3 et P4 |
+| MED-2 | 3 · Confort | Base | Supprimer les variantes avec leur média (cascade) | Maintenant |
+
+### 8.3 Corrections : notifications
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| NOT-1 | 2 · Importante | `/notifications` | Seul le module Publications en émet : ajouter webinaires, comptes à reconnecter et messages | Selon les modules |
+
+### 8.4 Corrections : calendrier
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| CAL-1 | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | Maintenant |
+| CAL-2 | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | Maintenant |
+
+### 8.5 Corrections : messagerie
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| MSG-1 | 2 · Importante | `/messages` | Écran à données fictives, boutons sans action et aucune API alors que les tables existent : signaler la démo, puis créer le module | Maintenant |
+
+### 8.6 Corrections : tableau de bord et menu
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| TDB-1 | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | Maintenant |
+| TDB-2 | 2 · Importante | Menu latéral | Les compteurs sont écrits en dur (publications, calendrier, messages, réseaux, modèles IA, utilisateurs) : les calculer ou les retirer | Maintenant |
+
+### 8.7 Corrections : activité, paramètres, connaissances, webhooks
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| ACT-1 | 3 · Confort | `/historique` | Page « à venir » : concevoir le fil d'activité | Après conception |
+| SET-1 | 3 · Confort | `/parametres` | Page « à venir » : définir son contenu | Après conception |
+| RAG-1 | 3 · Confort | Aucune page | Créer le dépôt des documents de référence. Les webhooks n'ont pas d'écran à corriger | Après conception |
+
+### 8.8 Corrigé
+
+Aucune correction de ce module n'est appliquée pour l'instant.
+
+### 8.9 Reste à faire
+
+Corrections : 13 restantes sur 13.
+
+| N° | Priorité | Page | Possible |
+|---|---|---|---|
+| CAL-1 | 1 · Critique | `/calendrier` | Maintenant |
+| TDB-1 | 1 · Critique | `/tableau-de-bord` | Maintenant |
+| AUT-1 | 2 · Importante | `/profil` | Maintenant |
+| MED-1 | 2 · Importante | Publications, `/medias` | Avec P3 et P4 |
+| NOT-1 | 2 · Importante | `/notifications` | Selon les modules |
+| MSG-1 | 2 · Importante | `/messages` | Maintenant |
+| TDB-2 | 2 · Importante | Menu latéral | Maintenant |
+| AUT-2 | 3 · Confort | `/utilisateurs`, historique | Après ajout de la table |
+| MED-2 | 3 · Confort | Base | Maintenant |
+| CAL-2 | 3 · Confort | `/calendrier`, panneau | Maintenant |
+| ACT-1 | 3 · Confort | `/historique` | Après conception |
+| SET-1 | 3 · Confort | `/parametres` | Après conception |
+| RAG-1 | 3 · Confort | Aucune page | Après conception |
+
+Conceptions encore « à explorer » ou à valider : notifications, messagerie, tableau de bord, base de connaissances, activité et webhooks (voir le tableau de ce chapitre).
+
+## 9. Décisions à prendre
+
+| N° | Question | Proposé |
+|---|---|---|
+| D1 | Modèles IA : conception ou catalogue OpenRouter ? | Garder OpenRouter ; ajouter `ai_task_types` ; pas d'`ai_providers` |
+| D2 | Prompts : adopter les prompts système séparés des gabarits ? | Oui, avec reprise des 9 prompts |
+| D3 | Variable sans valeur | Obligatoire : bloquer ; facultative : laisser vide |
+| D4 | Valeurs des tons et des angles | Tons de la conception (« drôle » devient « enjoué ») ; angles actuels |
+| D5 | Droit nécessaire pour générer | `create_publications` |
+| D6 | Visuel que R2 n'a pas pu enregistrer | Échec signalé : `id_media` est obligatoire |
+| D7 | Brouillon, titre et commentaire de publication | Les garder en plus de la conception |
+| D8 | Envoi réel et annulation avant envoi | Envoi au lot P4 ; annulation incluse |
+| D9 | Noms des webinaires et des newsletters | Garder les noms actuels |
+| D10 | Annuaire d'intervenants | Le garder |
+| D11 | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
+
+## Annexe : les 82 tables de la conception
+
+### Authentification et droits
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `users` | Validé | même nom | En place |
+| `user_permissions` | Validé | même nom | En place |
+| `permissions` | Validé | même nom | En place |
+| `refresh_tokens` | Validé | même nom | En place |
+
+### Média
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `media` | Validé | même nom | En place |
+| `media_variants` | Validé | même nom | En place |
+| `media_references` | Validé | même nom | En place |
+| `media_reference_natures` | Validé | même nom | En place |
+
+### Modèles IA, prompts et génération
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `ai_providers` | À valider | absente | Reportée (D1) |
+| `ai_task_types` | À valider | absente | S1 |
+| `ai_models` | À valider | même nom | Adapter (D1) |
+| `ai_system_prompts` | À valider | `ai_prompts` | I1 |
+| `ai_system_prompt_versions` | À valider | `ai_prompts` | I1 |
+| `languages` | Validé | absente | S1 |
+| `generation_object_types` | Validé | absente | G1 |
+| `ai_prompt_templates` | À valider | `ai_prompts` | I1 |
+| `ai_prompt_template_versions` | À valider | `ai_prompts` | I1 |
+| `publication_types` | À valider | absente | S1 |
+| `generation_requests` | Validé | absente | G2 |
+| `tones` | Validé | absente | G1 |
+| `generation_request_media_references` | Validé | absente | G2 |
+| `generation_runs` | À valider | absente | G2 |
+| `generation_run_statuses` | Validé | absente | G1 |
+| `generation_run_rag_sources` | À valider | absente | G2 |
+| `generation_request_platforms` | Validé | absente | G2 |
+| `generation_proposals` | À valider | absente | G2 |
+| `generation_text_angles` | Validé | absente | G1 |
+| `generation_visuals` | À valider | absente | G2 |
+
+### Publications
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `publications` | Validé | même nom | P1 |
+| `publication_media` | Validé | même nom | P1 |
+| `publication_targets` | Validé | même nom | P1 |
+| `formats` | Validé | même nom | S1 |
+| `social_platform_formats` | Validé | `platform_formats` | S1 |
+| `format_mappings` | Existant | absente | C1 |
+| `publication_statuses` | Validé | même nom | P1 |
+| `publication_event_types` | Validé | même nom | P1 |
+| `history_publications` | Validé | même nom | P1 |
+| `history_publication_targets` | Validé | même nom | P1 |
+| `delivery_statuses` | Validé | même nom | P1 |
+| `delivery_event_types` | Validé | même nom | P1 |
+
+### Réseaux, connecteurs, outils tiers
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `social_platforms` | Validé | même nom | En place |
+| `social_account_statuses` | Validé | même nom | En place |
+| `social_account_error_causes` | Validé | même nom | En place |
+| `social_accounts` | Validé | même nom | En place |
+| `social_account_tokens` | Validé | même nom | En place |
+| `social_account_unknown_errors` | À valider | absente | C1 |
+| `tools_platforms` | À valider | absente | S1 |
+| `social_posts` | Validé | même nom | En place |
+| `social_account_statistics` | Validé | même nom | En place |
+| `social_account_statistic_values` | Validé | même nom | En place |
+| `social_account_statistic_types` | Validé | même nom | En place |
+| `social_platform_statistic_types` | Validé | même nom | En place |
+| `social_account_syncs` | Validé | même nom | En place |
+| `social_api_calls` | À valider | absente | C1 |
+
+### Webinaires
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `meeting_types` | Validé | `webinar_types` | W1 |
+| `meeting_statuses` | Validé | `webinar_statuses` | Gardé tel quel |
+| `meeting_theme_categories` | Validé | `webinar_categories` | W1 |
+| `registration_sources` | Validé | absente | W1 |
+| `meeting_resource_types` | Validé | absente | W2 |
+| `meeting_publication_types` | Validé | `webinar_publication_types` | Gardé tel quel |
+| `meetings` | Validé | `webinars` | W1 |
+| `history_meetings` | Validé | absente | W1 |
+| `meeting_category_multiple` | Validé | `webinar_category_links` | Gardé tel quel |
+| `meeting_platform_links` | Validé | `webinars` | Gardé tel quel |
+| `meeting_registrations` | Validé | `webinar_registrations` | W1 |
+| `meeting_recordings` | Validé | absente | W2 |
+| `meeting_resources` | Validé | absente | W2 |
+| `meeting_speakers` | Validé | même nom | Gardé tel quel |
+| `meeting_speaker_media` | Validé | `meeting_speakers` | Gardé tel quel |
+| `meeting_publications` | Validé | `webinar_publication_links` | W3 |
+| `meeting_statistics` | Validé | absente | W4 |
+| `meeting_statistic_values` | Validé | absente | W4 |
+| `meeting_statistic_types` | Validé | absente | W4 |
+
+### Newsletters
+
+| Table cible | Statut dans la conception | En base | Lot |
+|---|---|---|---|
+| `newsletter_reminder_schedules` | Validé | absente | N2 |
+| `newsletter_template_categories` | Validé | `mail_categories` | Gardé tel quel |
+| `newsletter_batch_statuses` | Validé | `newsletter_send_statuses` | N1 |
+| `newsletter_templates` | Validé | `mail_templates` | N1 |
+| `newsletter_template_versions` | Validé | `mail_template_versions` | N1 |
+| `newsletter_template_version_texts` | Validé | absente | N1 |
+| `newsletter_batches` | Validé | `newsletter_sends` | N2 |
+| `newsletter_batch_recipients` | Validé | `newsletter_send_recipients` | N3 |
+| `history_newsletter_batches` | Validé | absente | N1 |

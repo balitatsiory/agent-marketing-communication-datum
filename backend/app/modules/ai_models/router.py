@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.core.deps import SessionDep
 from app.core.storage import Stockage, get_stockage
 from app.modules.ai_models import service
-from app.modules.ai_models.constants import MANAGE_AI_MODELS
+from app.modules.ai_models.constants import CREATE_PUBLICATIONS, MANAGE_AI_MODELS
 from app.modules.ai_models.schemas import (
     AiModelRead,
     AiModelsSyncRead,
@@ -44,6 +44,8 @@ from app.modules.users.models import User
 router = APIRouter(prefix="/openrouter", tags=["modeles-ia-openrouter"])
 
 GestionnaireIA = Annotated[User, Depends(require(MANAGE_AI_MODELS))]
+# Générer des publications demande le droit de les rédiger (décision D5).
+Redacteur = Annotated[User, Depends(require(CREATE_PUBLICATIONS))]
 
 
 @router.get(
@@ -438,7 +440,7 @@ async def supprimer_prompt(
 )
 async def obtenir_contexte_generation(
     session: SessionDep,
-    _: CurrentUser,
+    _: Redacteur,
     language: str = Query("Français", max_length=40, description="Langue du contenu."),
 ) -> PublicationGenerationContextRead:
     return await service.obtenir_contexte_generation_publication(session, language)
@@ -452,7 +454,7 @@ async def obtenir_contexte_generation(
 async def generer_textes_publication(
     corps: PublicationTextGenerationRequest,
     session: SessionDep,
-    par: CurrentUser,
+    par: Redacteur,
 ) -> PublicationTextGenerationResponse:
     return await service.generer_textes_publication(session, corps, par)
 
@@ -465,7 +467,7 @@ async def generer_textes_publication(
 async def generer_visuel_publication(
     corps: PublicationVisualGenerationRequest,
     session: SessionDep,
-    par: CurrentUser,
+    par: Redacteur,
     stockage: Stockage = Depends(get_stockage),
 ) -> PublicationVisualGenerationResponse:
     return await service.generer_visuel_publication(session, corps, par, stockage=stockage)

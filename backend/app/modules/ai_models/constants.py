@@ -1,6 +1,8 @@
 """Constantes du module Modèles IA (OpenRouter)."""
 
 MANAGE_AI_MODELS = "manage_ai_models"
+# Droit nécessaire pour générer des publications (décision D5).
+CREATE_PUBLICATIONS = "create_publications"
 
 KEY_KIND_MANAGEMENT = "management"
 KEY_KIND_STANDARD = "standard"

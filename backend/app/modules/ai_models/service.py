@@ -28,6 +28,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.security import decrypt_token, encrypt_token
 from app.core.storage import Stockage
@@ -94,10 +95,12 @@ from app.modules.ai_models.schemas import (
     PublicationTextProposalRead,
     PublicationVisualGenerationRequest,
     PublicationVisualGenerationResponse,
+    PublicationVisualPreviewResponse,
     LanguageRead,
     MediaNatureRead,
     PublicationTypeRead,
 )
+from app.modules.media.images import dimensions as dimensions_image
 from app.modules.media.models import Media, MediaReference, MediaReferenceNature
 from app.modules.referentials import service as referentials_service
 from app.modules.referentials.service import Language, PublicationType
@@ -2620,6 +2623,10 @@ async def generer_textes_publication(
             else f"Produis entre {h_min} et {h_max} hashtags pertinents commençant par #."
         )
     )
+    if donnees.angle_instructions:
+        consigne_json += "\nConsignes par angle :\n" + "\n".join(
+            f"- {angle} : {consigne}" for angle, consigne in donnees.angle_instructions.items()
+        )
     if donnees.run_number > 1:
         consigne_json += (
             f"\nCeci est le lot de régénération n°{donnees.run_number} : propose des accroches, "
@@ -2635,6 +2642,11 @@ async def generer_textes_publication(
         "reseaux": ", ".join(_NETWORK_LABELS_FR.get(r, r) for r in reseaux),
         "hashtags_min": str(h_min),
         "hashtags_max": str(h_max),
+    }
+    # Les variables du brief (formation, date, lien...) complètent celles du service.
+    variables_tpl = {
+        **variables_tpl,
+        **{nom: valeur for nom, valeur in donnees.extra_variables.items() if valeur.strip()},
     }
     system_base, non_remplies = _interpoler_gabarit(system_base, variables_tpl)
     if tpl_prompt is not None:
@@ -2775,6 +2787,12 @@ async def generer_textes_publication(
         cost_usd = 0.0
 
     return PublicationTextGenerationResponse(
+        system_prompt_text=str(messages[0]["content"]),
+        user_prompt_text=str(messages[1]["content"]),
+        prompt_tokens=prompt_tok,
+        completion_tokens=comp_tok,
+        id_ai_prompts_system=sys_prompt.id_ai_prompts if sys_prompt else None,
+        id_ai_prompts_template=tpl_prompt.id_ai_prompts if tpl_prompt else None,
         run_number=donnees.run_number,
         model_id=effective_model_id,
         model_name=effective_model_name,
@@ -2795,10 +2813,20 @@ async def _stocker_image_publication(
     raw_src: str,
     display_name: str,
     par: User,
-) -> tuple[str, str | None, int | None]:
-    """Dépose l'image générée dans R2 sous `publications-generees/` et crée son entrée `Media`."""
+) -> tuple[str, str, int, int | None, int | None]:
+    """Dépose l'image générée sous `publications-generees/` et crée son entrée `Media`.
+
+    Une image qu'on ne sait pas enregistrer n'est pas rendue : sans fichier dans la
+    Médiathèque il n'y a pas de visuel (décision D6), et l'utilisateur en est averti.
+    Renvoie l'adresse publique, la clé de stockage, l'identifiant du média, la
+    largeur et la hauteur (vides si l'image ne se laisse pas mesurer).
+    """
     if stockage is None:
-        return raw_src, None, None
+        raise ApiError(
+            "image_storage_unavailable",
+            "Le stockage des images n'est pas configuré : le visuel n'a pas été enregistré.",
+            503,
+        )
 
     octets: bytes | None = None
     mime = "image/png"
@@ -2808,9 +2836,11 @@ async def _stocker_image_publication(
         mime = match.group(1).lower()
         try:
             octets = base64.b64decode(match.group(2))
-        except Exception:
+        except Exception as erreur:
             logger.warning("Décodage base64 impossible pour l'image générée.")
-            return raw_src, None, None
+            raise ApiError(
+                "image_unreadable", "L'image reçue du modèle est illisible.", 502
+            ) from erreur
     elif raw_src.startswith(("http://", "https://")):
         try:
             async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
@@ -2820,12 +2850,16 @@ async def _stocker_image_publication(
                     ct = rep.headers.get("content-type", "").split(";")[0].strip().lower()
                     if ct in _MIME_TO_EXT:
                         mime = ct
-        except Exception:
+        except Exception as erreur:
             logger.warning("Téléchargement impossible pour l'image générée %s", raw_src[:120])
-            return raw_src, None, None
+            raise ApiError(
+                "image_download_failed",
+                "L'image générée n'a pas pu être téléchargée : le visuel n'a pas été enregistré.",
+                502,
+            ) from erreur
 
     if not octets:
-        return raw_src, None, None
+        raise ApiError("image_unreadable", "L'image reçue du modèle est vide ou illisible.", 502)
 
     ext = _MIME_TO_EXT.get(mime, "png")
     maintenant = datetime.now(UTC)
@@ -2834,9 +2868,22 @@ async def _stocker_image_publication(
     try:
         await stockage.deposer(cle, io.BytesIO(octets), mime)
         url_pub = stockage.url_publique(cle)
+    except Exception as erreur:
+        logger.exception("Échec du dépôt de l'image générée sous %s", cle)
+        raise ApiError(
+            "image_storage_failed",
+            "Le dépôt de l'image dans le stockage a échoué : le visuel n'a pas été enregistré. "
+            "Réessayez.",
+            502,
+        ) from erreur
+
+    largeur: int | None = None
+    hauteur: int | None = None
+    try:
+        largeur, hauteur = dimensions_image(octets, get_settings().MEDIA_MAX_PIXELS)
     except Exception:
-        logger.exception("Échec du dépôt R2 de l'image générée sous %s", cle)
-        return raw_src, None, None
+        # Une image qu'on ne sait pas mesurer reste utilisable ; seules ses dimensions manquent.
+        logger.warning("Dimensions illisibles pour l'image générée %s", cle)
 
     media = Media(
         storage_key=cle,
@@ -2844,25 +2891,46 @@ async def _stocker_image_publication(
         source="generated",
         display_name=display_name[:255],
         size_bytes=len(octets),
-        width=None,
-        height=None,
+        width=largeur,
+        height=hauteur,
         id_users_created_by=par.id_users,
     )
     session.add(media)
     await session.commit()
     await session.refresh(media)
-    return url_pub, cle, media.id_media
+    return url_pub, cle, media.id_media, largeur, hauteur
 
 
-async def generer_visuel_publication(
+@dataclass(frozen=True)
+class _VisuelPrepare:
+    """Tout ce qu'il faut pour appeler le modèle d'image, ou pour le montrer."""
+
+    key_row: OpenRouterApiKey | None
+    key_source: str | None
+    modele: AiModel | None
+    effective_model_id: str
+    effective_model_name: str
+    effective_effort: str | None
+    sys_prompt: AiPrompt | None
+    tpl_prompt: AiPrompt | None
+    messages: list[dict[str, Any]]
+    system_text: str
+    user_text: str
+    image_count: int
+    reference_notes: list[str]
+    non_remplies: list[str]
+
+
+async def _preparer_visuel(
     session: AsyncSession,
     donnees: PublicationVisualGenerationRequest,
-    par: User,
-    stockage: Stockage | None = None,
-) -> PublicationVisualGenerationResponse:
-    """Génère ou retouche un visuel de publication via OpenRouter + stockage R2 + table Media."""
+    stockage: Stockage | None,
+    *,
+    exiger_cle: bool,
+) -> _VisuelPrepare:
+    """Compose la requête d'image : modèle, prompts remplis, médias de référence."""
     key_row, key_source = await _get_active_generation_key(session)
-    if key_row is None or key_source is None:
+    if exiger_cle and (key_row is None or key_source is None):
         raise ApiError(
             "openrouter_key_missing",
             "Aucune clé OpenRouter active n'est configurée. Rendez-vous dans Modèles IA v2.",
@@ -2927,6 +2995,7 @@ async def generer_visuel_publication(
         "style_visuel": donnees.visual_description or "moderne et professionnel",
         "format": donnees.format,
         "langue": donnees.language,
+        **{nom: valeur for nom, valeur in donnees.extra_variables.items() if valeur.strip()},
     }
     system_base, non_remplies = _interpoler_gabarit(
         sys_prompt.content
@@ -3032,17 +3101,71 @@ async def generer_visuel_publication(
         logger.info("Génération d'image, variables non remplies : %s", ", ".join(non_remplies))
         system_blocks.append(_CONSIGNE_VARIABLES_NON_REMPLIES)
 
-    messages = [
-        {"role": "system", "content": "\n\n".join(system_blocks)},
+    system_text = "\n\n".join(system_blocks)
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": system_text},
         user_msg,
     ]
+    return _VisuelPrepare(
+        key_row=key_row,
+        key_source=key_source,
+        modele=modele,
+        effective_model_id=effective_model_id,
+        effective_model_name=effective_model_name,
+        effective_effort=effective_effort,
+        sys_prompt=sys_prompt,
+        tpl_prompt=tpl_prompt,
+        messages=messages,
+        system_text=system_text,
+        user_text=user_text,
+        image_count=len(image_inputs),
+        reference_notes=ref_notes,
+        non_remplies=non_remplies,
+    )
+
+
+async def apercu_visuel_publication(
+    session: AsyncSession,
+    donnees: PublicationVisualGenerationRequest,
+    stockage: Stockage | None = None,
+) -> PublicationVisualPreviewResponse:
+    """Montre le prompt et le modèle d'une génération de visuel, sans appeler l'IA."""
+    prep = await _preparer_visuel(session, donnees, stockage, exiger_cle=False)
+    return PublicationVisualPreviewResponse(
+        system_prompt_text=prep.system_text,
+        user_prompt_text=prep.user_text,
+        model_id=prep.effective_model_id,
+        model_name=prep.effective_model_name,
+        reasoning_effort=prep.effective_effort,  # type: ignore[arg-type]
+        system_prompt_label=_prompt_label(prep.sys_prompt),
+        template_prompt_label=_prompt_label(prep.tpl_prompt),
+        reference_notes=prep.reference_notes,
+        image_count=prep.image_count,
+        unfilled_variables=prep.non_remplies,
+        has_api_key=prep.key_row is not None,
+    )
+
+
+async def generer_visuel_publication(
+    session: AsyncSession,
+    donnees: PublicationVisualGenerationRequest,
+    par: User,
+    stockage: Stockage | None = None,
+) -> PublicationVisualGenerationResponse:
+    """Génère ou retouche un visuel de publication via OpenRouter + stockage R2 + table Media."""
+    prep = await _preparer_visuel(session, donnees, stockage, exiger_cle=True)
+    key_row, key_source = prep.key_row, prep.key_source
+    assert key_row is not None and key_source is not None  # garanti par exiger_cle
+    modele, effective_model_id = prep.modele, prep.effective_model_id
+    effective_model_name, effective_effort = prep.effective_model_name, prep.effective_effort
+    sys_prompt, tpl_prompt = prep.sys_prompt, prep.tpl_prompt
 
     api_key = decrypt_token(key_row.api_key_encrypted)
     debut = time.perf_counter()
     corps = await openrouter_client.run_chat_completion(
         api_key,
         model=effective_model_id,
-        messages=messages,
+        messages=prep.messages,
         temperature=0.6,
         reasoning_effort=effective_effort,
         request_image_output=True,
@@ -3070,7 +3193,7 @@ async def generer_visuel_publication(
 
     prefix_nom = "Retouche" if donnees.mode == "retouch" else "Visuel"
     display_name = f"{prefix_nom} IA — {donnees.subject[:80]}"
-    image_url, storage_key, id_media = await _stocker_image_publication(
+    image_url, storage_key, id_media, largeur, hauteur = await _stocker_image_publication(
         session, stockage, raw_images[0], display_name, par
     )
 
@@ -3110,4 +3233,12 @@ async def generer_visuel_publication(
         key_source=key_source,  # type: ignore[arg-type]
         latency_ms=latence,
         cost_usd=cost_usd,
+        width=largeur,
+        height=hauteur,
+        prompt_tokens=_to_int((usage or {}).get("prompt_tokens")),
+        completion_tokens=_to_int((usage or {}).get("completion_tokens")),
+        system_prompt_text=prep.system_text,
+        user_prompt_text=prep.user_text,
+        id_ai_prompts_system=sys_prompt.id_ai_prompts if sys_prompt else None,
+        id_ai_prompts_template=tpl_prompt.id_ai_prompts if tpl_prompt else None,
     )
