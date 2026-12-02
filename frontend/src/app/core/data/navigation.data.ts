@@ -24,10 +24,10 @@ export const NAVIGATION: readonly NavigationEntry[] = [
     label: 'Publier',
     icon: 'megaphone',
     items: [
-      { kind: 'link', key: 'compose', label: 'Créer une publication', icon: 'pencil', route: '/publications/nouvelle' },
+      { kind: 'link', key: 'compose', label: 'Créer une publication', icon: 'pencil', route: '/publications/nouvelle', requiresPermission: 'create_publications' },
       { kind: 'link', key: 'generate', label: 'Générer une publication', icon: 'sparkle', route: '/publications/generer', requiresPermission: 'create_publications' },
       { kind: 'link', key: 'generations', label: 'Historique des générations', icon: 'clock', route: '/publications/generations', requiresPermission: 'create_publications' },
-      { kind: 'link', key: 'publications', label: 'Publications', icon: 'files', route: '/publications', count: '24' },
+      { kind: 'link', key: 'publications', label: 'Publications', icon: 'files', route: '/publications' },
       { kind: 'link', key: 'media', label: 'Médiathèque', icon: 'image', route: '/medias', requiresPermission: 'manage_media' },
       { kind: 'link', key: 'media-references', label: 'Médias de référence', icon: 'image', route: '/medias-de-reference', requiresPermission: 'manage_media_reference' },
     ],

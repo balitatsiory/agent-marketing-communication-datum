@@ -3,10 +3,12 @@
     30 derniers jours
     <app-icon name="chevron" size="sm" />
   </button>
-  <a class="btn btn-primary" routerLink="/publications/nouvelle">
-    <app-icon name="plus" size="sm" />
-    Créer une publication
-  </a>
+  @if (canCreate()) {
+    <a class="btn btn-primary" routerLink="/publications/nouvelle">
+      <app-icon name="plus" size="sm" />
+      Créer une publication
+    </a>
+  }
 </app-topbar>
 
 <div class="page">

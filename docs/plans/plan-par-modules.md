@@ -3,8 +3,10 @@
 **Mise à jour du 02/12.** Les corrections IA-1, IA-2, IA-5 et IA-6 sont fusionnées
 ([PR 44](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/44), migration `0017`).
 Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits et testés sur la branche
-`claude/generation-historique` (non fusionnée), avec la migration `0018`. Rien d'autre n'est codé. Les points marqués « proposé »
-attendent votre validation. ✅ marque une correction appliquée.
+`claude/generation-historique` (fusionnée avec la [PR 45](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/45)),
+avec la migration `0018`. Les corrections PUB-1 à PUB-10 sont écrites et testées sur la branche
+`claude/publications-corrections` (non fusionnée), avec la migration `0019`. Rien d'autre n'est codé.
+Les points marqués « proposé » attendent votre validation. ✅ marque une correction appliquée.
 
 ## Sources
 
@@ -62,25 +64,25 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Quatorze corrections sont appliquées (✅) : quatre le 01/12, dix le 02/12. Les
+« Reste à faire ». Vingt-quatre corrections sont appliquées (✅) : quatre le 01/12, vingt le 02/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
 
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
-| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 3 | 8 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 7 | 24 |
+| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 8 | 3 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 12 | 19 |
 | 3 · Confort | Finition et nettoyage | 17 | 4 | 13 |
-| **Total** | | **59** | **14** | **45** |
+| **Total** | | **59** | **24** | **35** |
 
 Ordre conseillé pour la priorité 1 :
 
 | Rang | Objet | Corrections |
 |---|---|---|
-| 1 | Droits, validation et envois | PUB-1, PUB-2, NL-1 |
-| 2 | Travail perdu ou faussé | PUB-3, PUB-5, GEN-2 ✅, IA-1 ✅ |
-| 3 | Affichages trompeurs | PUB-4, GEN-1 ✅, CAL-1, TDB-1 |
+| 1 | Droits, validation et envois | PUB-1 ✅, PUB-2 ✅, NL-1 |
+| 2 | Travail perdu ou faussé | PUB-3 ✅, PUB-5 ✅, GEN-2 ✅, IA-1 ✅ |
+| 3 | Affichages trompeurs | PUB-4 ✅, GEN-1 ✅, CAL-1, TDB-1 |
 
 ## 0. Préalables
 
@@ -360,7 +362,8 @@ Ce qui n'a pas été fait du lot G, volontairement :
 - **Routes sans état** `/openrouter/generation/texts` et `/visual` : protégées mais plus utilisées par
   l'écran ; à retirer quand plus aucun script ne les appelle.
 - **Variantes** : les trois visuels partent l'un après l'autre, pas en parallèle.
-- **Hors module** : les routes d'écriture de Publications ne contrôlent toujours pas les droits (PUB-1).
+- **Hors module** : les routes d'écriture de Publications contrôlent désormais les droits (PUB-1 ✅,
+  branche `claude/publications-corrections`).
 
 ## 4. Publications
 
@@ -446,39 +449,60 @@ vérifier ailleurs avant P5.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| PUB-1 | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | Maintenant |
-| PUB-2 | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | Maintenant |
-| PUB-3 | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | Maintenant ; définitif avec P3 |
-| PUB-4 | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | Message : maintenant ; envoi réel : P4 |
-| PUB-5 | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | Maintenant ; lien définitif en W3 |
-| PUB-6 | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | Liste : maintenant ; cibles : P3 |
-| PUB-7 | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | Maintenant |
-| PUB-8 | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | Maintenant ; par cible après P2 |
-| PUB-9 | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | Après P3 |
-| PUB-10 | 2 · Importante | Programmation | Aucune tâche n'envoie les publications à l'heure prévue | P4 |
+| PUB-1 ✅ | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : droits exigés sur chaque route d'écriture, boutons masqués selon `allowed_actions` |
+| PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
+| PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) attend P3 |
+| PUB-4 ✅ | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | ✅ Appliquée le 02/12 : plus aucun message « publiée » sans envoi ; l'écran dit ce qui s'est passé (envoi activé ou non) |
+| PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; le lien définitif attend W3 |
+| PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte attendent P3 |
+| PUB-7 ✅ | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | ✅ Appliquée le 02/12 : date future exigée à l'écran et dans l'API ; la date par défaut est demain |
+| PUB-8 ✅ | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | ✅ Appliquée le 02/12 : retrait de la publication entière, avec motif ; le retrait par cible attend P2 |
+| PUB-9 ✅ | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | ✅ Appliquée le 02/12 : médias, réseaux, date, légende par réseau, événement et format se modifient (ajouter un fichier demande le droit `manage_media`) |
+| PUB-10 ✅ | 2 · Importante | Programmation | Aucune tâche n'envoie les publications à l'heure prévue | ✅ Appliquée le 02/12 : une boucle envoie les publications échues ; désactivée par défaut, Facebook seul |
 
 ### 4.7 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+Les dix corrections PUB-1 à PUB-10. Branche `claude/publications-corrections`, migration `0019`.
+Détail : [le rapport](rapport-publications.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| PUB-1 ✅ | Créer et modifier demandent `create_publications` (auteur seulement), relire et demander une correction `review_publications`, approuver `review_publications` et ne pas être l'auteur (sauf `validate_own_publications`), programmer, envoyer, relancer `publish_publications`, commenter `read_publications`. L'import demande `publish_publications`. Le serveur renvoie `allowed_actions` : l'écran n'affiche que les boutons permis, la route et le menu « Créer une publication » sont protégés |
+| PUB-2 ✅ | Modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation, avec une ligne « modifiée » au journal. Changer seulement la date reste possible pour qui a le droit de programmer |
+| PUB-3 ✅ | Les fichiers sont déposés dans la Médiathèque à l'envoi ; la publication garde leur `id_media` et le serveur relit nom, genre, taille et dimensions. Un média absent de la Médiathèque est refusé (422) |
+| PUB-4 ✅ | Approuver ne dit « publiée » que si un envoi a réussi. Sans envoi activé, la publication est « approuvée » (ou « programmée » avec une date), avec un bandeau, une note au journal et une notification qui disent que rien n'est parti |
+| PUB-5 ✅ | La liste vient des vrais webinaires ; le choix et le rôle de la publication (promotion, compte rendu, rediffusion, autre) sont enregistrés, et le webinaire reçoit le lien vers la publication une fois envoyée |
+| PUB-6 ✅ | Les réseaux proposés sont ceux qui ont un compte raccordé, avec son nom ; sans compte, l'écran le dit |
+| PUB-7 ✅ | Une date passée est refusée (422) à la création, à la modification, à la soumission et à l'approbation ; l'écran bloque l'envoi, propose demain 09:00 et fixe un minimum |
+| PUB-8 ✅ | « Retirer » abandonne la publication avant son départ (auteur avant approbation, ou droit de programmer) ; les envois en attente sont annulés et l'auteur est prévenu. Une publication déjà publiée ne se retire pas |
+| PUB-9 ✅ | La modification couvre titre, légende, légende par réseau, réseaux, médias, événement lié, validateur et date (effaçable) ; qui ne fait que programmer ne voit que la date |
+| PUB-10 ✅ | Une boucle (`PUBLICATION_SENDING_ENABLED`, désactivée par défaut) envoie à l'heure, réseau par réseau, et passe la publication à « publiée », « partiellement publiée » ou « en échec ». « Relancer l'envoi » remet les échecs en file. Seul Facebook est écrit |
+
+Ajouté en même temps : la table `publication_workflow_deliveries` (un envoi par publication et par
+réseau : état, identifiant et lien du post, erreur, essais), le détail des envois sur la page de la
+publication, et les cinq droits de publication créés par la migration au lieu d'être supposés.
 
 ### 4.8 Reste à faire
 
-Corrections : 10 restantes sur 10.
+Corrections : 0 restante sur 10.
 
-| N° | Priorité | Page | Possible |
-|---|---|---|---|
-| PUB-1 | 1 · Critique | API `/publications` (écritures) | Maintenant |
-| PUB-2 | 1 · Critique | `/publications/:id`, API de modification | Maintenant |
-| PUB-3 | 1 · Critique | `/publications/nouvelle` | Maintenant ; définitif avec P3 |
-| PUB-4 | 1 · Critique | `/publications/:id` | Message : maintenant ; envoi réel : P4 |
-| PUB-5 | 1 · Critique | `/publications/nouvelle`, événement lié | Maintenant ; lien définitif en W3 |
-| PUB-6 | 2 · Importante | `/publications/nouvelle`, réseaux | Liste : maintenant ; cibles : P3 |
-| PUB-7 | 2 · Importante | `/publications/nouvelle`, programmation | Maintenant |
-| PUB-8 | 2 · Importante | `/publications/:id` | Maintenant ; par cible après P2 |
-| PUB-9 | 2 · Importante | `/publications/:id`, modification | Après P3 |
-| PUB-10 | 2 · Importante | Programmation | P4 |
+Ce qui n'a pas été fait du lot P, volontairement :
 
-Lots P1 à P5 : rien n'est commencé.
+- **P1 à P3** : les neuf tables cibles et les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries`
+  en est une première version, par réseau et non par compte. Le lien définitif vers les médias
+  (`publication_media`) et vers les webinaires (W3) reste à faire.
+- **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
+  LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
+- **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
+  processus de l'API ; avec plusieurs processus, le verrouillage de ligne évite les doubles envois.
+- **Dépôt des médias** : il demande le droit `manage_media`. Un auteur qui n'a que `create_publications` ne peut
+  pas joindre de fichier (le message le dit). À trancher : D12 (chapitre 9).
+- **Options** : `/publications/options` demande `create_publications`.
+- **Retrait par cible** et **légende modifiable par cible** : après P2.
+- **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
+  sont masqués sans le droit ; le calendrier et le tableau de bord lisent encore des données fictives (CAL-1, TDB-1).
+
+Lots P1 à P5 : P4 est amorcé (Facebook, sans essai réel) ; le reste n'est pas commencé.
 
 ## 5. Webinaires
 
@@ -722,6 +746,7 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 | D9 | Noms des webinaires et des newsletters | Garder les noms actuels |
 | D10 | Annuaire d'intervenants | Le garder |
 | D11 | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
+| D12 | Droit pour joindre un fichier à une publication | Aujourd'hui `manage_media` (Médiathèque). Proposé : le donner aussi à qui a `create_publications`, ou accorder les deux ensemble |
 
 ## Annexe : les 82 tables de la conception
 

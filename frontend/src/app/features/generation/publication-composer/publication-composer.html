@@ -20,6 +20,16 @@
     </div>
   </div>
 
+  @if (options() && !sendingEnabled()) {
+    <p class="notice is-warn" role="status">
+      <app-icon name="warn" size="sm" />
+      L'envoi vers les réseaux n'est pas activé : une publication approuvée sera prête, mais
+      rien ne partira tant qu'il ne l'est pas.
+    </p>
+  }
+  @if (optionsError(); as message) {
+    <p class="notice is-warn" role="alert"><app-icon name="warn" size="sm" />{{ message }}</p>
+  }
   @if (resetNotice(); as message) {
     <p class="notice is-warn"><app-icon name="warn" size="sm" />{{ message }}</p>
   }
@@ -97,8 +107,14 @@
           }
         </div>
 
+        @if (options() && networks().length === 0) {
+          <p class="fmt-note">
+            Aucun réseau n'est raccordé. Raccordez un compte dans « Réseaux &amp; plateformes »
+            pour pouvoir publier.
+          </p>
+        }
         <div class="plat">
-          @for (network of networks; track network.code) {
+          @for (network of networks(); track network.code) {
             <button
               class="plat-row"
               type="button"
@@ -111,7 +127,7 @@
               <span class="who">
                 <b>{{ network.label }}</b>
                 @if (isNetworkAvailable(network.code)) {
-                  <span>{{ network.accountName }}</span>
+                  <span>{{ accountNames(network.code) }}</span>
                 } @else {
                   <span class="why">{{ networkReason(network.code) }}</span>
                 }
@@ -138,6 +154,11 @@
           <p class="fmt-note">Choisissez un format : il fixe le nombre et la nature des médias.</p>
         } @else if (!wantsMedia()) {
           <p class="fmt-note">Ce format ne porte aucun média. Passez aux légendes.</p>
+        } @else if (!canUploadMedia()) {
+          <p class="fmt-note" role="status">
+            Joindre un fichier demande le droit « manage_media » (Médiathèque), que vous n'avez
+            pas. Choisissez « Texte seul », ou demandez ce droit à un administrateur.
+          </p>
         } @else {
           <input
             #fileInput
@@ -320,8 +341,8 @@
               (ngModelChange)="chooseWebinar($event)"
             >
               <option value="">Aucun événement</option>
-              @for (webinar of webinarOptions(); track webinar.id) {
-                <option [value]="webinar.id">{{ webinarOptionLabel(webinar) }}</option>
+              @for (webinar of webinarOptions(); track webinar.id_webinars) {
+                <option [value]="webinar.id_webinars">{{ webinarOptionLabel(webinar) }}</option>
               }
             </select>
           </div>
@@ -338,8 +359,8 @@
               <option value="">
                 {{ linkedWebinar() ? 'Choisir un type' : "Choisissez d'abord un événement" }}
               </option>
-              @for (type of availableTypes(); track type) {
-                <option [value]="type">{{ typeLabels[type] }}</option>
+              @for (role of availableTypes(); track role.code) {
+                <option [value]="role.code">{{ role.label }}</option>
               }
             </select>
           </div>
@@ -384,6 +405,7 @@
                 class="input"
                 id="scheduled-date"
                 type="date"
+                [attr.min]="minDate"
                 [ngModel]="scheduledDate()"
                 (ngModelChange)="scheduledDate.set($event)"
               />
@@ -623,7 +645,7 @@
                   </div>
                   <div>
                     <dt>Type</dt>
-                    <dd>{{ linkedType() ? typeLabels[linkedType()!] : '—' }}</dd>
+                    <dd>{{ linkedTypeLabel() }}</dd>
                   </div>
                 </dl>
               } @else {
@@ -657,7 +679,13 @@
       </div>
 
       <div class="modal-foot">
-        <span class="num foot-note">Une notification sera envoyée au validateur choisi.</span>
+        <span class="num foot-note">
+          @if (uploadProgress(); as progress) {
+            {{ progress }}
+          } @else {
+            Une notification sera envoyée au validateur choisi. {{ sendingNote() }}
+          }
+        </span>
         <button class="btn" type="button" (click)="closeSummary()">Revenir à l'édition</button>
         <button class="btn btn-primary" type="button" [disabled]="isSending()" (click)="confirmSend()">
           <app-icon name="send" size="sm" />

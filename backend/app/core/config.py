@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     META_APP_ID: str = ""
     META_APP_SECRET: SecretStr | None = None
 
+    # --- envoi des publications ---
+    # Désactivé par défaut : tant qu'il l'est, rien ne part vers les réseaux et
+    # l'interface le dit. Activé, une boucle du serveur envoie les publications
+    # approuvées dont l'heure est venue.
+    PUBLICATION_SENDING_ENABLED: bool = False
+    PUBLICATION_DISPATCH_INTERVAL_SECONDS: int = 60
+
     # --- connecteur Zoom ---
     # Les identifiants des comptes vivent en base, chiffrés. Ces deux adresses
     # ne changent que pour pointer vers un simulateur de Zoom en développement.
@@ -116,6 +123,8 @@ class Settings(BaseSettings):
             raise ValueError("ACCESS_TOKEN_MINUTES doit valoir au moins 1.")
         if self.REFRESH_TOKEN_DAYS < 1:
             raise ValueError("REFRESH_TOKEN_DAYS doit valoir au moins 1.")
+        if self.PUBLICATION_DISPATCH_INTERVAL_SECONDS < 1:
+            raise ValueError("PUBLICATION_DISPATCH_INTERVAL_SECONDS doit valoir au moins 1.")
 
         # Un dépôt qui échouerait faute d'identifiants se verrait au premier
         # fichier envoyé, en pleine utilisation. On le refuse au démarrage.

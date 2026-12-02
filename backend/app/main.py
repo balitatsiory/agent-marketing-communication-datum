@@ -4,7 +4,10 @@ Assemble l'application : réglages, CORS, gestion des erreurs, routeurs, et le
 point de contrôle /health.
 """
 
+import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,7 +16,7 @@ from pydantic import BaseModel
 
 from app.api.v1 import api_v1_router
 from app.core.config import Settings, get_settings
-from app.core.database import check_database
+from app.core.database import SessionFactory, check_database
 from app.core.errors import envelopper_les_erreurs_inattendues, register_error_handlers
 
 logging.basicConfig(
@@ -21,6 +24,9 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+# Temps laissé à un envoi de publication en cours pour finir, à l'arrêt du serveur.
+DELAI_ARRET_ENVOI_SECONDES = 60
 
 DESCRIPTION = """
 API de la plateforme **IAGORA** — agent IA de marketing et communication
@@ -77,7 +83,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Construit l'application. Les tests peuvent passer d'autres réglages."""
     settings = settings or get_settings()
 
+    @asynccontextmanager
+    async def cycle_de_vie(_: FastAPI) -> AsyncIterator[None]:
+        # L'envoi des publications échues ne tourne que s'il est activé : par défaut,
+        # rien ne part vers les réseaux (voir `PUBLICATION_SENDING_ENABLED`).
+        tache: asyncio.Task[None] | None = None
+        arret = asyncio.Event()
+        if settings.PUBLICATION_SENDING_ENABLED and settings.ENVIRONMENT != "test":
+            from app.modules.publications.dispatcher import boucle
+
+            tache = asyncio.create_task(
+                boucle(SessionFactory, settings.PUBLICATION_DISPATCH_INTERVAL_SECONDS, arret)
+            )
+        try:
+            yield
+        finally:
+            if tache is not None:
+                # On laisse finir l'envoi en cours plutôt que de l'interrompre : un envoi
+                # coupé après l'acceptation par le réseau ne serait pas enregistré.
+                arret.set()
+                try:
+                    await asyncio.wait_for(tache, timeout=DELAI_ARRET_ENVOI_SECONDES)
+                except TimeoutError:
+                    logger.warning("Un envoi de publication n'a pas fini à l'arrêt du serveur.")
+                except Exception:
+                    logger.exception("Le répartiteur de publications s'est arrêté en erreur.")
+
     app = FastAPI(
+        lifespan=cycle_de_vie,
         title="IAGORA API",
         version="0.1.0",
         summary="Agent IA de marketing et communication digitale — DATUM Academy.",

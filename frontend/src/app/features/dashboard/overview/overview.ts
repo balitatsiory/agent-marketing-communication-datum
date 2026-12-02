@@ -7,6 +7,7 @@ import { WEBINARS } from '../../../core/data/webinars.data';
 import { Publication } from '../../../core/models/publication';
 import { NETWORK_SERIES_COLORS, SocialNetwork } from '../../../core/models/social-network';
 import { PublicationStore } from '../../../core/services/publication-store';
+import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
@@ -62,6 +63,9 @@ const CHART_PAD_BOTTOM = 18;
 })
 export class Overview {
   private readonly publications = inject(PublicationStore);
+  private readonly session = inject(Session);
+  /** Créer une publication demande son droit : sans lui, le bouton n'est pas proposé. */
+  protected readonly canCreate = computed(() => this.session.has('create_publications'));
 
   protected readonly networks = SOCIAL_NETWORKS;
   protected readonly connectedNetworks = SOCIAL_NETWORKS.filter((network) => network.isConnected);

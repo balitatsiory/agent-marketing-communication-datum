@@ -12,6 +12,7 @@ import {
 import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
 import { SocialNetworkCode } from '../../../core/models/social-network';
 import { NotificationBadgeStore } from '../../../core/services/notification-badge-store';
+import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
@@ -38,6 +39,9 @@ const KNOWN_NETWORKS = new Set<string>(SOCIAL_NETWORKS.map((n) => n.code));
 export class NotificationCenter implements OnInit {
   private readonly api = inject(NotificationsApi);
   private readonly badgeStore = inject(NotificationBadgeStore);
+  private readonly session = inject(Session);
+  /** Créer une publication demande son droit : sans lui, le bouton n'est pas proposé. */
+  protected readonly canCreate = computed(() => this.session.has('create_publications'));
   private readonly router = inject(Router);
 
   protected readonly networks = SOCIAL_NETWORKS;
