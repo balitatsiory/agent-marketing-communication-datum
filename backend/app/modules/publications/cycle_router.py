@@ -1,0 +1,221 @@
+"""Routes du cycle de vie des publications (lot P2), sous `/publications-v2`.
+
+Le préfixe est provisoire : tant que `publication_workflows` existe, `/publications` lui appartient.
+Le lot P3 branche les écrans sur ces routes, le lot P5 retire l'ancien module et reprend le chemin
+`/publications`. Les droits fins (auteur, relecteur, programmeur) sont contrôlés par le service : la
+route n'exige que la connexion, sauf la création.
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+
+from app.core.deps import SessionDep
+from app.core.pagination import Page, PageParams, page_params
+from app.modules.publications import cycle_service as service
+from app.modules.publications.constants import DROIT_CREER
+from app.modules.publications.cycle_schemas import (
+    ApprobationInput,
+    CibleUpdate,
+    CommentaireInput,
+    MotifInput,
+    ProgrammationInput,
+    PublicationCycleCreate,
+    PublicationCycleRead,
+    PublicationCycleSummaryRead,
+    PublicationCycleUpdate,
+    RelanceInput,
+)
+from app.modules.users.deps import CurrentUser, require
+from app.modules.users.models import User
+
+router = APIRouter(prefix="/publications-v2", tags=["publications-v2"])
+
+Params = Annotated[PageParams, Depends(page_params)]
+Redacteur = Annotated[User, Depends(require(DROIT_CREER))]
+
+
+@router.get("", response_model=Page[PublicationCycleSummaryRead], summary="Lister les publications")
+async def lister(
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    params: Params,
+    status_code: Annotated[str | None, Query(alias="status")] = None,
+    mine: Annotated[
+        bool, Query(description="Seulement les publications dont je suis l'auteur.")
+    ] = False,
+) -> Page[PublicationCycleSummaryRead]:
+    return await service.lister(session, utilisateur, params, statut=status_code, miennes=mine)
+
+
+@router.post(
+    "",
+    response_model=PublicationCycleRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Créer une publication (brouillon, ou envoyée à la validation avec `submit`)",
+)
+async def creer(
+    data: PublicationCycleCreate, session: SessionDep, utilisateur: Redacteur
+) -> PublicationCycleRead:
+    return await service.creer(session, data, utilisateur)
+
+
+@router.get(
+    "/{id_publications}", response_model=PublicationCycleRead, summary="Lire une publication"
+)
+async def lire(
+    id_publications: int, session: SessionDep, utilisateur: CurrentUser
+) -> PublicationCycleRead:
+    return await service.lire(session, id_publications, utilisateur)
+
+
+@router.patch(
+    "/{id_publications}",
+    response_model=PublicationCycleRead,
+    summary="Modifier titre, format, médias et comptes (brouillon ou publication à corriger)",
+)
+async def modifier(
+    id_publications: int,
+    data: PublicationCycleUpdate,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationCycleRead:
+    return await service.modifier(session, id_publications, data, utilisateur)
+
+
+@router.patch(
+    "/{id_publications}/targets/{id_publication_targets}",
+    response_model=PublicationCycleRead,
+    summary="Modifier la légende ou la date d'un compte visé, selon l'étape",
+)
+async def modifier_cible(
+    id_publications: int,
+    id_publication_targets: int,
+    data: CibleUpdate,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationCycleRead:
+    return await service.modifier_cible(
+        session, id_publications, id_publication_targets, data, utilisateur
+    )
+
+
+@router.post(
+    "/{id_publications}/submit",
+    response_model=PublicationCycleRead,
+    summary="Envoyer à la validation (première soumission ou nouvelle soumission après correction)",
+)
+async def soumettre(
+    id_publications: int, session: SessionDep, utilisateur: CurrentUser
+) -> PublicationCycleRead:
+    return await service.soumettre(session, id_publications, utilisateur)
+
+
+@router.post(
+    "/{id_publications}/request-changes",
+    response_model=PublicationCycleRead,
+    summary="Demander une correction",
+)
+async def demander_correction(
+    id_publications: int,
+    data: CommentaireInput,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationCycleRead:
+    return await service.demander_correction(session, id_publications, utilisateur, data.comment)
+
+
+@router.post(
+    "/{id_publications}/approve",
+    response_model=PublicationCycleRead,
+    summary="Approuver (409 si la publication a changé depuis la lecture)",
+)
+async def approuver(
+    id_publications: int,
+    data: ApprobationInput,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationCycleRead:
+    return await service.approuver(session, id_publications, utilisateur, data)
+
+
+@router.post(
+    "/{id_publications}/schedule",
+    response_model=PublicationCycleRead,
+    summary="Programmer à la main une publication approuvée",
+)
+async def programmer(
+    id_publications: int,
+    data: ProgrammationInput,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationCycleRead:
+    return await service.programmer(session, id_publications, utilisateur, data)
+
+
+@router.post(
+    "/{id_publications}/cancel",
+    response_model=PublicationCycleRead,
+    summary="Annuler avant l'envoi (définitif)",
+)
+async def annuler(
+    id_publications: int,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    data: MotifInput | None = None,
+) -> PublicationCycleRead:
+    return await service.annuler(
+        session, id_publications, utilisateur, data.comment if data else None
+    )
+
+
+@router.post(
+    "/{id_publications}/targets/{id_publication_targets}/cancel",
+    response_model=PublicationCycleRead,
+    summary="Annuler un seul compte avant l'envoi",
+)
+async def annuler_cible(
+    id_publications: int,
+    id_publication_targets: int,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    data: MotifInput | None = None,
+) -> PublicationCycleRead:
+    return await service.annuler_cible(
+        session,
+        id_publications,
+        id_publication_targets,
+        utilisateur,
+        data.comment if data else None,
+    )
+
+
+@router.post(
+    "/{id_publications}/targets/{id_publication_targets}/retry",
+    response_model=PublicationCycleRead,
+    summary="Relancer un compte en échec",
+)
+async def relancer_cible(
+    id_publications: int,
+    id_publication_targets: int,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    data: RelanceInput | None = None,
+) -> PublicationCycleRead:
+    return await service.relancer_cible(
+        session, id_publications, id_publication_targets, utilisateur, data or RelanceInput()
+    )
+
+
+@router.post(
+    "/{id_publications}/comments",
+    response_model=PublicationCycleRead,
+    summary="Ajouter un commentaire au journal",
+)
+async def commenter(
+    id_publications: int,
+    data: CommentaireInput,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> PublicationCycleRead:
+    return await service.commenter(session, id_publications, utilisateur, data.comment)
