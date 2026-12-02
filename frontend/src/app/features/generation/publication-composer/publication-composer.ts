@@ -12,15 +12,8 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { toApiError } from '../../../core/api/api-error';
 import { MediaApi } from '../../../core/api/media.api';
-import {
-  PublicationCreateInput,
-  PublicationMediaItemDto,
-  PublicationOptionsDto,
-  PublicationsApi,
-  ValidatorOptionDto,
-  WebinarOptionDto,
-  WebinarRoleOptionDto,
-} from '../../../core/api/publications.api';
+import { CycleCreateInput, PublicationsCycleApi } from '../../../core/api/publications-cycle.api';
+import { PublicationOptionsDto, PublicationsApi } from '../../../core/api/publications.api';
 import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
 import { PUBLICATION_FORMAT_LABELS, PublicationFormat } from '../../../core/models/publication';
 import { FormatsStore, MediaKind } from '../../../core/services/formats-store';
@@ -30,9 +23,6 @@ import { SocialNetworkCode } from '../../../core/models/social-network';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
-
-/** Moment d'envoi. */
-type Timing = 'now' | 'scheduled';
 
 /** Un média importé par l'utilisateur. */
 interface MediaItem {
@@ -60,11 +50,6 @@ class DepositError extends Error {}
 
 /** Décalage d'Antananarivo par rapport à GMT, en heures. */
 const LOCAL_UTC_OFFSET = 3;
-
-/** Rôles possibles d'une publication liée à un événement : avant la séance… */
-const UPCOMING_ROLES: readonly string[] = ['promotion', 'other'];
-/** …et après. */
-const PAST_ROLES: readonly string[] = ['summary', 'replay', 'other'];
 
 /** Date du jour à Antananarivo (AAAA-MM-JJ), décalée de `offsetDays` jours. */
 function localToday(offsetDays = 0): string {
@@ -103,6 +88,7 @@ function localToday(offsetDays = 0): string {
 export class PublicationComposer implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly publicationsApi = inject(PublicationsApi);
+  private readonly cycleApi = inject(PublicationsCycleApi);
   private readonly mediaApi = inject(MediaApi);
   private readonly formatsStore = inject(FormatsStore);
   private readonly session = inject(Session);
@@ -114,8 +100,6 @@ export class PublicationComposer implements OnInit {
   private readonly badgeStore = inject(NotificationBadgeStore);
 
   protected readonly title = signal('');
-  protected readonly validators = signal<readonly ValidatorOptionDto[]>([]);
-  protected readonly selectedValidatorId = signal<string>('');
   protected readonly createdPublicationId = signal<number | null>(null);
   protected readonly isSending = signal(false);
   protected readonly sendError = signal<string | null>(null);
@@ -128,10 +112,6 @@ export class PublicationComposer implements OnInit {
   protected readonly uploadProgress = signal<string | null>(null);
 
   ngOnInit(): void {
-    void this.publicationsApi
-      .validators()
-      .then((list) => this.validators.set(list))
-      .catch(() => this.validators.set([]));
     void this.formatsStore.load();
     void this.publicationsApi
       .options()
@@ -522,89 +502,8 @@ export class PublicationComposer implements OnInit {
 
   protected readonly previewCaption = computed(() => this.captionFor(this.previewNetwork()));
 
-  /* ---------- événement lié ---------- */
-
-  /**
-   * Lien facultatif avec un événement — une ligne de `meeting_publications`.
-   *
-   * L'ordre est celui de la décision du 11/11/2026 : on choisit l'événement
-   * d'abord, puis le type de publication. Le type reste grisé tant
-   * qu'aucun événement n'est choisi, et ses valeurs dépendent du statut de
-   * l'événement : promotion avant la séance, compte rendu ou rediffusion après.
-   * La vidéo d'une rediffusion s'importe à l'étape « Médias », comme toute vidéo.
-   */
-  protected readonly webinarOptions = computed<readonly WebinarOptionDto[]>(
-    () => this.options()?.webinars ?? [],
-  );
-  protected readonly linkedWebinarId = signal<number | null>(null);
-  /** Code du rôle (`promotion`, `summary`, `replay`, `other`). */
-  protected readonly linkedType = signal<string | null>(null);
-
-  protected readonly linkedWebinar = computed<WebinarOptionDto | null>(() => {
-    const id = this.linkedWebinarId();
-    return id === null
-      ? null
-      : (this.webinarOptions().find((webinar) => webinar.id_webinars === id) ?? null);
-  });
-
-  /** Valeur de la liste déroulante, qui ne manipule que des chaînes. */
-  protected readonly linkedWebinarKey = computed(() => String(this.linkedWebinarId() ?? ''));
-
-  /** Types de publication permis pour un webinaire : une seule règle, pour la liste comme pour la présélection. */
-  private rolesFor(webinar: WebinarOptionDto | null): readonly WebinarRoleOptionDto[] {
-    if (!webinar) return [];
-    const allowed = webinar.status_code === 'past' ? PAST_ROLES : UPCOMING_ROLES;
-    return (this.options()?.webinar_roles ?? []).filter((role) => allowed.includes(role.code));
-  }
-
-  protected readonly availableTypes = computed<readonly WebinarRoleOptionDto[]>(() =>
-    this.rolesFor(this.linkedWebinar()),
-  );
-
-  protected readonly linkedTypeLabel = computed(
-    () => this.availableTypes().find((role) => role.code === this.linkedType())?.label ?? '—',
-  );
-
-  /** Fragment ajouté au message de confirmation quand un événement est lié. */
-  protected readonly linkedSummary = computed(() => {
-    const webinar = this.linkedWebinar();
-    return webinar && this.linkedType()
-      ? `, liée à « ${webinar.title} » (${this.linkedTypeLabel().toLowerCase()})`
-      : '';
-  });
-
-  protected chooseWebinar(value: string): void {
-    const id = value === '' ? null : Number(value);
-    this.linkedWebinarId.set(id);
-    const webinar =
-      id === null ? null : (this.webinarOptions().find((w) => w.id_webinars === id) ?? null);
-    const types = this.rolesFor(webinar);
-    // Un seul type possible : il est présélectionné. Sinon, l'utilisateur choisit.
-    this.linkedType.set(types.length === 1 ? types[0].code : null);
-  }
-
-  protected chooseType(value: string): void {
-    this.linkedType.set(value === '' ? null : value);
-  }
-
-  protected webinarOptionLabel(webinar: WebinarOptionDto): string {
-    const when = webinar.starts_at
-      ? new Date(webinar.starts_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
-      : 'sans date';
-    const state =
-      webinar.status_code === 'draft'
-        ? ' (brouillon)'
-        : webinar.status_code === 'past'
-          ? ' (passé)'
-          : webinar.status_code === 'cancelled'
-            ? ' (annulé)'
-            : '';
-    return `${webinar.title} — ${when}${state}`;
-  }
-
   /* ---------- programmation et envoi ---------- */
 
-  protected readonly timing = signal<Timing>('scheduled');
   /** Par défaut demain matin : une date passée n'est jamais proposée. */
   protected readonly scheduledDate = signal(localToday(1));
   protected readonly scheduledTime = signal('09:00');
@@ -634,12 +533,7 @@ export class PublicationComposer implements OnInit {
       missing.push('une légende pour chaque réseau');
     }
     if (this.hasCaptionOverLimit()) missing.push('des légendes sous la limite');
-    if (this.linkedWebinarId() !== null && this.linkedType() === null) {
-      missing.push("le type de publication pour l'événement lié");
-    }
-    if (this.timing() === 'scheduled' && !this.isScheduleInFuture()) {
-      missing.push('une date de publication dans le futur');
-    }
+    if (!this.isScheduleInFuture()) missing.push('une date de publication dans le futur');
     return missing;
   });
 
@@ -665,10 +559,9 @@ export class PublicationComposer implements OnInit {
   );
 
   /** Date et heure de programmation, telles que saisies (UTC+3). */
-  protected readonly localSchedule = computed(() => {
-    if (this.timing() === 'now') return 'dès validation';
-    return `${formatDate(this.scheduledDate())} à ${this.scheduledTime()}`;
-  });
+  protected readonly localSchedule = computed(
+    () => `${formatDate(this.scheduledDate())} à ${this.scheduledTime()}`,
+  );
 
   /**
    * La même échéance exprimée en GMT.
@@ -678,7 +571,6 @@ export class PublicationComposer implements OnInit {
    * tôt.
    */
   protected readonly gmtSchedule = computed(() => {
-    if (this.timing() === 'now') return null;
     const [year, month, day] = this.scheduledDate().split('-').map(Number);
     const [hour, minute] = this.scheduledTime().split(':').map(Number);
     if ([year, month, day, hour, minute].some(Number.isNaN)) return null;
@@ -707,13 +599,12 @@ export class PublicationComposer implements OnInit {
     this.sendError.set(null);
     this.draftMessage.set(null);
     try {
-      const created = await this.publicationsApi.create(await this.buildPayload(true));
+      const created = await this.cycleApi.create(await this.buildPayload(true));
       this.isSummaryOpen.set(false);
       this.createdPublicationId.set(created.id_publications);
       const networks = this.selectedNetworkLabels().join(', ');
-      const when = this.timing() === 'now' ? 'dès validation' : this.localSchedule();
       this.successMessage.set(
-        `Publication « ${created.title} » envoyée à la validation pour ${networks}, départ ${when}${this.linkedSummary()}. Le validateur a reçu une notification. Rien n'est publié avant son approbation. ${this.sendingNote()}`,
+        `Publication « ${created.title} » envoyée à la validation pour ${networks}, départ ${this.localSchedule()}. Les personnes qui relisent ont reçu une notification. Rien n'est publié avant l'approbation. ${this.sendingNote()}`,
       );
       void this.badgeStore.refresh();
     } catch (error) {
@@ -735,12 +626,8 @@ export class PublicationComposer implements OnInit {
       this.draftMessage.set('Choisissez au moins un réseau avant d’enregistrer le brouillon.');
       return;
     }
-    if (this.timing() === 'scheduled' && !this.isScheduleInFuture()) {
+    if (!this.isScheduleInFuture()) {
       this.draftMessage.set('Choisissez une date de publication dans le futur.');
-      return;
-    }
-    if (this.linkedWebinarId() !== null && this.linkedType() === null) {
-      this.draftMessage.set("Choisissez le type de publication pour l'événement lié.");
       return;
     }
 
@@ -748,7 +635,7 @@ export class PublicationComposer implements OnInit {
     this.sendError.set(null);
     this.successMessage.set(null);
     try {
-      const created = await this.publicationsApi.create(await this.buildPayload(false, format));
+      const created = await this.cycleApi.create(await this.buildPayload(false, format));
       this.createdPublicationId.set(created.id_publications);
       this.draftMessage.set(`Brouillon « ${created.title} » enregistré.`);
     } catch (error) {
@@ -775,7 +662,7 @@ export class PublicationComposer implements OnInit {
    * Un fichier déjà déposé garde son identifiant : réessayer après une erreur ne le
    * dépose pas deux fois. L'ordre des médias est celui de l'écran.
    */
-  private async depositMedia(): Promise<PublicationMediaItemDto[]> {
+  private async depositMedia(): Promise<number[]> {
     const pending = this.media().filter((item) => item.idMedia === null);
     let done = 0;
     for (const item of pending) {
@@ -794,19 +681,19 @@ export class PublicationComposer implements OnInit {
         );
       }
     }
-    return this.media().flatMap((item) => (item.idMedia === null ? [] : [{ id_media: item.idMedia }]));
+    return this.media().flatMap((item) => (item.idMedia === null ? [] : [item.idMedia]));
   }
 
+  /**
+   * Une publication, un compte visé par compte raccordé du réseau choisi : chacun porte la
+   * légende de son réseau et la date de départ commune.
+   */
   private async buildPayload(
-    submitForValidation: boolean,
+    submit: boolean,
     fallbackFormat?: PublicationFormat,
-  ): Promise<PublicationCreateInput> {
+  ): Promise<CycleCreateInput> {
     const format = this.format() ?? fallbackFormat ?? 'text';
     const networks = [...this.selectedNetworks()];
-    const captionsMap: Record<string, string> = {};
-    for (const code of networks) {
-      captionsMap[code] = this.captionFor(code);
-    }
     const primaryCaption =
       networks.map((code) => this.captionFor(code).trim()).find((text) => text.length > 0) ?? '';
     const derivedTitle =
@@ -814,25 +701,18 @@ export class PublicationComposer implements OnInit {
       primaryCaption.split('\n')[0].slice(0, 80).trim() ||
       `Publication ${this.formatLabels[format]}`;
 
-    const mediaItems = await this.depositMedia();
-    const scheduledIso =
-      this.timing() === 'scheduled' ? (this.scheduledInstant()?.toISOString() ?? null) : null;
-    const validatorId = this.selectedValidatorId() ? Number(this.selectedValidatorId()) : null;
-    const webinarId = this.linkedWebinarId();
+    const mediaIds = await this.depositMedia();
+    const scheduledAt = this.scheduledInstant()?.toISOString() ?? null;
+    const platforms = this.options()?.platforms ?? [];
+    const targets = networks.flatMap((code) =>
+      (platforms.find((platform) => platform.code === code)?.accounts ?? []).map((account) => ({
+        id_social_accounts: account.id_social_accounts,
+        description: this.captionFor(code),
+        scheduled_at: scheduledAt,
+      })),
+    );
 
-    return {
-      title: derivedTitle,
-      caption: primaryCaption,
-      captions_by_platform: captionsMap,
-      format_code: format,
-      platform_codes: networks,
-      media_items: mediaItems,
-      scheduled_at: scheduledIso,
-      id_users_validator: validatorId,
-      id_webinars: webinarId,
-      webinar_role_code: webinarId === null ? null : this.linkedType(),
-      submit_for_validation: submitForValidation,
-    };
+    return { title: derivedTitle, format_code: format, media_ids: mediaIds, targets, submit };
   }
 }
 

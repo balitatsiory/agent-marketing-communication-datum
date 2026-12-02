@@ -445,11 +445,12 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 |---|---|---|
 | P1 ✅ | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
 | P2 ✅ | Service et routes, notifications conservées | Tests des scénarios A à D du document (le document n'en contient pas d'autres) |
-| P3 | Écrans de création (médias, comptes), bouton du générateur, liste, détail, calendrier, tableau de bord, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
+| P3a ✅ | Création par compte visé et détail de validation sur `/publications-v2` ; liste du nouveau cycle (`/publications/cycle`) | Une publication créée arrive en validation, s'approuve, se corrige et s'annule depuis l'écran |
+| P3b | Liste générale (avec les posts importés), calendrier, tableau de bord, bouton du générateur, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
 | P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
 | P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
 
-Livrer P2 et P3 ensemble. Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
+Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
 existantes pointent vers les anciens identifiants : `publication_workflows` est vide en local, à
 vérifier ailleurs avant P5.
 
@@ -510,8 +511,18 @@ Fait hors liste, lot P2 (branche `claude/publications-p2`, empilée sur P1, aucu
 | Service `cycle_service.py` | Une seule fonction écrit la ligne et son journal par publication, une seule par cible. Création (brouillon ou soumise), modification, soumission, correction demandée, approbation avec verrou de version (409), programmation, modification par cible selon l'étape, annulation de la publication ou d'une cible, relance d'une cible en échec, commentaire, lecture, liste |
 | Routes `cycle_router.py` | Sous `/api/v1/publications-v2` (préfixe provisoire : `/publications` appartient à l'ancien module jusqu'à P5) |
 | Droits | `create_publications` pour créer et soumettre (auteur seulement), `review_publications` pour relire, `validate_own_publications` pour approuver la sienne, `publish_publications` pour programmer, reprogrammer, relancer, annuler après approbation |
-| Notifications | Conservées : demande de validation, correction, approbation, annulation. Type d'entité `publication_cycle` ; le lien `/publications/{id}` entre en collision avec l'ancien module jusqu'à P3 |
+| Notifications | Conservées : demande de validation, correction, approbation, annulation. Type d'entité `publication_cycle` ; le lien ouvre `/publications/cycle/{id}` (corrigé en P3a) |
 | Tests | 32 tests : scénarios A à D, droits, verrou de version, dates et légendes, correction avec retrait d'un compte, annulation en cascade, relance, notifications, liste |
+
+Fait hors liste, lot P3a (branche `claude/publications-p2`, empilée sur la PR 54). Détail : [le rapport](rapport-publications-p3a.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Création | `/publications/nouvelle` envoie à `/publications-v2` : un compte visé par compte raccordé du réseau choisi, avec sa légende et la date de départ ; brouillon ou envoi à la validation |
+| Détail | `/publications/cycle/:id` : comptes visés avec journal par compte, médias, journal de la publication, gestes selon `allowed_actions` (envoyer, approuver, corriger, programmer, commenter, annuler, relancer, modifier légende et date) |
+| Liste | `/publications/cycle` : statut, réseaux, premier départ, auteur ; filtres statut et « mes publications » ; entrée « Cycle de validation » au menu |
+| Retiré de l'écran de création | Le choix du validateur (les personnes qui relisent sont toutes prévenues), « Maintenant » (une date à venir est exigée) et l'événement lié (le lien définitif attend W3) |
+| À signaler | La liste générale, les statistiques, le calendrier et le tableau de bord restent sur l'ancien module : P3b |
 
 Laissé pour plus tard : le retrait **après envoi** (`removed`) demande un appel au réseau, il attend P4. Le planificateur et le connecteur n'écrivent pas encore sur les cibles : les tests simulent leurs écritures. La liste, les statistiques et l'import restent sur l'ancien module.
 

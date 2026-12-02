@@ -575,7 +575,7 @@ async def _notifier(
         body=texte,
         requires_action=requiert_action,
         action_label=action,
-        action_url=f"/publications/{ctx.pub.id_publications}",
+        action_url=f"/publications/cycle/{ctx.pub.id_publications}",
         entity_type=ENTITE_NOTIFICATION,
         entity_id=ctx.pub.id_publications,
     )

@@ -41,7 +41,7 @@
       <app-icon name="check" size="sm" />
       <span>{{ message }}</span>
       @if (createdPublicationId(); as pubId) {
-        <a class="btn btn-sm" [routerLink]="['/publications', pubId]">Voir la fiche</a>
+        <a class="btn btn-sm" [routerLink]="['/publications/cycle', pubId]">Voir la fiche</a>
       }
     </p>
   }
@@ -50,7 +50,7 @@
       <app-icon name="check" size="sm" />
       <span>{{ message }}</span>
       @if (createdPublicationId(); as pubId) {
-        <a class="btn btn-sm btn-primary" [routerLink]="['/publications', pubId]">
+        <a class="btn btn-sm btn-primary" [routerLink]="['/publications/cycle', pubId]">
           Voir la publication #{{ pubId }}
         </a>
       }
@@ -329,80 +329,10 @@
         }
       </section>
 
-      <!-- 5 · événement lié -->
+      <!-- 5 · programmation -->
       <section class="step">
-        <div class="step-head">
-          <span class="step-n"><b>5</b> Événement lié</span>
-          <span class="counter">facultatif</span>
-        </div>
+        <div class="step-head"><span class="step-n"><b>5</b> Programmation</span></div>
 
-        <div class="link-grid">
-          <div class="field">
-            <label for="linked-webinar">Événement</label>
-            <select
-              class="select"
-              id="linked-webinar"
-              [ngModel]="linkedWebinarKey()"
-              (ngModelChange)="chooseWebinar($event)"
-            >
-              <option value="">Aucun événement</option>
-              @for (webinar of webinarOptions(); track webinar.id_webinars) {
-                <option [value]="webinar.id_webinars">{{ webinarOptionLabel(webinar) }}</option>
-              }
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="linked-type">Type de publication</label>
-            <select
-              class="select"
-              id="linked-type"
-              [disabled]="linkedWebinar() === null"
-              [ngModel]="linkedType() ?? ''"
-              (ngModelChange)="chooseType($event)"
-            >
-              <option value="">
-                {{ linkedWebinar() ? 'Choisir un type' : "Choisissez d'abord un événement" }}
-              </option>
-              @for (role of availableTypes(); track role.code) {
-                <option [value]="role.code">{{ role.label }}</option>
-              }
-            </select>
-          </div>
-        </div>
-
-        <p class="fmt-note">
-          @if (linkedType() === 'replay') {
-            Rediffusion : importez la vidéo de la séance à l'étape 3, dans le format Vidéo.
-          } @else if (linkedWebinar()) {
-            Avant la séance : promotion ou autre ; compte rendu et rediffusion s'ajoutent une
-            fois le webinaire passé.
-          } @else {
-            Sans événement lié, la publication reste indépendante.
-          }
-        </p>
-      </section>
-
-      <!-- 6 · programmation -->
-      <section class="step">
-        <div class="step-head"><span class="step-n"><b>6</b> Programmation</span></div>
-
-        <div class="when">
-          <button class="btn" type="button" [class.is-on]="timing() === 'now'" (click)="timing.set('now')">
-            Maintenant
-          </button>
-          <button
-            class="btn"
-            type="button"
-            [class.is-on]="timing() === 'scheduled'"
-            (click)="timing.set('scheduled')"
-          >
-            <app-icon name="clock" size="sm" />
-            Programmer
-          </button>
-        </div>
-
-        @if (timing() === 'scheduled') {
           <div class="sched">
             <div class="field">
               <label for="scheduled-date">Date</label>
@@ -430,7 +360,6 @@
           <p class="tz">
             Fuseau&nbsp;: Antananarivo (UTC+3)@if (gmtSchedule(); as gmt) { — soit {{ gmt }} }
           </p>
-        }
 
         <div class="link-grid" style="margin-top: 12px">
           <div class="field">
@@ -445,22 +374,6 @@
             />
           </div>
 
-          <div class="field">
-            <label for="pub-validator">Envoyer en validation à</label>
-            <select
-              class="select"
-              id="pub-validator"
-              [ngModel]="selectedValidatorId()"
-              (ngModelChange)="selectedValidatorId.set($event)"
-            >
-              <option value="">Toute l'équipe (notification collective)</option>
-              @for (v of validators(); track v.id_users) {
-                <option [value]="v.id_users">
-                  {{ v.full_name }}{{ v.is_self ? ' (moi)' : '' }} — {{ v.email }}
-                </option>
-              }
-            </select>
-          </div>
         </div>
       </section>
 
@@ -641,26 +554,6 @@
             <hr class="divider" />
 
             <div class="block">
-              <div class="label">Événement lié</div>
-              @if (linkedWebinar(); as webinar) {
-                <dl class="sum-list">
-                  <div>
-                    <dt>Événement</dt>
-                    <dd>{{ webinar.title }}</dd>
-                  </div>
-                  <div>
-                    <dt>Type</dt>
-                    <dd>{{ linkedTypeLabel() }}</dd>
-                  </div>
-                </dl>
-              } @else {
-                <p class="cap">Aucun événement lié.</p>
-              }
-            </div>
-
-            <hr class="divider" />
-
-            <div class="block">
               <div class="label">Programmation</div>
               <dl class="sum-list">
                 <div>
@@ -688,7 +581,7 @@
           @if (uploadProgress(); as progress) {
             {{ progress }}
           } @else {
-            Une notification sera envoyée au validateur choisi. {{ sendingNote() }}
+            Une notification sera envoyée aux personnes qui relisent. {{ sendingNote() }}
           }
         </span>
         <button class="btn" type="button" (click)="closeSummary()">Revenir à l'édition</button>

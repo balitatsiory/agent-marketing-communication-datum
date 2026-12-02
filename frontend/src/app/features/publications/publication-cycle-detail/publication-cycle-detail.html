@@ -1,0 +1,266 @@
+<app-topbar [trail]="trail()">
+  <a class="btn" routerLink="/publications/cycle">
+    <app-icon name="files" size="sm" />
+    Cycle de validation
+  </a>
+</app-topbar>
+
+<div class="page">
+  @if (isLoading()) {
+    <div class="panel empty-state"><p>Chargement de la publication…</p></div>
+  } @else if (!publication()) {
+    <div class="panel empty-state">
+      <app-icon name="warn" size="lg" />
+      <h3>Publication indisponible</h3>
+      <p>{{ error() }}</p>
+      <a class="btn btn-primary btn-sm" routerLink="/publications/cycle">Retour</a>
+    </div>
+  } @else if (publication(); as pub) {
+    <div class="page-head">
+      <div class="kicker">
+        <span [class]="statusClass(pub.status_code)">{{ pub.status_label }}</span>
+        <span class="chip-pill">{{ pub.format_code }}</span>
+        <span class="sub num">Publication #{{ pub.id_publications }}</span>
+      </div>
+      <h1>{{ pub.title }}</h1>
+      <p class="sub">
+        Créée par <b>{{ pub.author.name }}</b> · le {{ formatDate(pub.created_at) }}
+      </p>
+    </div>
+
+    @if (notice(); as message) {
+      <p class="notice" role="status"><app-icon name="check" size="sm" />{{ message }}</p>
+    }
+    @if (error(); as message) {
+      <p class="notice is-error" role="alert"><app-icon name="warn" size="sm" />{{ message }}</p>
+    }
+
+    @if (pub.status_code === 'approved') {
+      <p class="notice is-warn" role="status">
+        <app-icon name="warn" size="sm" />
+        Approuvée, mais aucun compte n'a de date de départ à venir : programmez-la pour qu'elle
+        parte.
+      </p>
+    }
+    @if (pub.status_code === 'scheduled' || pub.status_code === 'approved') {
+      <p class="notice is-warn" role="status">
+        <app-icon name="warn" size="sm" />
+        Le départ vers les réseaux n'est pas encore branché sur ce circuit : rien ne partira tant
+        que le lot P4 n'est pas livré.
+      </p>
+    }
+
+    <!-- ---------- gestes ---------- -->
+    <div class="actions">
+      @if (can('submit')) {
+        <button class="btn btn-primary" type="button" [disabled]="isBusy()" (click)="submit()">
+          <app-icon name="send" size="sm" />
+          Envoyer à la validation
+        </button>
+      }
+      @if (can('approve')) {
+        <button class="btn btn-primary" type="button" [disabled]="isBusy()" (click)="approve()">
+          <app-icon name="check" size="sm" />
+          Approuver
+        </button>
+      }
+      @if (can('request_changes')) {
+        <button class="btn" type="button" [disabled]="isBusy()" (click)="ask('request_changes')">
+          Demander une correction
+        </button>
+      }
+      @if (can('schedule')) {
+        <button class="btn" type="button" [disabled]="isBusy()" (click)="schedule()">
+          <app-icon name="clock" size="sm" />
+          Programmer
+        </button>
+      }
+      @if (can('comment')) {
+        <button class="btn" type="button" [disabled]="isBusy()" (click)="ask('comment')">
+          Commenter
+        </button>
+      }
+      @if (can('cancel')) {
+        <button class="btn btn-danger" type="button" [disabled]="isBusy()" (click)="ask('cancel')">
+          Annuler la publication
+        </button>
+      }
+    </div>
+
+    @if (pending(); as kind) {
+      <div class="panel ask">
+        <label for="cycle-text">
+          @switch (kind) {
+            @case ('request_changes') {
+              Que faut-il corriger ?
+            }
+            @case ('comment') {
+              Votre commentaire
+            }
+            @default {
+              Motif de l'annulation (facultatif). L'annulation est définitive.
+            }
+          }
+        </label>
+        <textarea
+          class="textarea"
+          id="cycle-text"
+          rows="3"
+          [ngModel]="text()"
+          (ngModelChange)="text.set($event)"
+        ></textarea>
+        <div class="ask-actions">
+          <button class="btn" type="button" (click)="dismiss()">Revenir</button>
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="isBusy() || (kind !== 'cancel' && !text().trim())"
+            (click)="confirmPending()"
+          >
+            Confirmer
+          </button>
+        </div>
+      </div>
+    }
+
+    <div class="columns">
+      <div class="main">
+        <!-- ---------- comptes visés ---------- -->
+        <section class="panel">
+          <div class="panel-head"><h2>Comptes visés</h2></div>
+          <div class="panel-body targets">
+            @for (target of pub.targets; track target.id_publication_targets) {
+              <article class="target">
+                <header class="target-head">
+                  <span class="who">
+                    @if (networkOf(target.platform_code); as code) {
+                      <app-network-logo [network]="code" />
+                    }
+                    <b>{{ target.platform_label }}</b>
+                    <span class="account">{{ target.account_name }}</span>
+                  </span>
+                  <span [class]="statusClass(target.status_code)">{{ target.status_label }}</span>
+                </header>
+
+                @if (editingTarget() === target.id_publication_targets) {
+                  <div class="field">
+                    <label [for]="'d-' + target.id_publication_targets">Légende</label>
+                    <textarea
+                      class="textarea"
+                      rows="4"
+                      [id]="'d-' + target.id_publication_targets"
+                      [ngModel]="editDescription()"
+                      (ngModelChange)="editDescription.set($event)"
+                    ></textarea>
+                  </div>
+                  <div class="field">
+                    <label [for]="'s-' + target.id_publication_targets">Départ (heure d'Antananarivo)</label>
+                    <input
+                      class="input"
+                      type="datetime-local"
+                      [id]="'s-' + target.id_publication_targets"
+                      [ngModel]="editDate()"
+                      (ngModelChange)="editDate.set($event)"
+                    />
+                  </div>
+                  <div class="ask-actions">
+                    <button class="btn" type="button" (click)="stopEdit()">Revenir</button>
+                    <button
+                      class="btn btn-primary"
+                      type="button"
+                      [disabled]="isBusy()"
+                      (click)="saveTarget(target)"
+                    >
+                      Enregistrer
+                    </button>
+                  </div>
+                } @else {
+                  <p class="description">{{ target.description || 'Pas de légende.' }}</p>
+                  <p class="when num">
+                    Départ : {{ formatDate(target.scheduled_at) }}
+                  </p>
+                  <div class="target-actions">
+                    @if (canEditTargets()) {
+                      <button class="btn btn-sm" type="button" (click)="startEdit(target)">
+                        Modifier
+                      </button>
+                    }
+                    @if (canRetryTarget(target)) {
+                      <button class="btn btn-sm" type="button" [disabled]="isBusy()" (click)="retry(target)">
+                        Relancer
+                      </button>
+                    }
+                    @if (canCancelTarget(target)) {
+                      <button class="btn btn-sm btn-danger" type="button" [disabled]="isBusy()" (click)="cancelTarget(target)">
+                        Retirer ce compte
+                      </button>
+                    }
+                  </div>
+                }
+
+                @if (target.events.length) {
+                  <details class="log">
+                    <summary>Journal du compte ({{ target.events.length }})</summary>
+                    <ul>
+                      @for (event of target.events; track event.id) {
+                        <li>
+                          <span class="num">{{ formatDate(event.created_at) }}</span>
+                          <b>{{ event.event_label }}</b>
+                          <span class="who-log">{{ event.author?.name ?? 'Système' }}</span>
+                          @if (event.comment) {
+                            <span class="comment">« {{ event.comment }} »</span>
+                          }
+                          @if (errorLine(event); as message) {
+                            <span class="err">{{ message }}</span>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </details>
+                }
+              </article>
+            }
+          </div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <!-- ---------- médias ---------- -->
+        <section class="panel">
+          <div class="panel-head"><h2>Médias</h2></div>
+          <div class="panel-body medias">
+            @for (media of pub.media; track media.id_media) {
+              <figure>
+                @if (media.url && media.kind.startsWith('image')) {
+                  <img [src]="media.url" [alt]="media.name" />
+                }
+                <figcaption>{{ media.position }}. {{ media.name }}</figcaption>
+              </figure>
+            } @empty {
+              <p class="cap">Aucun média.</p>
+            }
+          </div>
+        </section>
+
+        <!-- ---------- journal ---------- -->
+        <section class="panel">
+          <div class="panel-head"><h2>Journal</h2></div>
+          <ol class="panel-body journal">
+            @for (event of pub.events; track event.id) {
+              <li>
+                <div class="line">
+                  <b>{{ event.event_label }}</b>
+                  <span class="cap num">{{ formatDate(event.created_at) }}</span>
+                </div>
+                <div class="cap">{{ event.author?.name ?? 'Système' }}</div>
+                @if (event.comment) {
+                  <p class="comment">« {{ event.comment }} »</p>
+                }
+              </li>
+            }
+          </ol>
+        </section>
+      </aside>
+    </div>
+  }
+</div>

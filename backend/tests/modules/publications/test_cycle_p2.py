@@ -1039,8 +1039,10 @@ async def test_les_notifications_suivent_le_cycle(client: AsyncClient, equipe: E
         corps = (await client.get("/api/v1/notifications", headers=headers)).json()
         return [n["notification_type"] for n in corps["items"]]
 
-    # La demande de validation va à Paul, pas à Marie.
+    # La demande de validation va à Paul, pas à Marie, et son lien ouvre le nouvel écran.
     assert "validation_request" in await types(equipe.h_paul)
+    chez_paul = (await client.get("/api/v1/notifications", headers=equipe.h_paul)).json()["items"]
+    assert any(n["action_url"] == f"/publications/cycle/{pid}" for n in chez_paul)
     assert "validation_request" not in await types(equipe.h_marie)
     # Léa et Zoé ne relisent pas : rien pour elles.
     assert await types(equipe.h_lea) == []
