@@ -2,8 +2,7 @@
 
 2 décembre 2026. Branche `claude/publications-p2`, empilée sur la PR 54 (lot P2). Aucune migration.
 
-**État : écrit, compilé et testé dans le dossier de travail. Rien n'est poussé.** Les nouveaux écrans n'ont pas été essayés dans un
-navigateur : il faut une base à la révision `0021` avec un compte, un réseau raccordé et un média, ce que le poste n'a pas.
+**État : écrit, compilé, testé et essayé dans un navigateur. Rien n'est poussé.**
 
 ## 1. Résumé
 
@@ -42,10 +41,12 @@ navigateur : il faut une base à la révision `0021` avec un compte, un réseau 
 | Compilation | Réussie ; seuls les avertissements de budget de style déjà présents |
 | Tests frontend | 14 réussis (4 ajoutés : heure d'Antananarivo, aller-retour, pastilles) |
 | Tests serveur | Tests P2 réussis, dont le lien de notification |
-| Navigateur | **Non fait** (voir l'état ci-dessus) |
+| Navigateur | Fait sur une base d'essai à la révision `0021` (copie jetable, supprimée ensuite) : création « texte seul » par une rédactrice, liste et fiche vues par un relecteur, approbation (publication et compte « programmés », journal au nom du relecteur), modification d'une légende (« Légende modifiée », statut inchangé), annulation (publication et compte « annulés »). Aucune erreur en console |
 
 ## 6. À savoir
 
 1. L'ancien écran de détail `/publications/:id` et la liste générale lisent toujours l'ancien module : une publication créée par le nouvel écran n'y apparaît pas, elle est dans « Cycle de validation ».
 2. Le départ vers les réseaux n'est pas branché sur le nouveau cycle (P4). Le détail le dit.
-3. P3b : liste générale avec les posts importés (`social_posts`), statistiques, calendrier, tableau de bord, bouton du générateur.
+3. **Défauts trouvés à l'essai et corrigés** : cartes de compte qui débordaient sur écran étroit, format affiché en code (`text`) au lieu de « Texte seul », colonne « Réseaux » mal alignée, bouton « Créer une publication » montré sans le droit.
+4. **Pas essayé** : création avec des médias (le dépôt de fichier n'a pas pu être piloté depuis le navigateur de test), correction demandée puis renvoi, relance d'un compte en échec (le départ réel n'existe pas avant P4).
+5. P3b : liste générale avec les posts importés (`social_posts`), statistiques, calendrier, tableau de bord, bouton du générateur.

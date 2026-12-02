@@ -25,6 +25,7 @@ import {
   toLocalInput,
 } from '../../../core/models/publication-cycle';
 import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
+import { PUBLICATION_FORMAT_LABELS, PublicationFormat } from '../../../core/models/publication';
 import { NotificationBadgeStore } from '../../../core/services/notification-badge-store';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
@@ -92,6 +93,10 @@ export class PublicationCycleDetail implements OnInit {
   /** Une cible se modifie quand la légende ou la date l'est, selon l'étape. */
   protected canEditTargets(): boolean {
     return this.can('edit') || this.can('edit_targets') || this.can('reschedule');
+  }
+
+  protected formatLabel(code: string): string {
+    return PUBLICATION_FORMAT_LABELS[code as PublicationFormat] ?? code;
   }
 
   protected networkOf(code: string): (typeof SOCIAL_NETWORKS)[number]['code'] | null {

@@ -3,10 +3,12 @@
     <app-icon name="files" size="sm" />
     Toutes les publications
   </a>
-  <a class="btn btn-primary" routerLink="/publications/nouvelle">
-    <app-icon name="pencil" size="sm" />
-    Créer une publication
-  </a>
+  @if (canCreate()) {
+    <a class="btn btn-primary" routerLink="/publications/nouvelle">
+      <app-icon name="pencil" size="sm" />
+      Créer une publication
+    </a>
+  }
 </app-topbar>
 
 <div class="page">
@@ -68,14 +70,16 @@
                 </a>
               </td>
               <td><span [class]="statusClass(item.status_code)">{{ item.status_label }}</span></td>
-              <td class="nets">
-                @for (code of item.platform_codes; track code) {
-                  @if (isKnownNetwork(code)) {
-                    <app-network-logo [network]="asNetwork(code)" />
-                  } @else {
-                    {{ labelOf(code) }}
+              <td>
+                <span class="nets">
+                  @for (code of item.platform_codes; track code) {
+                    @if (isKnownNetwork(code)) {
+                      <app-network-logo [network]="asNetwork(code)" />
+                    } @else {
+                      {{ labelOf(code) }}
+                    }
                   }
-                }
+                </span>
               </td>
               <td class="num">{{ formatDate(item.first_scheduled_at) }}</td>
               <td>{{ item.author.name }}</td>

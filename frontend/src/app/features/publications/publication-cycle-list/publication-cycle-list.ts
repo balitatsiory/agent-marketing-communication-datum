@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -6,6 +13,7 @@ import { toApiError } from '../../../core/api/api-error';
 import { CycleSummaryDto, PublicationsCycleApi } from '../../../core/api/publications-cycle.api';
 import { cycleStatusClass, formatCycleDateTime } from '../../../core/models/publication-cycle';
 import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
+import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
@@ -41,6 +49,9 @@ const STATUS_FILTERS: readonly { readonly code: string; readonly label: string }
 export class PublicationCycleList implements OnInit {
   private readonly api = inject(PublicationsCycleApi);
   private readonly router = inject(Router);
+  private readonly session = inject(Session);
+
+  protected readonly canCreate = computed(() => this.session.has('create_publications'));
 
   protected readonly trail: readonly string[] = ['Publier', 'Cycle de validation'];
   protected readonly statuses = STATUS_FILTERS;

@@ -19,7 +19,7 @@
     <div class="page-head">
       <div class="kicker">
         <span [class]="statusClass(pub.status_code)">{{ pub.status_label }}</span>
-        <span class="chip-pill">{{ pub.format_code }}</span>
+        <span class="chip-pill">{{ formatLabel(pub.format_code) }}</span>
         <span class="sub num">Publication #{{ pub.id_publications }}</span>
       </div>
       <h1>{{ pub.title }}</h1>
