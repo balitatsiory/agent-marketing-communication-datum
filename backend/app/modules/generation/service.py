@@ -76,7 +76,11 @@ from app.modules.generation.schemas import (
 from app.modules.media.models import Media, MediaReference
 from app.modules.platforms import service as platforms_service
 from app.modules.publications import cycle_service
-from app.modules.publications.cycle_schemas import CibleCreate, PublicationCycleCreate
+from app.modules.publications.cycle_schemas import (
+    MAX_CIBLES,
+    CibleCreate,
+    PublicationCycleCreate,
+)
 from app.modules.referentials import service as referentials_service
 from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.deps import codes_de
@@ -1674,6 +1678,15 @@ async def creer_publication(
         raise ApiError(
             "validation_error",
             f"Aucun compte raccordé pour {', '.join(sans_compte)}.",
+            status_code=422,
+        )
+    nombre_de_comptes = sum(len(comptes[code]) for code in reseaux)
+    if nombre_de_comptes > MAX_CIBLES:
+        raise ApiError(
+            "validation_error",
+            f"Une publication vise au plus {MAX_CIBLES} comptes : ces réseaux en comptent "
+            f"{nombre_de_comptes}. Retirez un réseau, ou créez la publication à la main en "
+            "choisissant les comptes.",
             status_code=422,
         )
     publication = await cycle_service.creer(

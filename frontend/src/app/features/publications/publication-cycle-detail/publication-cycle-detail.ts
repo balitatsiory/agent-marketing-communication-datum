@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { toApiError } from '../../../core/api/api-error';
+import { MediaApi } from '../../../core/api/media.api';
 import {
   CycleAction,
   CycleDetailDto,
@@ -49,6 +50,7 @@ type Pending = 'request_changes' | 'cancel' | 'comment' | null;
 })
 export class PublicationCycleDetail implements OnInit {
   private readonly api = inject(PublicationsCycleApi);
+  private readonly media = inject(MediaApi);
   private readonly badgeStore = inject(NotificationBadgeStore);
 
   /** Identifiant de la route (`withComponentInputBinding`). */
@@ -155,12 +157,45 @@ export class PublicationCycleDetail implements OnInit {
       this.editingTarget.set(null);
       void this.badgeStore.refresh();
     } catch (error) {
-      this.error.set(toApiError(error).message);
-      // Une version périmée : on recharge pour que la prochaine action parte de l'état à jour.
-      if (reloadOnError) await this.load();
+      const message = toApiError(error).message;
+      this.error.set(message);
+      // Une version périmée : on recharge pour que la prochaine action parte de l'état à jour,
+      // puis on remet le message que le rechargement vient d'effacer.
+      if (reloadOnError) {
+        await this.load();
+        this.error.set(message);
+      }
     } finally {
       this.isBusy.set(false);
     }
+  }
+
+  /** Les médias se changent tant que le contenu de la publication se modifie. */
+  protected canEditMedia(): boolean {
+    return this.can('edit');
+  }
+
+  /** Retire un média : la liste complète est renvoyée, dans l'ordre. */
+  protected removeMedia(idMedia: number): void {
+    const pub = this.current();
+    if (!pub) return;
+    const rest = pub.media.filter((m) => m.id_media !== idMedia).map((m) => m.id_media);
+    void this.run(() => this.api.update(pub.id_publications, { media_ids: rest }), 'Média retiré.');
+  }
+
+  /** Dépose des fichiers dans la Médiathèque, puis les ajoute à la suite des médias. */
+  protected addMedia(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    const pub = this.current();
+    if (!pub || files.length === 0) return;
+    void this.run(async () => {
+      const added: number[] = [];
+      for (const file of files) added.push((await this.media.upload(file)).id_media);
+      const ids = [...pub.media.map((m) => m.id_media), ...added];
+      return this.api.update(pub.id_publications, { media_ids: ids });
+    }, files.length > 1 ? 'Médias ajoutés.' : 'Média ajouté.');
   }
 
   private current(): CycleDetailDto | null {
@@ -258,9 +293,11 @@ export class PublicationCycleDetail implements OnInit {
     if (this.editDescription() !== (target.description ?? '')) {
       payload.description = this.editDescription();
     }
-    const date = fromLocalInput(this.editDate());
-    const before = target.scheduled_at ? new Date(target.scheduled_at).getTime() : null;
-    if (date !== null && new Date(date).getTime() !== before) payload.scheduled_at = date;
+    // La saisie n'a pas de secondes : comparée à la valeur de départ, pas à l'instant exact.
+    if (this.editDate() !== toLocalInput(target.scheduled_at)) {
+      const date = fromLocalInput(this.editDate());
+      if (date !== null) payload.scheduled_at = date;
+    }
     if (Object.keys(payload).length === 0) {
       this.editingTarget.set(null);
       return;

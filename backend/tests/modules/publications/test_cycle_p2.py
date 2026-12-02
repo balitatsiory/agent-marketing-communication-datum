@@ -1080,6 +1080,13 @@ async def test_un_commentaire_ne_change_pas_le_statut(client: AsyncClient, equip
     assert vide.status_code == 422
 
 
+async def test_la_fiche_donne_l_adresse_des_medias(client: AsyncClient, equipe: Equipe) -> None:
+    pub = await creer(client, equipe, reseaux=("facebook",))
+    vue = await lire(client, equipe, pub["id_publications"])
+    assert vue["media"][0]["url"] is not None
+    assert vue["media"][0]["url"].endswith("essai/logo.png")
+
+
 async def test_les_gestes_annonces_dependent_du_role_et_de_l_etape(
     client: AsyncClient, equipe: Equipe
 ) -> None:
@@ -1162,7 +1169,16 @@ async def test_une_publication_annulee_est_masquee_puis_retrouvee(
         )
     ).json()
     assert [i["status_code"] for i in avec["items"]] == ["withdrawn"]
-    assert avec["items"][0]["platform_codes"] == []  # ses comptes sont annulés
+    # Annulée, elle garde les réseaux et la légende qu'elle visait : on la retrouve.
+    assert avec["items"][0]["platform_codes"] == ["facebook"]
+    assert avec["items"][0]["caption"].startswith("Légende facebook")
+    cherchee = (
+        await client.get(
+            "/api/v1/publications?include_withdrawn=true&network=facebook&q=Légende",
+            headers=equipe.h_paul,
+        )
+    ).json()
+    assert cherchee["total"] == 1
 
 
 async def test_les_statistiques_comptent_le_cycle(client: AsyncClient, equipe: Equipe) -> None:
@@ -1192,6 +1208,10 @@ async def test_un_post_rattache_a_une_cible_ne_compte_qu_une_fois(
             )
         )
     ).scalar_one()
+    rattache.view_count = 120
+    rattache.reaction_count = 15
+    rattache.comment_count = 3
+    rattache.share_count = 2
     cible_pub.id_social_posts = rattache.id_social_posts
     await session.flush()
 
@@ -1199,3 +1219,13 @@ async def test_un_post_rattache_a_une_cible_ne_compte_qu_une_fois(
         await client.get("/api/v1/publications?source=platform", headers=equipe.h_paul)
     ).json()
     assert [i["social_post_id"] for i in importes["items"]] == [libre.id_social_posts]
+
+    # Les mesures du post rattaché restent dans la ligne du cycle et dans les statistiques.
+    ligne = (await client.get("/api/v1/publications?source=cycle", headers=equipe.h_paul)).json()[
+        "items"
+    ][0]
+    assert (ligne["view_count"], ligne["reaction_count"]) == (120, 15)
+    assert (ligne["comment_count"], ligne["share_count"]) == (3, 2)
+    stats = (await client.get("/api/v1/publications/stats", headers=equipe.h_paul)).json()
+    assert stats["total_views"] == 120
+    assert stats["total_reactions"] == 15

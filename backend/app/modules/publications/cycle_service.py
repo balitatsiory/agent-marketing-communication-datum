@@ -1470,6 +1470,7 @@ async def _detail(session: AsyncSession, ctx: _Contexte) -> PublicationCycleRead
             name=media.display_name,
             kind=_nature(media),
             position=ligne.carousel_position,
+            storage_key=media.storage_key,
         )
         for ligne, media in (
             await session.execute(

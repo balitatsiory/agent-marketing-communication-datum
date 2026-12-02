@@ -259,6 +259,42 @@ async def test_un_envoi_interrompu_devient_a_verifier(
     erreur = cible(final, "facebook")["events"][-1]["error"]
     assert erreur["uncertain"] is True and "peut-être paru" in erreur["message"]
 
+    # L'auteure est prévenue une seule fois, avec la demande de vérifier la Page.
+    async def echecs() -> list[dict[str, Any]]:
+        corps = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()
+        return [n for n in corps["items"] if n["notification_type"] == "publication_failed"]
+
+    prevenue = await echecs()
+    assert len(prevenue) == 1
+    assert "vérifiez la Page" in prevenue[0]["body"]
+    assert await envoyer(session, pid, {"facebook": faux}, stockage_de_test) is False
+    assert len(await echecs()) == 1
+
+
+async def test_un_compte_debranche_n_est_jamais_appele(
+    client: AsyncClient, equipe: Equipe, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
+
+    pub = await programmee(client, equipe)
+    pid = pub["id_publications"]
+    debranche = (
+        await session.execute(
+            select(SocialAccountStatus).where(SocialAccountStatus.code == "disconnected")
+        )
+    ).scalar_one()
+    compte = await session.get(SocialAccount, equipe.comptes["facebook"])
+    assert compte is not None
+    compte.id_social_account_statuses_current = debranche.id_social_account_statuses
+    await session.flush()
+
+    faux = FauxReseau()
+    await envoyer(session, pid, {"facebook": faux}, stockage_de_test)
+    assert faux.appels == []
+    vue = await lire(client, equipe, pid)
+    assert vue["status_code"] == "failed"
+    assert "débranché" in cible(vue, "facebook")["events"][-1]["error"]["message"]
+
 
 async def test_modifier_pendant_l_envoi_est_refuse(
     client: AsyncClient, equipe: Equipe, session: AsyncSession

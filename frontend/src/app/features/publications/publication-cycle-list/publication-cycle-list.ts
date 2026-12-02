@@ -67,6 +67,8 @@ export class PublicationCycleList implements OnInit {
   protected readonly mine = signal(false);
   protected readonly isLoading = signal(true);
   protected readonly error = signal<string | null>(null);
+  /** Numéro de la dernière requête : une réponse plus ancienne ne remplace pas la récente. */
+  private chargement = 0;
 
   ngOnInit(): void {
     void this.load();
@@ -112,6 +114,7 @@ export class PublicationCycleList implements OnInit {
   }
 
   private async load(): Promise<void> {
+    const numero = ++this.chargement;
     this.isLoading.set(true);
     this.error.set(null);
     try {
@@ -121,13 +124,15 @@ export class PublicationCycleList implements OnInit {
         status: this.status() || null,
         mine: this.mine(),
       });
+      if (numero !== this.chargement) return;
       this.items.set(result.items);
       this.total.set(result.total);
       this.pages.set(result.pages);
     } catch (error) {
+      if (numero !== this.chargement) return;
       this.error.set(toApiError(error).message);
     } finally {
-      this.isLoading.set(false);
+      if (numero === this.chargement) this.isLoading.set(false);
     }
   }
 }

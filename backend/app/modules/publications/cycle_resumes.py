@@ -49,7 +49,7 @@ from app.modules.publications.models_cibles import (
 )
 from app.modules.publications.schemas import PublicationSummaryRead
 from app.modules.referentials.models import Format
-from app.modules.social_accounts.models import SocialAccount
+from app.modules.social_accounts.models import SocialAccount, SocialPost
 from app.modules.users.models import User
 
 SOURCE_CYCLE = "cycle"
@@ -108,6 +108,9 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
     if not lignes:
         return []
     identifiants = [pub.id_publications for pub, *_ in lignes]
+    termine = {
+        pub.id_publications: statut in (PUB_CANCELLED, PUB_REMOVED) for pub, statut, *_ in lignes
+    }
 
     cibles = (
         await session.execute(
@@ -139,7 +142,9 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
     legendes: dict[int, str] = {}
     departs: dict[int, list[datetime]] = defaultdict(list)
     for id_pub, code, _ordre, statut, description, depart in cibles:
-        if statut in CIBLES_EN_VIE_EXCLUES:
+        # Une publication vivante ne montre pas ses comptes annulés ; une publication annulée
+        # garde les réseaux et la légende qu'elle visait, pour qu'on la retrouve.
+        if statut in CIBLES_EN_VIE_EXCLUES and not termine.get(id_pub, False):
             continue
         if code not in reseaux[id_pub]:
             reseaux[id_pub].append(code)
@@ -174,8 +179,30 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
         ).all()
     )
 
+    mesures = {
+        id_pub: (vues, reactions, commentaires, partages, derniere)
+        for id_pub, vues, reactions, commentaires, partages, derniere in (
+            await session.execute(
+                select(
+                    PublicationTarget.id_publications,
+                    func.coalesce(func.sum(SocialPost.view_count), 0),
+                    func.coalesce(func.sum(SocialPost.reaction_count), 0),
+                    func.coalesce(func.sum(SocialPost.comment_count), 0),
+                    func.coalesce(func.sum(SocialPost.share_count), 0),
+                    func.max(SocialPost.last_synced_at),
+                )
+                .join(SocialPost, SocialPost.id_social_posts == PublicationTarget.id_social_posts)
+                .where(PublicationTarget.id_publications.in_(identifiants))
+                .group_by(PublicationTarget.id_publications)
+            )
+        ).all()
+    }
+
     resumes: list[PublicationSummaryRead] = []
     for pub, statut, format_code, auteur in lignes:
+        vues, reactions, commentaires, partages, synchro = mesures.get(
+            pub.id_publications, (0, 0, 0, 0, None)
+        )
         statut_ancien = _STATUT_ANCIEN.get(statut, STATUT_DRAFT)
         legende = legendes.get(pub.id_publications, "")
         resumes.append(
@@ -197,7 +224,11 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
                 author_initials=_initiales(auteur),
                 id_users_validator=None,
                 validator_name=None,
-                comment_count=0,
+                view_count=int(vues),
+                reaction_count=int(reactions),
+                comment_count=int(commentaires),
+                share_count=int(partages),
+                last_synced_at=synchro,
                 created_at=pub.created_at,
                 updated_at=pub.updated_at,
             )

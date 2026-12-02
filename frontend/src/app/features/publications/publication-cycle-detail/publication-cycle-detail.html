@@ -242,9 +242,26 @@
                   <img [src]="media.url" [alt]="media.name" />
                 }
                 <figcaption>{{ media.position }}. {{ media.name }}</figcaption>
+                @if (canEditMedia()) {
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    [disabled]="isBusy()"
+                    (click)="removeMedia(media.id_media)"
+                  >
+                    Retirer
+                  </button>
+                }
               </figure>
             } @empty {
               <p class="cap">Aucun média.</p>
+            }
+            @if (canEditMedia()) {
+              <label class="btn btn-sm add-media">
+                <app-icon name="plus" size="sm" />
+                Ajouter des fichiers
+                <input type="file" multiple hidden [disabled]="isBusy()" (change)="addMedia($event)" />
+              </label>
             }
           </div>
         </section>

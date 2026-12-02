@@ -23,6 +23,7 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -77,8 +78,10 @@ from app.modules.publications.models_cibles import (
     PublicationTargetHistory,
 )
 from app.modules.referentials.models import Format
+from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import (
     SocialAccount,
+    SocialAccountStatus,
     SocialAccountToken,
     SocialPost,
 )
@@ -160,6 +163,7 @@ async def preparer_envoi(
         return []
 
     # Horloge réelle : `maintenant` peut être simulé, l'heure d'un envoi en cours, jamais.
+    avant = ctx.statut
     limite = datetime.now(UTC) - timedelta(minutes=DELAI_ENVOI_PERIME_MINUTES)
     for cible in ctx.cibles:
         if ctx.statut_cible(cible) != CIB_PUBLISHING:
@@ -182,7 +186,7 @@ async def preparer_envoi(
             )
     if any(ctx.statut_cible(c) == CIB_PUBLISHING for c in ctx.cibles):
         # Un autre passage est en train d'envoyer cette publication.
-        recalculer_statut(ctx)
+        await _recalculer_et_prevenir(ctx, avant)
         await session.commit()
         return []
 
@@ -194,7 +198,7 @@ async def preparer_envoi(
         and c.current_scheduled_at_denormalized <= maintenant
     ]
     if not dues:
-        recalculer_statut(ctx)
+        await _recalculer_et_prevenir(ctx, avant)
         await session.commit()
         return []
     for cible in dues:
@@ -280,15 +284,21 @@ async def enregistrer_envoi(
             personne=False,
             erreur={"message": message, "uncertain": incertain},
         )
+    await _recalculer_et_prevenir(ctx, avant)
+    await session.commit()
+
+
+async def _recalculer_et_prevenir(ctx: _Contexte, avant: str) -> None:
+    """Remet le statut d'accord avec les comptes ; prévient l'auteur d'une publication terminée."""
     recalculer_statut(ctx)
     if ctx.statut != avant and ctx.statut in (PUB_PUBLISHED, PUB_PARTIALLY_PUBLISHED, PUB_FAILED):
         await _prevenir_l_auteur(ctx)
-    await session.commit()
 
 
 async def _prevenir_l_auteur(ctx: _Contexte) -> None:
     termine = ctx.statut == PUB_PUBLISHED
     echecs = [c for c in ctx.cibles if ctx.statut_cible(c) == "failed"]
+    a_verifier = await _comptes_a_verifier(ctx, echecs)
     if termine:
         titre = f"Publication publiée — « {ctx.pub.title} »"
         texte = "Elle est parue sur tous les comptes visés."
@@ -298,6 +308,11 @@ async def _prevenir_l_auteur(ctx: _Contexte) -> None:
     else:
         titre = f"Envoi en échec — « {ctx.pub.title} »"
         texte = "Aucun compte n'a confirmé la publication. Ouvrez-la pour voir les raisons."
+    if a_verifier:
+        texte += (
+            " Résultat inconnu sur au moins un compte : vérifiez la Page avant de relancer, "
+            "la publication a peut-être paru."
+        )
     await notification_service.creer(
         ctx.session,
         id_users_recipient=ctx.pub.id_users_created_by,
@@ -313,6 +328,26 @@ async def _prevenir_l_auteur(ctx: _Contexte) -> None:
         entity_type=ENTITE_NOTIFICATION,
         entity_id=ctx.pub.id_publications,
     )
+
+
+async def _comptes_a_verifier(ctx: _Contexte, echecs: list[PublicationTarget]) -> bool:
+    """Vrai si un compte en échec a un résultat inconnu (dernier événement `failed` incertain)."""
+    for cible in echecs:
+        erreur: Any = (
+            await ctx.session.execute(
+                select(PublicationTargetHistory.error_message_json)
+                .where(
+                    PublicationTargetHistory.id_publication_targets == cible.id_publication_targets,
+                    PublicationTargetHistory.id_delivery_event_types
+                    == ctx.refs.evenement_cib[EV_CIB_FAILED],
+                )
+                .order_by(PublicationTargetHistory.id_history_publication_targets.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if isinstance(erreur, dict) and erreur.get("uncertain") is True:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -376,6 +411,14 @@ async def _envoyer_un_compte(
         compte = await session.get(SocialAccount, cible.id_social_accounts)
         if compte is None or compte.deleted_at is not None:
             raise EnvoiError("Le compte visé n'est plus raccordé.")
+        statut_compte = await session.get(
+            SocialAccountStatus, compte.id_social_account_statuses_current
+        )
+        if statut_compte is not None and statut_compte.code == STATUT_DEBRANCHE:
+            raise EnvoiError(
+                f"Le compte {compte.account_display_name} est débranché : reconnectez-le avant "
+                "de relancer."
+            )
         plateforme = await session.get(SocialPlatform, compte.id_social_platforms)
         connecteur: Connecteur | None = (
             connecteur_de(plateforme.code) if plateforme is not None else None

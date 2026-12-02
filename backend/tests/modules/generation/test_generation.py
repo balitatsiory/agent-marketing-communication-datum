@@ -906,6 +906,39 @@ async def test_un_visuel_est_exige_sauf_pour_le_texte_seul(ecran: Ecran) -> None
     assert accepte.json()["status"] == "completed"
 
 
+async def test_plus_de_dix_comptes_est_refuse_avec_un_message_clair(
+    ecran: Ecran, session: AsyncSession
+) -> None:
+    plateforme = (
+        await session.execute(select(SocialPlatform).where(SocialPlatform.code == "facebook"))
+    ).scalar_one()
+    statut = (
+        await session.execute(
+            select(SocialAccountStatus).where(SocialAccountStatus.code == "active")
+        )
+    ).scalar_one()
+    for numero in range(10):  # 10 comptes en plus : 11 avec celui de la fixture
+        session.add(
+            SocialAccount(
+                id_social_platforms=plateforme.id_social_platforms,
+                id_social_account_statuses_current=statut.id_social_account_statuses,
+                account_external_id=f"page-{numero}",
+                account_display_name=f"Page {numero}",
+                credential_mode="own",
+            )
+        )
+    await session.flush()
+    corps = await ecran.demande_prete()
+    quand = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    await ecran.brief(corps["id_generation_requests"], schedule_mode="later", scheduled_at=quand)
+    reponse = await ecran.appeler(
+        "POST", f"/requests/{corps['id_generation_requests']}/publication", json={}
+    )
+    assert reponse.status_code == 422
+    message = reponse.json()["error"]["message"]
+    assert "au plus 10 comptes" in message
+
+
 async def test_envoyer_a_la_validation_exige_une_date_et_des_comptes(
     ecran: Ecran, session: AsyncSession
 ) -> None:
