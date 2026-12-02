@@ -14,7 +14,7 @@
 }
 
 <div class="people">
-  @for (speaker of speakers(); track speaker.id_meeting_speakers) {
+  @for (speaker of visibleSpeakers(); track speaker.id_meeting_speakers) {
     @let id = speaker.id_meeting_speakers;
     <article class="panel person" [attr.aria-label]="name(speaker)">
       <div class="identity">
@@ -103,3 +103,16 @@
     </article>
   }
 </div>
+
+@if (total() > 0) {
+  <app-pager
+    [page]="currentPage()"
+    [pages]="pages()"
+    [total]="total()"
+    [size]="pageSize()"
+    [sizes]="pageSizes"
+    label="Pagination des personnes"
+    (pageChange)="setPage($event)"
+    (sizeChange)="setPageSize($event)"
+  />
+}

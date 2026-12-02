@@ -20,6 +20,7 @@ import {
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
+import { Pager } from '../../../shared/pager/pager';
 
 type FiltreMedia = 'actifs' | 'archives' | 'tous';
 
@@ -29,7 +30,8 @@ const LIBELLES_FILTRE: Readonly<Record<FiltreMedia, string>> = {
   tous: 'Tous',
 };
 
-const TAILLE_PAGE = 200;
+const TAILLE_LOT_API = 200;
+const TAILLES_PAGE: readonly number[] = [12, 24, 48, 96];
 
 /**
  * Médiathèque — F-03, branchée sur `/api/v1/media`.
@@ -42,7 +44,7 @@ const TAILLE_PAGE = 200;
 @Component({
   selector: 'app-media-library',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Topbar, Icon],
+  imports: [Topbar, Icon, Pager],
   templateUrl: './media-library.html',
   styleUrl: './media-library.scss',
   host: {
@@ -61,6 +63,7 @@ export class MediaLibrary {
 
   protected readonly filtres: readonly FiltreMedia[] = ['actifs', 'archives', 'tous'];
   protected readonly libellesFiltre = LIBELLES_FILTRE;
+  protected readonly taillesPage = TAILLES_PAGE;
 
   private readonly medias = signal<readonly MediaView[]>([]);
   protected readonly chargement = signal(true);
@@ -70,6 +73,8 @@ export class MediaLibrary {
 
   protected readonly filtre = signal<FiltreMedia>('actifs');
   protected readonly recherche = signal('');
+  protected readonly page = signal(1);
+  protected readonly taillePage = signal(12);
 
   /** Renommage, archivage et purge depuis la vignette ou la fenêtre de détail. */
   protected readonly renommageId = signal<number | null>(null);
@@ -113,6 +118,17 @@ export class MediaLibrary {
     });
   });
 
+  protected readonly totalResultats = computed(() => this.resultats().length);
+  protected readonly nombrePages = computed(() =>
+    Math.max(1, Math.ceil(this.totalResultats() / this.taillePage())),
+  );
+  protected readonly pageCourante = computed(() => Math.min(this.page(), this.nombrePages()));
+  protected readonly mediasPage = computed<readonly MediaView[]>(() => {
+    const taille = this.taillePage();
+    const debut = (this.pageCourante() - 1) * taille;
+    return this.resultats().slice(debut, debut + taille);
+  });
+
   protected readonly mediaDetail = computed<MediaView | null>(
     () => this.medias().find((m) => m.idMedia === this.detailId()) ?? null,
   );
@@ -149,8 +165,13 @@ export class MediaLibrary {
     this.chargement.set(true);
     this.erreur.set(null);
     try {
-      const page = await this.api.list({ page: 1, size: TAILLE_PAGE }, true);
-      this.medias.set(page.items.map(toMediaView));
+      const premiere = await this.api.list({ page: 1, size: TAILLE_LOT_API }, true);
+      const tous = [...premiere.items];
+      for (let p = 2; p <= premiere.pages; p++) {
+        const suivante = await this.api.list({ page: p, size: TAILLE_LOT_API }, true);
+        tous.push(...suivante.items);
+      }
+      this.medias.set(tous.map(toMediaView));
     } catch (erreur) {
       this.erreur.set(traduireErreurMedia(erreur));
     } finally {
@@ -160,6 +181,25 @@ export class MediaLibrary {
 
   protected recharger(): void {
     void this.charger();
+  }
+
+  protected setFiltre(option: FiltreMedia): void {
+    this.filtre.set(option);
+    this.page.set(1);
+  }
+
+  protected setRecherche(valeur: string): void {
+    this.recherche.set(valeur);
+    this.page.set(1);
+  }
+
+  protected changerPage(numero: number): void {
+    this.page.set(Math.max(1, Math.min(numero, this.nombrePages())));
+  }
+
+  protected changerTaillePage(taille: number): void {
+    this.taillePage.set(taille);
+    this.page.set(1);
   }
 
   // ------------------------------------------------ navigation clavier modale
@@ -266,6 +306,7 @@ export class MediaLibrary {
       });
       const vue = toMediaView(dto);
       this.medias.update((courants) => [vue, ...courants]);
+      this.page.set(1);
       this.progression.set(null);
       this.fermerDepot();
       this.avis.set(`« ${vue.displayName} » a été déposé dans la médiathèque.`);

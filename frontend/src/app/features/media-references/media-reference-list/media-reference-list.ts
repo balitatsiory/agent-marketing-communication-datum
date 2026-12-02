@@ -27,12 +27,14 @@ import {
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
+import { Pager } from '../../../shared/pager/pager';
 import { PersonReferenceGrid } from '../person-reference-grid/person-reference-grid';
 import { SpeakerDescription } from '../speaker-description/speaker-description';
 
 /** Nature sous laquelle les intervenants sont présentés. */
 const PERSON_NATURE = 'personne';
-const TAILLE_PAGE = 200;
+const TAILLE_LOT_API = 200;
+const TAILLES_PAGE: readonly number[] = [12, 24, 48, 96];
 const LIEN_ACCEPTE = /^https:\/\/\S+$/i;
 /** Attente après la dernière frappe avant de charger l'aperçu d'un lien. */
 const DELAI_APERCU_MS = 500;
@@ -66,7 +68,7 @@ type SourceMediaReference = 'bibliotheque' | 'importer';
 @Component({
   selector: 'app-media-reference-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, PersonReferenceGrid, SpeakerDescription],
+  imports: [RouterLink, Topbar, Icon, Pager, PersonReferenceGrid, SpeakerDescription],
   templateUrl: './media-reference-list.html',
   styleUrl: './media-reference-list.scss',
   host: {
@@ -98,6 +100,9 @@ export class MediaReferenceList {
 
   protected readonly recherche = signal('');
   protected readonly filtreNature = signal<string>('tous');
+  protected readonly taillesPage = TAILLES_PAGE;
+  protected readonly page = signal(1);
+  protected readonly taillePage = signal(12);
 
   /** Fenêtre modale de détail d'une référence. */
   private readonly detailId = signal<number | null>(null);
@@ -205,6 +210,17 @@ export class MediaReferenceList {
     });
   });
 
+  protected readonly totalResultats = computed(() => this.resultats().length);
+  protected readonly nombrePages = computed(() =>
+    Math.max(1, Math.ceil(this.totalResultats() / this.taillePage())),
+  );
+  protected readonly pageCourante = computed(() => Math.min(this.page(), this.nombrePages()));
+  protected readonly referencesPage = computed<readonly MediaReferenceView[]>(() => {
+    const taille = this.taillePage();
+    const debut = (this.pageCourante() - 1) * taille;
+    return this.resultats().slice(debut, debut + taille);
+  });
+
   protected readonly referenceDetail = computed<MediaReferenceView | null>(
     () => this.references().find((r) => r.idMediaReferences === this.detailId()) ?? null,
   );
@@ -301,13 +317,23 @@ export class MediaReferenceList {
     const version = this.speakersVersion;
     const [naturesDto, refsPage, mediasPage, speakers] = await Promise.all([
       this.api.natures(),
-      this.api.listReferences({ page: 1, size: TAILLE_PAGE }, false),
-      this.api.list({ page: 1, size: TAILLE_PAGE }, true),
+      this.api.listReferences({ page: 1, size: TAILLE_LOT_API }, false),
+      this.api.list({ page: 1, size: TAILLE_LOT_API }, true),
       this.speakersApi.listAll(),
     ]);
+    const toutesRefs = [...refsPage.items];
+    for (let p = 2; p <= refsPage.pages; p++) {
+      const suivante = await this.api.listReferences({ page: p, size: TAILLE_LOT_API }, false);
+      toutesRefs.push(...suivante.items);
+    }
+    const tousMedias = [...mediasPage.items];
+    for (let p = 2; p <= mediasPage.pages; p++) {
+      const suivante = await this.api.list({ page: p, size: TAILLE_LOT_API }, true);
+      tousMedias.push(...suivante.items);
+    }
     this.naturesBrutes.set(naturesDto.map(toMediaReferenceNature));
-    this.referencesBrutes.set(refsPage.items);
-    this.bibliotheque.set(mediasPage.items.map(toMediaView));
+    this.referencesBrutes.set(toutesRefs);
+    this.bibliotheque.set(tousMedias.map(toMediaView));
     // Une description enregistrée pendant la lecture est plus récente que cette réponse.
     if (version === this.speakersVersion) this.speakers.set(speakers);
   }
@@ -346,6 +372,25 @@ export class MediaReferenceList {
 
   protected recharger(): void {
     void this.charger();
+  }
+
+  protected setRecherche(valeur: string): void {
+    this.recherche.set(valeur);
+    this.page.set(1);
+  }
+
+  protected setFiltreNature(code: string): void {
+    this.filtreNature.set(code);
+    this.page.set(1);
+  }
+
+  protected changerPage(numero: number): void {
+    this.page.set(Math.max(1, Math.min(numero, this.nombrePages())));
+  }
+
+  protected changerTaillePage(taille: number): void {
+    this.taillePage.set(taille);
+    this.page.set(1);
   }
 
   protected descriptionNature(code: string): string | null {
@@ -543,6 +588,7 @@ export class MediaReferenceList {
           description,
         });
         this.referencesBrutes.update((courantes) => [creee, ...courantes]);
+        this.page.set(1);
         this.libererApercu();
         this.fichierImporte.set(null);
         this.editeur.set(null);
