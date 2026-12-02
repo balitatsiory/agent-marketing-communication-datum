@@ -24,6 +24,13 @@ import { Icon } from '../../../shared/icon/icon';
 
 const TAILLE_PAGE = 200;
 
+function normaliser(texte: string): string {
+  return texte
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 interface DroitAvecDetenteurs extends Permission {
   readonly detenteurs: readonly UserView[];
 }
@@ -70,6 +77,7 @@ export class PermissionList {
   protected readonly avis = signal<string | null>(null);
 
   private readonly codeOuvert = signal<string | null>(null);
+  protected readonly recherche = signal('');
   protected readonly rechercheCandidat = signal('');
   protected readonly selectionIds = signal<ReadonlySet<number>>(new Set());
 
@@ -80,11 +88,27 @@ export class PermissionList {
   protected readonly droits = computed<readonly DroitAvecDetenteurs[]>(() => {
     const comptes = this.comptes();
     return [...this.catalogue()]
-      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .sort(
+        (a, b) =>
+          a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }) ||
+          a.code.localeCompare(b.code, 'fr', { sensitivity: 'base' }),
+      )
       .map((droit) => ({
         ...droit,
         detenteurs: comptes.filter((compte) => compte.permissions.includes(droit.code)),
       }));
+  });
+
+  protected readonly droitsFiltres = computed<readonly DroitAvecDetenteurs[]>(() => {
+    const terme = normaliser(this.recherche().trim());
+    const tous = this.droits();
+    if (!terme) return tous;
+    return tous.filter(
+      (droit) =>
+        normaliser(droit.label).includes(terme) ||
+        normaliser(droit.code).includes(terme) ||
+        (droit.description ? normaliser(droit.description).includes(terme) : false),
+    );
   });
 
   protected readonly droitOuvert = computed<DroitAvecDetenteurs | null>(

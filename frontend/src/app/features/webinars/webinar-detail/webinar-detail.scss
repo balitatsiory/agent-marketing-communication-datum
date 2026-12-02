@@ -147,6 +147,45 @@
   border-left: 1px solid var(--border);
 }
 
+.wd-visual-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  cursor: zoom-in;
+  text-align: left;
+}
+.wd-visual-btn:hover .wd-visual,
+.wd-visual-btn:focus-visible .wd-visual {
+  border-color: var(--accent);
+}
+.wd-visual-zoom {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-2);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(4px);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.9;
+  transition: opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.wd-visual-btn:hover .wd-visual-zoom,
+.wd-visual-btn:focus-visible .wd-visual-zoom {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
 .wd-visual {
   width: 100%;
   max-height: 360px;
@@ -155,6 +194,7 @@
   object-fit: contain;
   background: var(--surface-2);
   display: block;
+  transition: border-color 0.15s ease;
 }
 .wd-visual-missing {
   aspect-ratio: 16 / 9;
@@ -350,4 +390,54 @@
   .wd-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ---------- aperçu agrandi du visuel (pop-up) ---------- */
+
+.wd-lightbox-back {
+  z-index: 60;
+}
+
+.wd-lightbox {
+  width: min(1100px, calc(100vw - 36px));
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+}
+
+.wd-lightbox-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.wd-lightbox-stage {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--ground);
+  overflow: auto;
+}
+
+.wd-lightbox-stage img {
+  max-width: 100%;
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: block;
 }

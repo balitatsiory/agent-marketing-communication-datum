@@ -20,8 +20,9 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
+import { Pager } from '../../../shared/pager/pager';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 
 /**
  * Historique des générations : qui a généré quoi, quand et comment, et de quoi reprendre
@@ -33,7 +34,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-generation-history',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
+  imports: [DatePipe, FormsModule, RouterLink, Topbar, Icon, NetworkLogo, Pager],
   templateUrl: './generation-history.html',
   styleUrl: './generation-history.scss',
 })
@@ -43,6 +44,7 @@ export class GenerationHistory {
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly formats = Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[];
+  protected readonly pageSizes = PAGE_SIZES;
   protected readonly canSeeAll = computed(() => this.session.has('review_publications'));
 
   /* ---------- filtres ---------- */
@@ -52,6 +54,7 @@ export class GenerationHistory {
   protected readonly format = signal<GenerationFormat | ''>('');
   protected readonly search = signal('');
   protected readonly page = signal(1);
+  protected readonly pageSize = signal<number>(20);
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   /* ---------- liste ---------- */
@@ -91,7 +94,7 @@ export class GenerationHistory {
       this.result.set(
         await this.api.history({
           page: this.page(),
-          size: PAGE_SIZE,
+          size: this.pageSize(),
           scope: this.scope(),
           status: this.status() || null,
           format: this.format() || null,
@@ -142,7 +145,13 @@ export class GenerationHistory {
   protected goToPage(n: number): void {
     const pages = this.result()?.pages ?? 1;
     this.page.set(Math.min(Math.max(1, n), Math.max(1, pages)));
+    this.expandedId.set(null);
     void this.load();
+  }
+
+  protected setPageSize(size: number): void {
+    this.pageSize.set(size);
+    this.restart();
   }
 
   /* ---------- lignes ---------- */

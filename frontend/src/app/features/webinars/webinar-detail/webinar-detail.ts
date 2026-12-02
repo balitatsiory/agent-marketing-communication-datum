@@ -126,6 +126,7 @@ export class WebinarDetailDialog {
   protected readonly zoomError = signal<string | null>(null);
   protected readonly copied = signal<string | null>(null);
   protected readonly confirming = signal<'archive' | 'schedule' | null>(null);
+  protected readonly visualExpanded = signal(false);
 
   /* ---------- inscrits ---------- */
 
@@ -214,6 +215,7 @@ export class WebinarDetailDialog {
     this.notice.set(null);
     this.zoomError.set(null);
     this.confirming.set(null);
+    this.visualExpanded.set(false);
     // La liste d'une autre fiche ne doit pas rester sous ce titre.
     this.registrations.set([]);
     this.registrationTotal.set(0);

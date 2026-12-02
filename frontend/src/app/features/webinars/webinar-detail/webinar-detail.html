@@ -108,7 +108,24 @@
             <div class="wd-body">
               <div>
                 @if (fiche.flyer_url) {
-                  <img class="wd-visual" [src]="fiche.flyer_url" [alt]="'Visuel : ' + fiche.title" referrerpolicy="no-referrer" />
+                  <button
+                    class="wd-visual-btn"
+                    type="button"
+                    title="Agrandir le visuel"
+                    [attr.aria-label]="'Agrandir le visuel : ' + fiche.title"
+                    (click)="visualExpanded.set(true)"
+                  >
+                    <img
+                      class="wd-visual"
+                      [src]="fiche.flyer_url"
+                      [alt]="'Visuel : ' + fiche.title"
+                      referrerpolicy="no-referrer"
+                    />
+                    <span class="wd-visual-zoom" aria-hidden="true">
+                      <app-icon name="expand" size="sm" />
+                      Agrandir
+                    </span>
+                  </button>
                 } @else {
                   <div class="wd-visual wd-visual-missing">aucun visuel</div>
                 }
@@ -495,3 +512,51 @@
     }
   </div>
 </div>
+
+@if (visualExpanded() && webinar(); as fiche) {
+  @if (fiche.flyer_url; as url) {
+    <div class="modal-back wd-lightbox-back" (click)="visualExpanded.set(false)">
+      <div
+        class="modal wd-lightbox"
+        appDialog
+        (dialogClosed)="visualExpanded.set(false)"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="'Aperçu du visuel : ' + fiche.title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-head">
+          <h2 class="wd-lightbox-title">{{ fiche.title }}</h2>
+          <div class="wd-lightbox-actions">
+            <a
+              class="btn btn-sm"
+              [href]="url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <app-icon name="external" size="sm" />
+              Ouvrir le fichier
+            </a>
+            <button
+              class="btn btn-icon btn-ghost"
+              type="button"
+              data-autofocus
+              aria-label="Fermer l'aperçu"
+              (click)="visualExpanded.set(false)"
+            >
+              <app-icon name="close" size="sm" />
+            </button>
+          </div>
+        </div>
+
+        <div class="wd-lightbox-stage">
+          <img
+            [src]="url"
+            [alt]="'Visuel : ' + fiche.title"
+            referrerpolicy="no-referrer"
+          />
+        </div>
+      </div>
+    </div>
+  }
+}
