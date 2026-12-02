@@ -16,71 +16,6 @@
     </div>
   </div>
 
-  <div class="toolbar">
-    @if (canSeeAll()) {
-      <div class="chips" role="group" aria-label="Générations affichées">
-        <button
-          class="chip"
-          type="button"
-          [class.is-on]="scope() === 'mine'"
-          [attr.aria-pressed]="scope() === 'mine'"
-          (click)="setScope('mine')"
-        >
-          Les miennes
-        </button>
-        <button
-          class="chip"
-          type="button"
-          [class.is-on]="scope() === 'all'"
-          [attr.aria-pressed]="scope() === 'all'"
-          (click)="setScope('all')"
-        >
-          Toute l'équipe
-        </button>
-      </div>
-    }
-
-    <div class="searchbox">
-      <app-icon name="search" size="sm" />
-      <input
-        type="search"
-        placeholder="Rechercher dans les sujets…"
-        aria-label="Rechercher dans les sujets"
-        [ngModel]="search()"
-        (ngModelChange)="onSearch($event)"
-      />
-    </div>
-
-    <select
-      class="select select-sm"
-      aria-label="État"
-      [ngModel]="status()"
-      (ngModelChange)="setStatus($event)"
-    >
-      <option value="">Tous les états</option>
-      <option value="in_progress">À reprendre</option>
-      <option value="completed">Publication créée</option>
-    </select>
-
-    <select
-      class="select select-sm"
-      aria-label="Format"
-      [ngModel]="format()"
-      (ngModelChange)="setFormat($event)"
-    >
-      <option value="">Tous les formats</option>
-      @for (option of formats; track option) {
-        <option [value]="option">{{ formatLabels[option] }}</option>
-      }
-    </select>
-
-    @if (hasFilters()) {
-      <button class="btn btn-sm btn-ghost" type="button" (click)="resetFilters()">
-        Effacer les filtres
-      </button>
-    }
-  </div>
-
   @if (notice(); as message) {
     <p class="note note-ok" role="status">{{ message }}</p>
   }
@@ -92,220 +27,298 @@
     </p>
   }
 
-  <div class="panel">
-    <table class="grid" aria-label="Historique des générations">
-      <thead>
-        <tr>
-          <th>Quand</th>
-          <th>Qui</th>
-          <th>Sujet</th>
-          <th>Réseaux</th>
-          <th>Avancement</th>
-          <th class="num">Essais</th>
-          <th class="num">Coût</th>
-          <th class="actions-col"><span class="sr-only">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @if (loading() && !result()) {
-          @for (n of [1, 2, 3]; track n) {
-            <tr aria-hidden="true">
-              <td colspan="8"><span class="skel"></span></td>
-            </tr>
-          }
-        }
-        @for (row of result()?.items ?? []; track row.id_generation_requests) {
-          <tr [class.is-open]="expandedId() === row.id_generation_requests">
-            <td class="when">
-              {{ row.updated_at | date: 'dd/MM/yyyy' }}
-              <span class="sub">{{ row.updated_at | date: 'HH:mm' }}</span>
-            </td>
-            <td>{{ row.created_by_name }}</td>
-            <td class="subject">
-              <b>{{ row.subject || 'Sans titre' }}</b>
-              <span class="sub">{{ formatLabel(row.format_code) }} · n° {{ row.id_generation_requests }}</span>
-            </td>
-            <td>
-              <span class="logos">
-                @for (code of row.platform_codes; track code) {
-                  <app-network-logo [network]="logo(code)" size="md" />
-                }
-              </span>
-            </td>
-            <td>
-              @if (row.status === 'completed') {
-                <span class="status status-published">Publication créée</span>
-                @if (row.id_publications) {
-                  <a class="sub" [routerLink]="['/publications', row.id_publications]">
-                    n° {{ row.id_publications }}
-                  </a>
-                }
-              } @else {
-                <span class="status status-draft">Étape {{ row.current_step }} / 5</span>
-                <span class="sub">
-                  {{ row.has_texts ? 'Textes ✓' : 'Sans texte' }} ·
-                  {{ row.has_visual ? 'Visuel ✓' : 'Sans visuel' }}
-                </span>
-              }
-            </td>
-            <td class="num">
-              {{ row.runs_count }}
-              @if (row.failed_runs_count > 0) {
-                <span class="sub is-bad">{{ row.failed_runs_count }} en échec</span>
-              }
-            </td>
-            <td class="num">{{ formatCost(row.total_cost_usd) }}</td>
-            <td class="actions-col">
-              @if (row.can_resume) {
-                <a class="btn btn-sm btn-primary" [routerLink]="['/publications/generer', row.id_generation_requests]">
-                  Reprendre
-                </a>
-              } @else {
-                <a class="btn btn-sm" [routerLink]="['/publications/generer', row.id_generation_requests]">
-                  Ouvrir
-                </a>
-              }
-              <button
-                class="btn btn-sm"
-                type="button"
-                [attr.aria-expanded]="expandedId() === row.id_generation_requests"
-                (click)="toggle(row)"
-              >
-                {{ expandedId() === row.id_generation_requests ? 'Masquer' : 'Détails' }}
-              </button>
-            </td>
-          </tr>
+  <div class="history-layout">
+    <!-- ---------- colonne de filtres ---------- -->
+    <aside class="filters" aria-label="Filtres">
+      <div class="fgroup">
+        <div class="label">Recherche</div>
+        <div class="searchbox">
+          <app-icon name="search" size="sm" />
+          <input
+            type="search"
+            placeholder="Rechercher dans les sujets…"
+            aria-label="Rechercher dans les sujets"
+            [ngModel]="search()"
+            (ngModelChange)="onSearch($event)"
+          />
+        </div>
+      </div>
 
-          @if (expandedId() === row.id_generation_requests) {
-            <tr class="detail-row">
-              <td colspan="8">
-                @if (detailLoading()) {
-                  <p class="note">Chargement des essais…</p>
-                }
-                @if (detailError(); as message) {
-                  <p class="note note-err" role="alert">{{ message }}</p>
-                }
-                @if (detail(); as request) {
-                  <div class="detail">
-                    <div class="detail-facts">
-                      <span>Créée le {{ request.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
-                      <span>Modifiée le {{ request.updated_at | date: 'dd/MM/yyyy HH:mm' }}</span>
-                      @if (row.models.length > 0) {
-                        <span>Modèles : {{ row.models.join(', ') }}</span>
-                      }
-                      <span>
-                        {{ request.proposals.length }} texte(s), {{ request.visuals.length }}
-                        visuel(s)
-                      </span>
-                    </div>
-
-                    @if (request.runs.length === 0) {
-                      <p class="note">Aucun essai : rien n'a encore été envoyé à un modèle.</p>
-                    } @else {
-                      <table class="runs" aria-label="Essais de la génération">
-                        <thead>
-                          <tr>
-                            <th>Essai</th>
-                            <th>État</th>
-                            <th>Modèle</th>
-                            <th class="num">Jetons</th>
-                            <th class="num">Durée</th>
-                            <th class="num">Coût</th>
-                            <th>Qui, quand</th>
-                            <th><span class="sr-only">Prompt</span></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          @for (run of request.runs; track run.id_generation_runs) {
-                            <tr>
-                              <td>{{ runKind(run) }} n° {{ run.run_number }}</td>
-                              <td>
-                                <span
-                                  class="status"
-                                  [class.status-published]="run.status_code === 'done'"
-                                  [class.status-failed]="run.status_code === 'failed'"
-                                  [class.status-draft]="run.status_code !== 'done' && run.status_code !== 'failed'"
-                                >
-                                  {{ run.status_label }}
-                                </span>
-                                @if (run.error_message) {
-                                  <span class="sub is-bad">{{ run.error_message }}</span>
-                                }
-                              </td>
-                              <td>
-                                {{ run.model_id ?? '—' }}
-                                @if (run.reasoning_effort) {
-                                  <span class="sub">effort {{ run.reasoning_effort }}</span>
-                                }
-                              </td>
-                              <td class="num">{{ run.total_tokens ?? '—' }}</td>
-                              <td class="num">
-                                {{ run.latency_ms ? (run.latency_ms / 1000).toFixed(1) + ' s' : '—' }}
-                              </td>
-                              <td class="num">{{ run.cost_usd === null ? '—' : formatCost(run.cost_usd) }}</td>
-                              <td>
-                                {{ run.created_by_name }}
-                                <span class="sub">{{ run.started_at | date: 'dd/MM HH:mm:ss' }}</span>
-                              </td>
-                              <td class="actions-col">
-                                <button class="btn btn-sm" type="button" (click)="openRun(run)">
-                                  Voir le prompt
-                                </button>
-                              </td>
-                            </tr>
-                          }
-                        </tbody>
-                      </table>
-                    }
-
-                    @if (row.can_resume) {
-                      <div class="detail-actions">
-                        <button class="btn btn-sm btn-danger" type="button" (click)="archive(row)">
-                          Retirer de l'historique
-                        </button>
-                      </div>
-                    }
-                  </div>
-                }
-              </td>
-            </tr>
-          }
-        } @empty {
-          @if (!loading()) {
-            <tr>
-              <td colspan="8" class="empty">
-                @if (hasFilters()) {
-                  Aucune génération ne correspond à ces filtres.
-                } @else {
-                  Aucune génération pour le moment.
-                  <a routerLink="/publications/generer">Lancer la première</a>
-                }
-              </td>
-            </tr>
-          }
-        }
-      </tbody>
-    </table>
-
-    @if (result(); as r) {
-      @if (r.pages > 1) {
-        <div class="pager">
-          <span>{{ r.total }} génération(s) · page {{ r.page }} sur {{ r.pages }}</span>
-          <span class="grow"></span>
-          <button class="btn btn-sm" type="button" [disabled]="r.page <= 1" (click)="goToPage(r.page - 1)">
-            Précédente
-          </button>
-          <button
-            class="btn btn-sm"
-            type="button"
-            [disabled]="r.page >= r.pages"
-            (click)="goToPage(r.page + 1)"
-          >
-            Suivante
-          </button>
+      @if (canSeeAll()) {
+        <div class="fgroup" role="radiogroup" aria-label="Générations affichées">
+          <div class="label">Périmètre</div>
+          <label class="fopt">
+            <input
+              type="radio"
+              name="gen-scope"
+              [checked]="scope() === 'mine'"
+              (change)="setScope('mine')"
+            />
+            <span>Les miennes</span>
+          </label>
+          <label class="fopt">
+            <input
+              type="radio"
+              name="gen-scope"
+              [checked]="scope() === 'all'"
+              (change)="setScope('all')"
+            />
+            <span>Toute l'équipe</span>
+          </label>
         </div>
       }
-    }
+
+      <div class="fgroup">
+        <label class="label" for="gen-filter-status">État</label>
+        <select
+          id="gen-filter-status"
+          class="fselect"
+          [ngModel]="status()"
+          (ngModelChange)="setStatus($event)"
+        >
+          <option value="">Tous les états</option>
+          <option value="in_progress">À reprendre</option>
+          <option value="completed">Publication créée</option>
+        </select>
+      </div>
+
+      <div class="fgroup">
+        <label class="label" for="gen-filter-format">Format</label>
+        <select
+          id="gen-filter-format"
+          class="fselect"
+          [ngModel]="format()"
+          (ngModelChange)="setFormat($event)"
+        >
+          <option value="">Tous les formats</option>
+          @for (option of formats; track option) {
+            <option [value]="option">{{ formatLabels[option] }}</option>
+          }
+        </select>
+      </div>
+
+      @if (hasFilters()) {
+        <button class="freset" type="button" (click)="resetFilters()">
+          Réinitialiser les filtres
+        </button>
+      }
+    </aside>
+
+    <!-- ---------- tableau & pagination ---------- -->
+    <section class="results" aria-label="Résultats de l'historique">
+      <div class="panel">
+        <table class="grid" aria-label="Historique des générations">
+          <thead>
+            <tr>
+              <th class="id-col">ID</th>
+              <th>Quand</th>
+              <th>Qui</th>
+              <th>Sujet</th>
+              <th>Réseaux</th>
+              <th>Avancement</th>
+              <th class="num">Essais</th>
+              <th class="num">Coût</th>
+              <th class="actions-col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loading() && !result()) {
+              @for (n of [1, 2, 3]; track n) {
+                <tr aria-hidden="true">
+                  <td colspan="9"><span class="skel"></span></td>
+                </tr>
+              }
+            }
+            @for (row of result()?.items ?? []; track row.id_generation_requests) {
+              <tr [class.is-open]="expandedId() === row.id_generation_requests">
+                <td class="id-col">#{{ row.id_generation_requests }}</td>
+                <td class="when">
+                  {{ row.updated_at | date: 'dd/MM/yyyy' }}
+                  <span class="sub">{{ row.updated_at | date: 'HH:mm' }}</span>
+                </td>
+                <td>{{ row.created_by_name }}</td>
+                <td class="subject">
+                  <b>{{ row.subject || 'Sans titre' }}</b>
+                  <span class="sub">{{ formatLabel(row.format_code) }}</span>
+                </td>
+                <td>
+                  <span class="logos">
+                    @for (code of row.platform_codes; track code) {
+                      <app-network-logo [network]="logo(code)" size="md" />
+                    }
+                  </span>
+                </td>
+                <td>
+                  @if (row.status === 'completed') {
+                    <span class="status status-published">Publication créée</span>
+                    @if (row.id_publications) {
+                      <a class="sub" [routerLink]="['/publications', row.id_publications]">
+                        n° {{ row.id_publications }}
+                      </a>
+                    }
+                  } @else {
+                    <span class="status status-draft">Étape {{ row.current_step }} / 5</span>
+                    <span class="sub">
+                      {{ row.has_texts ? 'Textes ✓' : 'Sans texte' }} ·
+                      {{ row.has_visual ? 'Visuel ✓' : 'Sans visuel' }}
+                    </span>
+                  }
+                </td>
+                <td class="num">
+                  {{ row.runs_count }}
+                  @if (row.failed_runs_count > 0) {
+                    <span class="sub is-bad">{{ row.failed_runs_count }} en échec</span>
+                  }
+                </td>
+                <td class="num">{{ formatCost(row.total_cost_usd) }}</td>
+                <td class="actions-col">
+                  @if (row.can_resume) {
+                    <a class="btn btn-sm btn-primary" [routerLink]="['/publications/generer', row.id_generation_requests]">
+                      Reprendre
+                    </a>
+                  } @else {
+                    <a class="btn btn-sm" [routerLink]="['/publications/generer', row.id_generation_requests]">
+                      Ouvrir
+                    </a>
+                  }
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    [attr.aria-expanded]="expandedId() === row.id_generation_requests"
+                    (click)="toggle(row)"
+                  >
+                    {{ expandedId() === row.id_generation_requests ? 'Masquer' : 'Détails' }}
+                  </button>
+                </td>
+              </tr>
+
+              @if (expandedId() === row.id_generation_requests) {
+                <tr class="detail-row">
+                  <td colspan="9">
+                    @if (detailLoading()) {
+                      <p class="note">Chargement des essais…</p>
+                    }
+                    @if (detailError(); as message) {
+                      <p class="note note-err" role="alert">{{ message }}</p>
+                    }
+                    @if (detail(); as request) {
+                      <div class="detail">
+                        <div class="detail-facts">
+                          <span>Créée le {{ request.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+                          <span>Modifiée le {{ request.updated_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+                          @if (row.models.length > 0) {
+                            <span>Modèles : {{ row.models.join(', ') }}</span>
+                          }
+                          <span>
+                            {{ request.proposals.length }} texte(s), {{ request.visuals.length }}
+                            visuel(s)
+                          </span>
+                        </div>
+
+                        @if (request.runs.length === 0) {
+                          <p class="note">Aucun essai : rien n'a encore été envoyé à un modèle.</p>
+                        } @else {
+                          <table class="runs" aria-label="Essais de la génération">
+                            <thead>
+                              <tr>
+                                <th>Essai</th>
+                                <th>État</th>
+                                <th>Modèle</th>
+                                <th class="num">Jetons</th>
+                                <th class="num">Durée</th>
+                                <th class="num">Coût</th>
+                                <th>Qui, quand</th>
+                                <th><span class="sr-only">Prompt</span></th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (run of request.runs; track run.id_generation_runs) {
+                                <tr>
+                                  <td>{{ runKind(run) }} n° {{ run.run_number }}</td>
+                                  <td>
+                                    <span
+                                      class="status"
+                                      [class.status-published]="run.status_code === 'done'"
+                                      [class.status-failed]="run.status_code === 'failed'"
+                                      [class.status-draft]="run.status_code !== 'done' && run.status_code !== 'failed'"
+                                    >
+                                      {{ run.status_label }}
+                                    </span>
+                                    @if (run.error_message) {
+                                      <span class="sub is-bad">{{ run.error_message }}</span>
+                                    }
+                                  </td>
+                                  <td>
+                                    {{ run.model_id ?? '—' }}
+                                    @if (run.reasoning_effort) {
+                                      <span class="sub">effort {{ run.reasoning_effort }}</span>
+                                    }
+                                  </td>
+                                  <td class="num">{{ run.total_tokens ?? '—' }}</td>
+                                  <td class="num">
+                                    {{ run.latency_ms ? (run.latency_ms / 1000).toFixed(1) + ' s' : '—' }}
+                                  </td>
+                                  <td class="num">{{ run.cost_usd === null ? '—' : formatCost(run.cost_usd) }}</td>
+                                  <td>
+                                    {{ run.created_by_name }}
+                                    <span class="sub">{{ run.started_at | date: 'dd/MM HH:mm:ss' }}</span>
+                                  </td>
+                                  <td class="actions-col">
+                                    <button class="btn btn-sm" type="button" (click)="openRun(run)">
+                                      Voir le prompt
+                                    </button>
+                                  </td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                        }
+
+                        @if (row.can_resume) {
+                          <div class="detail-actions">
+                            <button class="btn btn-sm btn-danger" type="button" (click)="archive(row)">
+                              Retirer de l'historique
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </td>
+                </tr>
+              }
+            } @empty {
+              @if (!loading()) {
+                <tr>
+                  <td colspan="9" class="empty">
+                    @if (hasFilters()) {
+                      Aucune génération ne correspond à ces filtres.
+                    } @else {
+                      Aucune génération pour le moment.
+                      <a routerLink="/publications/generer">Lancer la première</a>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (result(); as r) {
+        @if (r.total > 0) {
+          <app-pager
+            [page]="r.page"
+            [pages]="r.pages"
+            [total]="r.total"
+            [size]="pageSize()"
+            [sizes]="pageSizes"
+            label="Pagination de l'historique des générations"
+            (pageChange)="goToPage($event)"
+            (sizeChange)="setPageSize($event)"
+          />
+        }
+      }
+    </section>
   </div>
 </div>
 

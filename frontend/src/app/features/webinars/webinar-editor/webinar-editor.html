@@ -113,12 +113,20 @@
         }
         <div class="row">
           <div class="field fit">
-            <label for="we-duration">Durée en minutes</label>
-            <input class="input short" id="we-duration" type="number" min="1" max="1440" [value]="duration() ?? ''" (input)="setDuration($any($event.target).value)" />
+            <label for="we-duration">Durée en minutes · facultative</label>
+            <input class="input short" id="we-duration" type="number" min="1" max="1440" placeholder="—" [value]="duration() ?? ''" (input)="setDuration($any($event.target).value)" />
           </div>
           <div class="chips presets">
             @for (preset of durations; track preset) {
-              <button class="chip" type="button" [class.is-on]="duration() === preset" (click)="duration.set(preset)">{{ preset }} min</button>
+              <button
+                class="chip"
+                type="button"
+                [class.is-on]="duration() === preset"
+                [attr.aria-pressed]="duration() === preset"
+                (click)="toggleDuration(preset)"
+              >
+                {{ preset }} min
+              </button>
             }
           </div>
         </div>

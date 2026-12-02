@@ -18,6 +18,19 @@
     </p>
   }
 
+  <div class="toolbar" role="toolbar" aria-label="Recherche dans le référentiel des droits">
+    <div class="searchbox">
+      <app-icon name="search" size="sm" />
+      <input
+        type="search"
+        placeholder="Rechercher par libellé, code ou description…"
+        aria-label="Rechercher un droit par libellé, code ou description"
+        [value]="recherche()"
+        (input)="recherche.set($any($event.target).value)"
+      />
+    </div>
+  </div>
+
   @if (chargement()) {
     <section class="panel">
       <div class="empty">
@@ -38,7 +51,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (droit of droits(); track droit.code) {
+            @for (droit of droitsFiltres(); track droit.code) {
               <tr>
                 <td class="droit-libelle">{{ droit.label }}</td>
                 <td class="droit-code num">{{ droit.code }}</td>
@@ -58,8 +71,13 @@
               <tr>
                 <td colspan="4">
                   <div class="empty">
-                    <h2>Aucun droit référencé</h2>
-                    <p>Le référentiel des droits est alimenté par migration, module par module.</p>
+                    @if (recherche().trim()) {
+                      <h2>Aucun droit trouvé</h2>
+                      <p>Aucun droit ne correspond à votre recherche.</p>
+                    } @else {
+                      <h2>Aucun droit référencé</h2>
+                      <p>Le référentiel des droits est alimenté par migration, module par module.</p>
+                    }
                   </div>
                 </td>
               </tr>
