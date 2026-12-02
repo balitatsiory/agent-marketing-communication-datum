@@ -42,11 +42,18 @@
         parte.
       </p>
     }
-    @if (pub.status_code === 'scheduled' || pub.status_code === 'approved') {
+    @if (!pub.sending_enabled && (pub.status_code === 'scheduled' || pub.status_code === 'approved')) {
       <p class="notice is-warn" role="status">
         <app-icon name="warn" size="sm" />
-        Le départ vers les réseaux n'est pas encore branché sur ce circuit : rien ne partira tant
-        que le lot P4 n'est pas livré.
+        L'envoi vers les réseaux n'est pas activé sur ce serveur : cette publication est prête, mais
+        rien ne partira tant qu'il ne l'est pas.
+      </p>
+    }
+    @if (pub.status_code === 'partially_published' || pub.status_code === 'failed') {
+      <p class="notice is-warn" role="status">
+        <app-icon name="warn" size="sm" />
+        Au moins un compte n'a pas été publié. Quand le journal dit « à vérifier », ouvrez la Page
+        avant de relancer : le réseau a peut-être reçu la publication.
       </p>
     }
 
@@ -211,7 +218,7 @@
                             <span class="comment">« {{ event.comment }} »</span>
                           }
                           @if (errorLine(event); as message) {
-                            <span class="err">{{ message }}</span>
+                            <span class="err">{{ message }}{{ isUncertain(event) ? ' (à vérifier)' : '' }}</span>
                           }
                         </li>
                       }

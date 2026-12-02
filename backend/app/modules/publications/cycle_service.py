@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import ApiError, ConflictError, NotFoundError, PermissionDeniedError
 from app.core.pagination import Page, PageParams
 from app.modules.media.models import Media
@@ -1504,6 +1505,7 @@ async def _detail(session: AsyncSession, ctx: _Contexte) -> PublicationCycleRead
         media=medias,
         events=[_evenement_pub(ctx, h, auteurs) for h in historique],
         allowed_actions=actions_permises(ctx),
+        sending_enabled=get_settings().PUBLICATION_SENDING_ENABLED,
     )
 
 

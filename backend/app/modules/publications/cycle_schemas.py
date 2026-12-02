@@ -164,3 +164,7 @@ class PublicationCycleRead(PublicationCycleSummaryRead):
     media: list[MediaRead]
     events: list[EvenementRead]
     allowed_actions: list[str]
+    sending_enabled: bool = Field(
+        default=False,
+        description="Faux : même programmée, la publication ne part pas toute seule.",
+    )

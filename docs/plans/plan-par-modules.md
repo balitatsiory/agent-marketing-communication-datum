@@ -448,7 +448,7 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 | P3a ✅ | Création par compte visé et détail de validation sur `/publications-v2` ; liste du nouveau cycle (`/publications/cycle`) | Une publication créée arrive en validation, s'approuve, se corrige et s'annule depuis l'écran |
 | P3b ✅ | Liste générale (avec les posts importés), statistiques, calendrier, tableau de bord, bouton du générateur (migration `0022`) | Un texte généré arrive en validation avec son visuel |
 | W3 | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création | Une publication est rattachée à un webinaire avec son rôle |
-| P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
+| P4 ✅ (envoi) | Connecteur et planificateur sur les comptes visés ; Facebook d'abord (connecteur existant) | Un compte dû part, son résultat est journalisé, la publication passe à publiée, partiellement publiée ou en échec. **Un post réel sur une page de test reste à faire** |
 | P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
 
 Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
@@ -534,6 +534,17 @@ Fait hors liste, lot P3b (branche `claude/publications-p2`, migration `0022`). D
 | Générateur | « Créer la publication » crée une publication du cycle : un compte visé par compte raccordé du réseau, légende du texte retenu, texte IA d'origine, visuel retenu ; brouillon par défaut. Migration `0022` : `generation_requests.id_publications` référence `publications` ; les anciens liens passent dans `id_publication_workflows` |
 | Laissé de côté | Le lien d'événement (webinaire) : lot W3. L'ancien circuit reste lisible (lignes « workflow ») jusqu'à P5 |
 
+Fait hors liste, lot P4 (branche `claude/publications-p2`, aucune migration). Détail : [le rapport](rapport-publications-p4.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Planificateur | `cycle_envoi.py` : même boucle que l'ancien répartiteur (`PUBLICATION_SENDING_ENABLED`), qui traite aussi les comptes visés dont l'heure est venue. Trois temps validés en base : le compte passe à « en cours » avec `sent` ; le réseau est appelé compte par compte ; le résultat (`published` ou `failed`) est validé tout de suite |
+| Connecteur | Celui de Facebook (texte, une image, une vidéo ; carrousel refusé). Les autres réseaux échouent avec un message qui le dit, jamais simulés |
+| Résultat | Compte publié : le post est gardé dans `social_posts` et rattaché au compte (`id_social_posts`), repris tel quel par l'import. La publication devient `published`, `partially_published` ou `failed`, l'auteur est prévenu |
+| Jamais deux fois | Un compte en échec ne repart que par « Relancer » (personne qui publie). Un résultat inconnu (délai dépassé, serveur arrêté) est un échec marqué « à vérifier » (`uncertain`), jamais renvoyé tout seul |
+| Journal | Les lignes `sent`, `published`, `failed` n'ont aucune personne |
+| Écran | La fiche dit si l'envoi est activé sur le serveur (`sending_enabled`), signale les comptes « à vérifier » |
+
 Laissé pour plus tard : le retrait **après envoi** (`removed`) demande un appel au réseau, il attend P4. Le planificateur et le connecteur n'écrivent pas encore sur les cibles : les tests simulent leurs écritures. La liste, les statistiques et l'import restent sur l'ancien module.
 
 ### 4.8 Reste à faire
@@ -544,8 +555,8 @@ Ce qui n'a pas été fait du lot P, volontairement :
 
 - **P3** : fait (P3a et P3b). `publication_workflow_deliveries` reste la première version, par réseau et non par compte, tant que
   P4 (départ réel) et P5 (retrait de l'ancien circuit) ne sont pas faits. Le lien vers les webinaires (W3) reste à faire.
-- **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
-  LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
+- **P4** : l'envoi est écrit sur les comptes visés (voir 4.7). Seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
+  LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle ; le retrait après envoi (`removed`) n'est pas fait.
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
   processus de l'API ; avec plusieurs processus, le verrouillage de ligne évite les doubles envois.
 - **Dépôt des médias** : D12 ✅ appliquée. Un auteur qui n'a que `create_publications` peut joindre un fichier ; les
@@ -555,7 +566,7 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P5 : P1, P2 et P3 sont faits ; P4 est amorcé (Facebook, sans essai réel) ; P5 n'est pas commencé.
+Lots P1 à P5 : P1, P2, P3 et P4 (envoi, Facebook, réseaux simulés) sont faits ; il reste un essai sur une page Facebook réelle, le retrait après envoi, et P5 (retrait de l'ancien circuit).
 
 ## 5. Webinaires
 

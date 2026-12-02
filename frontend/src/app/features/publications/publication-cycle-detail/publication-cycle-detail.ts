@@ -115,6 +115,11 @@ export class PublicationCycleDetail implements OnInit {
     return this.can('retry') && target.status_code === 'failed';
   }
 
+  /** Résultat inconnu chez le réseau : il ne se relance qu'après vérification de la Page. */
+  protected isUncertain(event: CycleEventDto): boolean {
+    return event.error?.['uncertain'] === true;
+  }
+
   protected errorLine(event: CycleEventDto): string | null {
     const message = event.error?.['message'];
     return typeof message === 'string' ? message : null;

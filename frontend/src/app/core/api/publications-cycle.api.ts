@@ -87,6 +87,8 @@ export interface CycleDetailDto extends CycleSummaryDto {
   readonly media: readonly CycleMediaDto[];
   readonly events: readonly CycleEventDto[];
   readonly allowed_actions: readonly CycleAction[];
+  /** Faux : même programmée, la publication ne part pas toute seule. */
+  readonly sending_enabled: boolean;
 }
 
 export interface CycleTargetInput {
