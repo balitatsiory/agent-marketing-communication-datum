@@ -1,418 +1,1429 @@
 <app-topbar [trail]="['Publier', 'Générer une publication']">
-  <span class="quota">{{ remainingGenerations }} générations restantes</span>
-  <button class="btn" type="button">
-    <app-icon name="history" size="sm" />
+  @if (requestId()) {
+    <span class="quota mono-id">/publications/generer/{{ requestId() }}</span>
+  }
+  @if (requestId() && !readonly()) {
+    <span class="quota save-state" role="status" [class.is-error]="saveState() === 'error'">
+      @switch (saveState()) {
+        @case ('saving') {
+          Enregistrement…
+        }
+        @case ('saved') {
+          Enregistré{{ savedAt() ? ' à ' + (savedAt()! | date: 'HH:mm:ss') : '' }}
+        }
+        @case ('error') {
+          Non enregistré
+        }
+        @default {
+          Écrit au fil de l'eau
+        }
+      }
+    </span>
+  }
+  @if (aiContext(); as ctx) {
+    <span class="quota">
+      {{ ctx.has_api_key ? (ctx.key_source === 'standard' ? 'Clé Standard active' : 'Clé Sandbox active') : 'Clé OpenRouter manquante' }}
+    </span>
+  }
+  <a class="btn btn-sm" routerLink="/publications/generations">
+    <app-icon name="clock" size="sm" />
     Historique
-  </button>
+  </a>
+  <a class="btn btn-sm" routerLink="/modeles-ia_v2">
+    <app-icon name="sparkle" size="sm" />
+    Modèles IA
+  </a>
 </app-topbar>
 
+@if (loading()) {
+  <div class="page" aria-busy="true" aria-label="Chargement de la génération">
+    <p class="note">Chargement de la génération…</p>
+  </div>
+} @else if (loadError(); as error) {
+  <div class="page">
+    <p class="note note-err" role="alert">
+      <app-icon name="warn" size="sm" />
+      {{ error }}
+    </p>
+    <div>
+      <a class="btn" routerLink="/publications/generations">Retour à l'historique</a>
+      <a class="btn btn-primary" routerLink="/publications/generer">Nouvelle génération</a>
+    </div>
+  </div>
+} @else {
 <div class="page">
   <div class="page-head">
     <div>
       <h1>Générer une publication</h1>
       <p class="sub">
-        Décrivez le sujet, l'IA propose trois angles. Vous gardez la main sur le texte et le visuel.
+        Chaque étape est enregistrée : vous pouvez fermer la page et reprendre depuis
+        l'<a routerLink="/publications/generations">historique des générations</a>.
       </p>
     </div>
+    @if (request(); as req) {
+      <div class="head-facts">
+        <span class="tag">Par {{ req.created_by_name }}</span>
+        <span class="tag">{{ req.runs.length }} essai{{ req.runs.length > 1 ? 's' : '' }}</span>
+        <span class="tag">Coût {{ formatCost(req.total_cost_usd) }}</span>
+      </div>
+    }
   </div>
 
-  <div class="gen">
-    <!-- ---------- brief ---------- -->
-    <section class="brief" aria-label="Votre brief">
-      <div class="label">Votre brief</div>
+  @if (request(); as req) {
+    @if (req.status === 'completed') {
+      <p class="note note-ok" role="status">
+        Cette génération est terminée : la publication
+        @if (req.id_publications) {
+          <a [routerLink]="['/publications', req.id_publications]">n° {{ req.id_publications }}</a>
+        }
+        a été créée. Lancez une
+        <a routerLink="/publications/generer">nouvelle génération</a> pour en faire une autre.
+      </p>
+    } @else if (readonly()) {
+      <p class="note note-warn" role="status">
+        Vous consultez la génération de {{ req.created_by_name }} : elle n'est pas modifiable ici.
+      </p>
+    }
+  }
 
-      <div class="field">
-        <label for="subject">Titre / sujet</label>
-        <input
-          class="input"
-          id="subject"
-          type="text"
-          [ngModel]="subject()"
-          (ngModelChange)="subject.set($event)"
-        />
-      </div>
-
-      <div class="field">
-        <label for="context">Décrivez l'image ou le contexte</label>
-        <textarea
-          class="textarea"
-          id="context"
-          rows="4"
-          [ngModel]="context()"
-          (ngModelChange)="context.set($event)"
-        ></textarea>
-      </div>
-
-      <div class="field">
-        <span class="label">Média (optionnel)</span>
-        <button class="drop-sm" type="button">
-          <app-icon name="image" size="sm" />
-          Déposer une image — l'IA la décrit
-        </button>
-      </div>
-
-      <div class="field">
-        <span class="label">Ton</span>
-        <div class="chips">
-          @for (option of tones; track option) {
-            <button class="chip" type="button" [class.is-on]="tone() === option" (click)="tone.set(option)">
-              {{ toneLabels[option] }}
-            </button>
-          }
-        </div>
-      </div>
-
-      <div class="field">
-        <span class="label">Format visé</span>
-        <div class="chips">
-          @for (option of formats; track option) {
-            <button
-              class="chip"
-              type="button"
-              [class.is-on]="format() === option"
-              (click)="format.set(option)"
-            >
-              {{ formatLabels[option] }}
-            </button>
-          }
-        </div>
-        <p class="brief-note">La longueur de la légende s'adapte au format.</p>
-      </div>
-
-      <div class="field">
-        <span class="label">Réseaux visés</span>
-        <div class="net-toggles">
-          @for (network of networks; track network.code) {
-            <button
-              class="toggle-row"
-              type="button"
-              [class.is-on]="briefNetworks().has(network.code)"
-              [attr.aria-pressed]="briefNetworks().has(network.code)"
-              (click)="toggleBriefNetwork(network.code)"
-            >
-              <app-network-logo [network]="network.code" size="lg" />
-              <span class="who">{{ network.label }}</span>
-              <span class="switch" aria-hidden="true"></span>
-            </button>
-          }
-        </div>
-        <p class="brief-note">Une proposition adaptée à chaque réseau coché.</p>
-      </div>
-
-      <div class="field">
-        <label for="language">Langue</label>
-        <button class="fselect" id="language" type="button">
-          {{ language() }}
-          <app-icon name="chevron" size="sm" />
-        </button>
-      </div>
-
+  <!-- Accordéon contexte IA actif : résumé compact + sélection des modèles à utiliser -->
+  @if (aiContext(); as ctx) {
+    <div class="ai-ctx-acc" [class.is-open]="isAiConfigOpen()">
       <button
-        class="toggle-row"
         type="button"
-        [class.is-on]="includeHashtags()"
-        [attr.aria-pressed]="includeHashtags()"
-        (click)="includeHashtags.set(!includeHashtags())"
+        class="ai-ctx-acc-head"
+        [attr.aria-expanded]="isAiConfigOpen()"
+        aria-controls="ai-ctx-panel"
+        (click)="toggleAiConfig()"
       >
-        <span class="who">Inclure des hashtags</span>
-        <span class="n">8–12</span>
-        <span class="switch" aria-hidden="true"></span>
-      </button>
-
-      <button
-        class="btn btn-primary btn-lg btn-block"
-        type="button"
-        (click)="generate()"
-        [disabled]="isGenerating()"
-      >
-        <app-icon name="sparkle" size="sm" />
-        {{ isGenerating() ? 'Génération…' : 'Générer 3 propositions' }}
-      </button>
-
-      <p class="brief-note centered">Vous pourrez modifier le texte avant publication.</p>
-    </section>
-
-    <!-- ---------- propositions ---------- -->
-    <section class="props" aria-label="Propositions">
-      <div class="props-head">
-        <div class="label">Propositions</div>
-        <button class="btn btn-sm" type="button" (click)="generate()">
-          <app-icon name="history" size="sm" />
-          Régénérer
-        </button>
-      </div>
-
-      @for (proposal of proposals(); track proposal.id) {
-        <article
-          class="prop"
-          [class.is-selected]="selectedId() === proposal.id"
-          tabindex="0"
-          (click)="select(proposal)"
-          (keydown.enter)="select(proposal)"
-        >
-          <div class="prop-visual">
-            <div class="prop-thumb" [style.aspect-ratio]="proposal.visual.ratio">
-              <img [src]="proposal.visual.source" [alt]="proposal.visual.alt" loading="lazy" />
-              <button class="redo" type="button" aria-label="Régénérer le visuel" (click)="$event.stopPropagation()">
-                <app-icon name="history" size="sm" />
-              </button>
-            </div>
-            <span class="cap">
-              visuel généré<br />{{ proposal.visual.dimensions }}
-            </span>
+        <div class="ai-ctx-pills">
+          <div class="ai-ctx-pill" [class.is-warn]="!(selectedTextModelId() || ctx.text_model.model_id)">
+            <span class="ai-ctx-k">Texte</span>
+            <b>{{ activeTextModelLabel() }}</b>
+            @if (ctx.text_model.is_from_template && selectedTextModelId() === ctx.text_model.model_id) {
+              <span class="tag">modèle du gabarit</span>
+            }
+            @if (activeTextEffort(); as eff) {
+              <span class="tag">effort : {{ eff }}</span>
+            }
+            @if (ctx.text_system_prompt) {
+              <span class="tag">Prompt v{{ ctx.text_system_prompt.version_number }}</span>
+            }
+            @if (ctx.text_template_prompt) {
+              <span class="tag">Gabarit v{{ ctx.text_template_prompt.version_number }}</span>
+            }
           </div>
 
-          <div class="prop-main">
-            <div class="prop-head">
-              <b>{{ proposal.title }}</b>
-              <span class="kind">{{ proposal.angle }}</span>
-              <span class="len">{{ lengthOf(proposal) }} caractères</span>
+          <div class="ai-ctx-pill" [class.is-warn]="!(selectedImageModelId() || ctx.image_model.model_id)">
+            <span class="ai-ctx-k">Image</span>
+            <b>{{ activeImageModelLabel() }}</b>
+            @if (ctx.image_model.is_from_template && selectedImageModelId() === ctx.image_model.model_id) {
+              <span class="tag">modèle du gabarit</span>
+            }
+            @if (activeImageEffort(); as eff) {
+              <span class="tag">effort : {{ eff }}</span>
+            }
+            @if (ctx.image_system_prompt) {
+              <span class="tag">Prompt v{{ ctx.image_system_prompt.version_number }}</span>
+            }
+          </div>
+
+          @if (hasCustomModelSelection()) {
+            <span class="tag tag-custom">Sélection personnalisée</span>
+          }
+        </div>
+
+        <span class="ai-ctx-acc-toggle">
+          <span>{{ isAiConfigOpen() ? 'Masquer' : 'Choisir les modèles' }}</span>
+          <app-icon name="chevron" size="sm" class="ai-ctx-chevron" />
+        </span>
+      </button>
+
+      @if (isAiConfigOpen()) {
+        <div class="ai-ctx-acc-body" id="ai-ctx-panel">
+          <div class="ai-ctx-grid">
+            <div class="ai-ctx-card">
+              <div class="ai-ctx-card-head">
+                <span class="ai-ctx-k">Génération de texte</span>
+                @if (ctx.text_system_prompt || ctx.text_template_prompt) {
+                  <span class="ai-ctx-prompts">
+                    @if (ctx.text_system_prompt) {
+                      Prompt v{{ ctx.text_system_prompt.version_number }}
+                    }
+                    @if (ctx.text_system_prompt && ctx.text_template_prompt) {
+                      ·
+                    }
+                    @if (ctx.text_template_prompt) {
+                      Gabarit v{{ ctx.text_template_prompt.version_number }}
+                    }
+                  </span>
+                }
+              </div>
+
+              <div class="ai-ctx-fields">
+                <label class="ai-ctx-field">
+                  <span>Modèle texte</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedTextModelId()"
+                    (ngModelChange)="setTextModel($event)"
+                    [disabled]="loadingModels()"
+                  >
+                    @if (textModelOptions().length === 0) {
+                      <option value="">Aucun modèle disponible</option>
+                    }
+                    @for (m of textModelOptions(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="ai-ctx-field ai-ctx-field-effort">
+                  <span>Effort</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedTextEffort()"
+                    (ngModelChange)="setTextEffort($event)"
+                  >
+                    @for (opt of effortOptions; track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
             </div>
 
-            <div class="prop-text">
-              @for (paragraph of proposal.paragraphs; track paragraph) {
-                <p>{{ paragraph }}</p>
+            <div class="ai-ctx-card">
+              <div class="ai-ctx-card-head">
+                <span class="ai-ctx-k">Génération d'image</span>
+                @if (ctx.image_system_prompt || ctx.image_template_prompt) {
+                  <span class="ai-ctx-prompts">
+                    @if (ctx.image_system_prompt) {
+                      Prompt v{{ ctx.image_system_prompt.version_number }}
+                    }
+                    @if (ctx.image_system_prompt && ctx.image_template_prompt) {
+                      ·
+                    }
+                    @if (ctx.image_template_prompt) {
+                      Gabarit v{{ ctx.image_template_prompt.version_number }}
+                    }
+                  </span>
+                }
+              </div>
+
+              <div class="ai-ctx-fields">
+                <label class="ai-ctx-field">
+                  <span>Modèle image</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedImageModelId()"
+                    (ngModelChange)="setImageModel($event)"
+                    [disabled]="loadingModels()"
+                  >
+                    @if (imageModelOptions().length === 0) {
+                      <option value="">Aucun modèle image disponible</option>
+                    }
+                    @for (m of imageModelOptions(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="ai-ctx-field ai-ctx-field-effort">
+                  <span>Effort</span>
+                  <select
+                    class="select"
+                    [ngModel]="selectedImageEffort()"
+                    (ngModelChange)="setImageEffort($event)"
+                  >
+                    @for (opt of effortOptions; track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="ai-ctx-acc-foot">
+            <span class="note">
+              Ces modèles sont gardés avec cette génération, sans modifier les affectations par défaut.
+            </span>
+            <span class="grow"></span>
+            @if (hasCustomModelSelection()) {
+              <button class="btn btn-sm btn-ghost" type="button" (click)="resetModelSelection()">
+                Rétablir par défaut
+              </button>
+            }
+            <a class="btn btn-sm btn-ghost" routerLink="/admin/prompts/system">Prompts</a>
+            <a class="btn btn-sm" routerLink="/modeles-ia_v2">Modèles IA v2</a>
+          </div>
+        </div>
+      }
+    </div>
+  }
+  @if (aiContextError()) {
+    <p class="note note-err" role="alert">{{ aiContextError() }}</p>
+  }
+
+  @if (noticeMessage(); as msg) {
+    <p class="note note-ok" role="status">{{ msg }}</p>
+  }
+  @if (saveState() === 'error') {
+    <p class="note note-err" role="alert">
+      <app-icon name="warn" size="sm" />
+      Vos derniers changements ne sont pas enregistrés : {{ saveError() }}
+      <button class="btn btn-sm" type="button" (click)="flush()">Réessayer</button>
+    </p>
+  }
+
+  <!-- ---------- le fil des étapes ---------- -->
+  <nav class="steps" aria-label="Étapes">
+    @for (s of steps; track s.n) {
+      <button
+        class="step"
+        type="button"
+        [class.is-on]="step() === s.n"
+        [class.is-done]="step() > s.n"
+        [disabled]="s.n === 4 && !hasVisualStep() && step() !== 4"
+        [attr.aria-current]="step() === s.n ? 'step' : null"
+        (click)="goTo(s.n)"
+      >
+        <span class="n">{{ s.n }}</span>
+        <span class="t">{{ s.label }}</span>
+        @if (s.n === 4 && !hasVisualStep()) {
+          <span class="skip">sans objet</span>
+        }
+      </button>
+    }
+  </nav>
+
+  <fieldset class="lock" [disabled]="readonly()">
+  @switch (step()) {
+    <!-- ================= 1 · forme et destination ================= -->
+    @case (1) {
+      <section class="pane" aria-label="Forme et destination">
+        <div class="pane-head">
+          <h2>Quelle forme, et pour quels réseaux ?</h2>
+          <p>Le format décide du nombre de médias attendus et des réseaux qui l'acceptent.</p>
+        </div>
+
+        <div class="field">
+          <span class="label">Format</span>
+          <div class="chips">
+            @for (option of formats; track option) {
+              <button
+                class="chip"
+                type="button"
+                [class.is-on]="format() === option"
+                [attr.aria-pressed]="format() === option"
+                (click)="chooseFormat(option)"
+              >
+                {{ formatLabels[option] }}
+              </button>
+            }
+          </div>
+          @if (!hasVisualStep()) {
+            <p class="note">
+              Texte seul : aucun média n'est attendu, l'étape du visuel est sautée.
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <span class="label">Réseaux visés</span>
+          <div class="net-toggles">
+            @for (network of platforms(); track network.code) {
+              <button
+                class="toggle-row"
+                type="button"
+                [class.is-on]="briefNetworks().has(network.code)"
+                [attr.aria-pressed]="briefNetworks().has(network.code)"
+                (click)="toggleNetwork(network.code)"
+              >
+                <app-network-logo [network]="logo(network.code)" size="lg" />
+                <span class="who">
+                  <b>{{ network.label }}</b>
+                  <span class="acc">{{ network.account_names[0] ?? 'Aucun compte raccordé' }}</span>
+                </span>
+                <span class="switch" aria-hidden="true"></span>
+              </button>
+            } @empty {
+              <p class="note note-warn">
+                Aucun réseau n'est ouvert. Raccordez un compte dans « Réseaux & plateformes ».
+              </p>
+            }
+          </div>
+          <p class="note">Une variante par réseau coché, calibrée pour lui.</p>
+        </div>
+
+        <div class="pane-foot">
+          <span class="grow"></span>
+          <button
+            class="btn btn-primary btn-lg"
+            type="button"
+            [disabled]="targets().length === 0"
+            (click)="next()"
+          >
+            Continuer
+            <app-icon name="arrowRight" size="sm" />
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- ================= 2 · le sujet ================= -->
+    @case (2) {
+      <section class="pane" aria-label="Le sujet">
+        <div class="pane-head">
+          <h2>De quoi ça parle ?</h2>
+          <p>
+            Le sujet et les informations de l'événement remplissent les variables du prompt : plus
+            elles sont complètes, moins le modèle a de blancs à deviner.
+          </p>
+        </div>
+
+        @if (textError()) {
+          <p class="note note-err" role="alert">{{ textError() }}</p>
+        }
+
+        <div class="field">
+          <label for="subject">Titre / sujet</label>
+          <input
+            class="input"
+            id="subject"
+            type="text"
+            [ngModel]="subject()"
+            (ngModelChange)="setSubject($event)"
+          />
+        </div>
+
+        <div class="field split">
+          <div class="field">
+            <label for="ptype">Type de publication</label>
+            <select
+              class="select"
+              id="ptype"
+              [ngModel]="publicationTypeId()"
+              (ngModelChange)="setPublicationType($event)"
+            >
+              <option [ngValue]="null">Non précisé</option>
+              @for (type of options()?.publication_types ?? []; track type.id_publication_types) {
+                <option [ngValue]="type.id_publication_types">{{ type.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="webinar">Webinaire annoncé</label>
+            <select
+              class="select"
+              id="webinar"
+              [ngModel]="webinarId()"
+              (ngModelChange)="setWebinar($event)"
+            >
+              <option [ngValue]="null">Aucun</option>
+              @for (webinar of options()?.webinars ?? []; track webinar.id_webinars) {
+                <option [ngValue]="webinar.id_webinars">{{ webinar.title }}</option>
+              }
+            </select>
+            <p class="note">Le choix d'un webinaire reprend son titre, sa date et son lien.</p>
+          </div>
+        </div>
+
+        <div class="vis-box vis-box-ground">
+          <span class="label">Informations de l'événement</span>
+          <div class="field split">
+            <div class="field">
+              <label for="ev-name">Formation ou événement</label>
+              <input
+                class="input"
+                id="ev-name"
+                type="text"
+                [ngModel]="eventName()"
+                (ngModelChange)="setEventName($event)"
+              />
+            </div>
+            <div class="field">
+              <label for="ev-date">
+                Date et heure
+                @if (currentPublicationType()?.requires_event_dates) {
+                  <span class="req">attendue pour ce type</span>
+                }
+              </label>
+              <input
+                class="input"
+                id="ev-date"
+                type="datetime-local"
+                [ngModel]="eventStartsAt()"
+                (ngModelChange)="setEventStartsAt($event)"
+              />
+            </div>
+          </div>
+          <div class="field split">
+            <div class="field">
+              <label for="ev-url">
+                Lien d'inscription
+                @if (currentPublicationType()?.requires_registration_url) {
+                  <span class="req">attendu pour ce type</span>
+                }
+              </label>
+              <input
+                class="input"
+                id="ev-url"
+                type="url"
+                placeholder="https://"
+                [ngModel]="registrationUrl()"
+                (ngModelChange)="setRegistrationUrl($event)"
+              />
+            </div>
+            <div class="field">
+              <label for="ev-audience">Public visé</label>
+              <input
+                class="input"
+                id="ev-audience"
+                type="text"
+                [ngModel]="targetAudience()"
+                (ngModelChange)="setTargetAudience($event)"
+              />
+            </div>
+            <div class="field">
+              <label for="ev-duration">Durée</label>
+              <input
+                class="input"
+                id="ev-duration"
+                type="text"
+                placeholder="2 heures, 3 jours…"
+                [ngModel]="durationText()"
+                (ngModelChange)="setDurationText($event)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Ton</span>
+          <div class="chips">
+            @for (tone of options()?.tones ?? []; track tone.id_tones) {
+              <button
+                class="chip"
+                type="button"
+                [class.is-on]="toneId() === tone.id_tones"
+                [attr.aria-pressed]="toneId() === tone.id_tones"
+                (click)="setTone(tone.id_tones)"
+              >
+                {{ tone.label }}
+              </button>
+            }
+          </div>
+          <p class="note">Un seul ton par génération : ce qui varie d'une proposition à l'autre est l'angle.</p>
+        </div>
+
+        <div class="field">
+          <label for="visual">À quoi doit ressembler le visuel</label>
+          <textarea
+            class="textarea"
+            id="visual"
+            rows="3"
+            [ngModel]="visualDescription()"
+            (ngModelChange)="setVisualDescription($event)"
+          ></textarea>
+          <p class="note">Sert à dessiner le flyer à l'étape 4. N'entre pas dans le texte.</p>
+        </div>
+
+        <div class="field split">
+          <div class="field">
+            <label for="language">Langue</label>
+            <select
+              class="select"
+              id="language"
+              [ngModel]="languageId()"
+              (ngModelChange)="changeLanguage($event)"
+            >
+              @for (language of options()?.languages ?? []; track language.id_languages) {
+                <option [ngValue]="language.id_languages">{{ language.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <span class="label">Hashtags</span>
+            <div class="range">
+              <input
+                class="input input-n"
+                type="number"
+                min="0"
+                max="30"
+                aria-label="Minimum de hashtags"
+                [ngModel]="hashtagsMin()"
+                (ngModelChange)="setHashtags('min', $event)"
+              />
+              <span class="dash" aria-hidden="true">—</span>
+              <input
+                class="input input-n"
+                type="number"
+                min="0"
+                max="30"
+                aria-label="Maximum de hashtags"
+                [ngModel]="hashtagsMax()"
+                (ngModelChange)="setHashtags('max', $event)"
+              />
+            </div>
+            <p class="note">Zéro et zéro pour n'en produire aucun.</p>
+          </div>
+
+          <div class="field">
+            <span class="label">Base de connaissances</span>
+            <label class="check is-off">
+              <input type="checkbox" disabled />
+              Interroger les documents de l'organisation
+            </label>
+            <p class="note">
+              Pas encore disponible : les documents de référence ne sont pas encore branchés.
+            </p>
+          </div>
+        </div>
+
+        <div class="pane-foot">
+          <button class="btn btn-lg" type="button" (click)="previous()">Retour</button>
+          <span class="grow"></span>
+          @if (hasGeneratedTexts()) {
+            <button class="btn btn-lg" type="button" (click)="goTo(3)">Voir les propositions</button>
+          }
+          <button
+            class="btn btn-primary btn-lg"
+            type="button"
+            [disabled]="isGenerating() || subject().trim().length < 3"
+            (click)="generateTexts()"
+          >
+            <app-icon name="sparkle" size="sm" />
+            {{ isGenerating() ? 'Génération…' : hasGeneratedTexts() ? 'Générer un nouveau lot' : 'Générer les textes' }}
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- ================= 3 · les propositions ================= -->
+    @case (3) {
+      <section class="pane" aria-label="Les propositions">
+        <div class="pane-head">
+          <h2>Les propositions</h2>
+          <p>
+            Un texte par angle et par réseau. Rien n'est effacé : régénérer ajoute un lot.
+          </p>
+        </div>
+
+        @if (lastTextRun(); as run) {
+          <div class="gen-meta-strip">
+            <span>Modèle : <b>{{ run.model_id }}</b></span>
+            @if (run.reasoning_effort) {
+              <span>Effort : <b>{{ run.reasoning_effort }}</b></span>
+            }
+            @if (run.system_prompt_label) {
+              <span>Prompt : <b>{{ run.system_prompt_label }}</b></span>
+            }
+            @if (run.latency_ms) {
+              <span>{{ (run.latency_ms / 1000).toFixed(1) }} s</span>
+            }
+            <span>{{ run.total_tokens }} tokens</span>
+            <span>Coût : <b>{{ formatCost(run.cost_usd) }}</b></span>
+            <span>Lot {{ run.run_number }}</span>
+          </div>
+        }
+
+        @if (textError()) {
+          <p class="note note-err" role="alert">
+            <app-icon name="warn" size="sm" />
+            {{ textError() }}
+          </p>
+        }
+
+        @if (isGenerating()) {
+          <div class="waiting" role="status">
+            <app-icon name="sparkle" size="lg" />
+            <b>Génération OpenRouter en cours…</b>
+            <span>{{ targets().length }} réseau(x) × {{ options()?.angles?.length ?? 3 }} angles</span>
+          </div>
+        }
+
+        @if (hasGeneratedTexts()) {
+          @for (network of targets(); track network.code) {
+            <div class="net-block">
+              <div class="net-head">
+                <app-network-logo [network]="logo(network.code)" size="lg" />
+                <b>{{ network.label }}</b>
+                <span class="acc">{{ network.account_names[0] ?? '' }}</span>
+                <span class="grow"></span>
+                <label class="per-page">
+                  Par page
+                  <select
+                    class="select select-sm"
+                    [ngModel]="pageSize()"
+                    (ngModelChange)="pageSize.set($event)"
+                  >
+                    <option [ngValue]="3">3</option>
+                    <option [ngValue]="6">6</option>
+                    <option [ngValue]="9">9</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="prop-grid">
+                @for (proposal of proposalsFor(network.code); track proposal.id_generation_proposals) {
+                  <article
+                    class="prop"
+                    [class.is-on]="proposal.is_selected"
+                    (click)="select(proposal)"
+                  >
+                    <div class="prop-head">
+                      <span class="angle">{{ proposal.angle_label ?? 'Texte repris' }}</span>
+                      <span class="run">lot {{ proposal.proposal_batch_number }}</span>
+                      @if (proposal.edited_content) {
+                        <span class="run">corrigé</span>
+                      }
+                    </div>
+                    @for (paragraph of paragraphsOf(proposal.content); track $index) {
+                      <p class="prop-text">{{ paragraph }}</p>
+                    }
+                    @if (proposal.hashtags.length > 0) {
+                      <div class="tags">
+                        @for (tag of proposal.hashtags; track tag) {
+                          <span class="tag">{{ tag }}</span>
+                        }
+                      </div>
+                    }
+                    <div class="prop-foot">
+                      <span class="len">{{ lengthOf(proposal) }} car.</span>
+                      <span class="grow"></span>
+                      <button
+                        class="btn btn-sm"
+                        type="button"
+                        (click)="openEditProposal($event, proposal)"
+                      >
+                        <app-icon name="pencil" size="sm" />
+                        Modifier
+                      </button>
+                      @if (targets().length > 1) {
+                        <button
+                          class="btn btn-sm"
+                          type="button"
+                          title="Reprendre ce texte et le retenir pour tous les réseaux"
+                          (click)="copyProposalToOthers($event, proposal)"
+                        >
+                          Pour tous les réseaux
+                        </button>
+                      }
+                    </div>
+                  </article>
+                }
+              </div>
+              @if (proposalCount(network.code) > pageSize()) {
+                <p class="note">
+                  {{ proposalCount(network.code) }} propositions au total : augmentez « Par page »
+                  pour voir les lots précédents.
+                </p>
               }
             </div>
+          }
+        } @else if (!isGenerating() && !textError()) {
+          <p class="note">
+            Aucune proposition pour le moment. Revenez à l'étape 2 ou cliquez sur « Générer les textes ».
+          </p>
+        }
 
-            @if (includeHashtags()) {
-              <div class="tags">
-                @for (hashtag of proposal.hashtags; track hashtag) {
-                  <span class="tag">{{ hashtag }}</span>
-                }
-                @if (proposal.extraHashtagCount) {
-                  <button class="tag more" type="button" (click)="$event.stopPropagation()">
-                    + {{ proposal.extraHashtagCount }} suggérés
+        <div class="pane-foot">
+          <button class="btn btn-lg" type="button" (click)="previous()">Retour</button>
+          <span class="grow"></span>
+          <button
+            class="btn btn-lg"
+            type="button"
+            [disabled]="isGenerating()"
+            (click)="generateTexts()"
+          >
+            <app-icon name="sparkle" size="sm" />
+            {{ hasGeneratedTexts() ? 'Régénérer les textes' : 'Générer les textes' }}
+          </button>
+          <button
+            class="btn btn-primary btn-lg"
+            type="button"
+            [disabled]="!hasGeneratedTexts() || isGenerating()"
+            (click)="next()"
+          >
+            Continuer
+            <app-icon name="arrowRight" size="sm" />
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- ================= 4 · le visuel ================= -->
+    @case (4) {
+      <section class="pane" aria-label="Le visuel">
+        <div class="pane-head">
+          <h2>Le visuel</h2>
+          <p>
+            Rien n'est généré tant que vous ne cliquez pas sur « Générer ». Choisissez le format et
+            les médias de référence, vérifiez le prompt, puis lancez.
+          </p>
+        </div>
+
+        <!-- 1 · Format -->
+        <div class="vis-box vis-box-ground">
+          <div class="field-head">
+            <span class="label">Format de la publication</span>
+            <span class="tag">
+              {{ formatLabels[format()] }} · {{ currentFormatSpec().ratio }}
+              ({{ currentFormatSpec().dimensions }}) · {{ formatBounds[format()].hint }}
+            </span>
+            <span class="grow"></span>
+            <button class="btn btn-sm" type="button" (click)="toggleFormatDrawer()">
+              <app-icon name="pencil" size="sm" />
+              {{ isFormatDrawerOpen() ? 'Masquer les formats' : 'Modifier le format' }}
+            </button>
+          </div>
+
+          @if (isFormatDrawerOpen()) {
+            <div class="format-drawer">
+              <div class="chips">
+                @for (option of formats; track option) {
+                  <button
+                    class="chip"
+                    type="button"
+                    [class.is-on]="format() === option"
+                    [attr.aria-pressed]="format() === option"
+                    (click)="chooseFormat(option)"
+                  >
+                    <span>{{ formatLabels[option] }}</span>
+                    <span class="chip-hint">{{ formatBounds[option].hint }}</span>
                   </button>
                 }
+              </div>
+              @if (!hasVisualStep()) {
+                <p class="note note-warn">
+                  <b>Attention :</b> le format « Texte seul » ne comporte aucun média : le visuel
+                  est sauté et la publication part sans image.
+                </p>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- 2 · Médias de référence -->
+        <div class="vis-box">
+          <div class="field-head">
+            <span class="label">Médias de référence</span>
+            <span class="count-pill">
+              {{ referenceIds().size }} sélectionné{{ referenceIds().size > 1 ? 's' : '' }}
+            </span>
+            <span class="grow"></span>
+            <button class="btn btn-sm" type="button" (click)="openLibrary()">
+              <app-icon name="grid" size="sm" />
+              Choisir dans la bibliothèque
+            </button>
+          </div>
+
+          @if (references().length > 0) {
+            <div class="ref-grid">
+              @for (entry of references(); track entry.idMediaReferences) {
+                <div class="ref-row">
+                  <span class="ref-thumb" aria-hidden="true">
+                    @if (entry.media?.url; as url) {
+                      <img [src]="url" [alt]="entry.label" />
+                    }
+                  </span>
+                  <span class="ref-body">
+                    <span class="ref-name">
+                      <b>{{ entry.label }}</b>
+                      <span class="tag">{{ entry.natureLabel }}</span>
+                    </span>
+                    <span class="ref-desc" [attr.title]="entry.description ?? ''">
+                      {{ entry.description }}
+                    </span>
+                  </span>
+                  <button
+                    class="btn btn-sm btn-ghost"
+                    type="button"
+                    (click)="removeReference(entry.idMediaReferences)"
+                  >
+                    Retirer
+                  </button>
+                </div>
+              }
+            </div>
+          } @else if (referenceIds().size > 0) {
+            <div class="ref-empty">
+              {{ referenceIds().size }} média(s) joint(s) : la bibliothèque n'est pas affichée avec
+              vos droits actuels.
+            </div>
+          } @else {
+            <div class="ref-empty">
+              Aucun média de référence sélectionné. Cliquez sur « Choisir dans la bibliothèque » pour
+              joindre un logo, un portrait ou un gabarit : chaque nature de média ajoute sa consigne
+              au prompt (logos de partenaires, intervenants…).
+            </div>
+          }
+        </div>
+
+        <!-- 3 · Lancer la génération -->
+        <div class="vis-box launch-box">
+          <div class="field-head">
+            <span class="label">Générer</span>
+            <span class="grow"></span>
+            <label class="per-page">
+              Variantes
+              <select
+                class="select select-sm"
+                [ngModel]="variantCount()"
+                (ngModelChange)="variantCount.set($event)"
+              >
+                @for (n of variantChoices; track n) {
+                  <option [ngValue]="n">{{ n }}</option>
+                }
+              </select>
+            </label>
+            <button class="btn" type="button" (click)="openPrompt('create')">
+              <app-icon name="search" size="sm" />
+              Voir le prompt
+            </button>
+            <button
+              class="btn btn-primary"
+              type="button"
+              [disabled]="isGeneratingVisual() || !hasVisualStep()"
+              (click)="generateVisuals()"
+            >
+              <app-icon name="sparkle" size="sm" />
+              {{ isGeneratingVisual() ? 'Génération…' : 'Générer ' + variantCount() + (variantCount() > 1 ? ' visuels' : ' visuel') }}
+            </button>
+          </div>
+          <p class="note">
+            Modèle : <b>{{ activeImageModelLabel() }}</b>. Chaque variante est un appel facturé
+            séparément ; son prompt et son coût restent consultables dans l'historique.
+          </p>
+        </div>
+
+        @if (visualError()) {
+          <p class="note note-err" role="alert">
+            <app-icon name="warn" size="sm" />
+            {{ visualError() }}
+          </p>
+        }
+
+        <!-- 4 · Galerie, import et retouche -->
+        <div class="visual-row">
+          <div class="visual-col">
+            <div class="field-head">
+              <span class="label">Visuels de cette génération</span>
+              <span class="count">{{ visuals().length }} version(s)</span>
+              <span class="grow"></span>
+
+              <input
+                #visualFileInput
+                class="sr-only"
+                type="file"
+                accept="image/*"
+                tabindex="-1"
+                aria-hidden="true"
+                (change)="onVisualFileSelected($event)"
+              />
+              <button class="btn btn-sm" type="button" (click)="visualFileInput.click()">
+                <app-icon name="plus" size="sm" />
+                Importer un fichier
+              </button>
+            </div>
+
+            @if (visualImportError(); as error) {
+              <p class="note note-err" role="alert">
+                <app-icon name="warn" size="sm" />
+                {{ error }}
+              </p>
+            }
+
+            @if (isGeneratingVisual()) {
+              <div class="waiting" role="status">
+                <app-icon name="sparkle" size="lg" />
+                <b>Génération en cours…</b>
+                <span>Appel OpenRouter, puis dépôt dans la Médiathèque</span>
               </div>
             }
 
-            <div class="prop-acts">
-              <button
-                class="btn btn-sm"
-                type="button"
-                [class.btn-primary]="selectedId() === proposal.id"
-                (click)="openRetouch(proposal); $event.stopPropagation()"
-              >
-                Voir aperçu &amp; éditer
-                <app-icon name="arrowRight" size="sm" />
-              </button>
-              <button class="btn btn-sm" type="button" (click)="$event.stopPropagation()">Modifier</button>
-              @if (proposal.id === 1) {
-                <button class="btn btn-sm" type="button" (click)="$event.stopPropagation()">Raccourcir</button>
-              }
-            </div>
-          </div>
-        </article>
-      }
-
-      <div class="genbar">
-        <span class="sel"><b>{{ selected().title }}</b> sélectionnée</span>
-        <button class="btn" type="button">Enregistrer en brouillon</button>
-        <a class="btn btn-primary" routerLink="/publications/nouvelle">
-          Continuer vers la publication
-          <app-icon name="arrowRight" size="sm" />
-        </a>
-      </div>
-    </section>
-  </div>
-</div>
-
-<!-- ============ pop-up 4a1 — retouche du visuel par conversation ============ -->
-@if (isRetouchOpen()) {
-  <div class="modal-back" (click)="closeRetouch()" (keydown.escape)="closeRetouch()" tabindex="-1">
-    <div
-      class="modal retouche"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="retouche-title"
-      (click)="$event.stopPropagation()"
-    >
-      <div class="modal-head">
-        <div>
-          <h2 id="retouche-title">Aperçu &amp; édition</h2>
-          <p class="modal-sub">
-            {{ retouchProposal().title }} · Instagram · {{ formatLabels[format()] }} ·
-            version {{ versions.length - versionIndex() }} sur {{ versions.length }}
-          </p>
-        </div>
-        <button class="btn btn-icon btn-ghost" type="button" (click)="closeRetouch()" aria-label="Fermer">
-          <app-icon name="close" size="sm" />
-        </button>
-      </div>
-
-      <div class="modal-body">
-        <div class="rt">
-          <!-- ---- visuel ---- -->
-          <div class="rt-visual">
-            <div class="chips">
-              @for (option of crops; track option) {
-                <button class="chip" type="button" [class.is-on]="crop() === option" (click)="crop.set(option)">
-                  {{ option }}
+            <div class="gallery">
+              @for (version of visuals(); track version.id_generation_visuals) {
+                <button
+                  class="shot"
+                  type="button"
+                  [class.is-on]="version.is_selected"
+                  [attr.aria-pressed]="version.is_selected"
+                  (click)="selectVisual(version)"
+                >
+                  <img
+                    [src]="version.url"
+                    [alt]="'Visuel v' + version.version_number"
+                    [style.aspect-ratio]="currentFormatSpec().ratio"
+                  />
+                  <span class="shot-foot">
+                    <span class="shot-foot-top">
+                      <b>v{{ version.version_number }}</b>
+                      @if (version.origin === 'imported') {
+                        <span class="tag-imported">Fichier importé</span>
+                      } @else if (version.width && version.height) {
+                        <span>{{ version.width }} × {{ version.height }}</span>
+                      }
+                    </span>
+                    <span class="shot-change" [attr.title]="version.retouch_prompt ?? ''">
+                      @if (version.retouch_prompt) {
+                        Retouche : « {{ version.retouch_prompt }} »
+                      } @else if (version.origin === 'imported') {
+                        Importé dans la Médiathèque
+                      } @else {
+                        Variante {{ version.slot_number }} du lot {{ version.visual_batch_number }}
+                      }
+                      @if (runOf(version); as run) {
+                        · {{ formatCost(run.cost_usd) }}
+                      }
+                    </span>
+                  </span>
                 </button>
               }
+
+              <button
+                class="drop-tile"
+                type="button"
+                [class.is-dragover]="isVisualDragOver()"
+                (click)="visualFileInput.click()"
+                (dragover)="onVisualDragOver($event)"
+                (dragleave)="onVisualDragLeave()"
+                (drop)="onVisualDrop($event)"
+              >
+                <app-icon name="plus" />
+                <b>Importer un fichier</b>
+                <span>Il est déposé dans la Médiathèque</span>
+              </button>
             </div>
 
-            <div class="rt-canvas">
-              <img
-                [src]="currentVersion().visual.source"
-                [alt]="currentVersion().visual.alt"
-              />
+            @if (selectedVisual(); as active) {
+              <div class="active-visual-banner">
+                <span class="tag">v{{ active.version_number }} retenu</span>
+                <span class="active-visual-text">
+                  Médiathèque #{{ active.id_media }}
+                  @if (active.width && active.height) {
+                    · {{ active.width }} × {{ active.height }}
+                  }
+                </span>
+              </div>
+            }
+          </div>
+
+          <aside class="retouch" aria-label="Retouche">
+            <div class="field-head">
+              <span class="label">Retoucher par conversation</span>
+              <span class="grow"></span>
+              @if (selectedVisual(); as active) {
+                <span class="tag">Cible : v{{ active.version_number }}</span>
+              }
             </div>
 
-            <p class="rt-dims num">
-              {{ currentVersion().visual.dimensions }} · 9:16
+            <p class="note">
+              Chaque consigne appelle OpenRouter avec le visuel retenu et enregistre une nouvelle
+              version : l'ancienne reste dans la galerie.
             </p>
 
-            <div class="versions">
-              @for (version of versions; track version.label; let index = $index) {
-                <button
-                  class="chip"
-                  type="button"
-                  [class.is-on]="versionIndex() === index"
-                  (click)="showVersion(index)"
+            <div class="chat">
+              @for (message of conversation(); track $index) {
+                <p
+                  class="bubble"
+                  [class.bubble-ai]="message.author === 'ai'"
+                  [class.bubble-me]="message.author === 'me'"
                 >
-                  {{ version.label }}
+                  {{ message.text }}
+                </p>
+              }
+            </div>
+
+            <div class="quick-prompts">
+              @for (prompt of quickPrompts; track prompt) {
+                <button class="chip chip-sm" type="button" (click)="applyQuickPrompt(prompt)">
+                  « {{ prompt }} »
                 </button>
               }
-              <button class="btn btn-icon" type="button" aria-label="Régénérer le visuel">
-                <app-icon name="history" size="sm" />
-              </button>
-            </div>
-          </div>
-
-          <!-- ---- légende, palette, historique ---- -->
-          <div class="rt-meta">
-            <div class="block">
-              <div class="label">
-                Légende <span class="plain">· {{ lengthOf(retouchProposal()) }} car.</span>
-              </div>
-              <div class="rt-caption">
-                @for (paragraph of retouchProposal().paragraphs; track paragraph) {
-                  <p>{{ paragraph }}</p>
-                }
-              </div>
-              <div class="tags">
-                @for (hashtag of retouchProposal().hashtags.slice(0, 3); track hashtag) {
-                  <span class="tag">{{ hashtag }}</span>
-                }
-                @if (retouchProposal().extraHashtagCount) {
-                  <span class="tag more">+ {{ retouchProposal().extraHashtagCount }}</span>
-                }
-              </div>
-              <button class="btn btn-sm self-start" type="button">
-                <app-icon name="pencil" size="sm" />
-                Éditer la légende
-              </button>
             </div>
 
-            <hr class="divider" />
-
-            <div class="block">
-              <div class="label">Palette utilisée</div>
-              <div class="swatches">
-                @for (color of palette; track color) {
-                  <span class="swatch" [style.background]="color" [title]="color"></span>
-                }
-              </div>
-              <p class="num tiny">
-                palette de marque · <a class="link" href="#" (click)="$event.preventDefault()">enregistrer</a>
-              </p>
-            </div>
-
-            <hr class="divider" />
-
-            <div class="block">
-              <div class="label">Historique des retouches</div>
-              <div class="hist">
-                @for (entry of retouchHistory(); track entry) {
-                  <span>{{ entry }}</span>
-                }
-              </div>
-            </div>
-          </div>
-
-          <!-- ---- conversation ---- -->
-          <div class="rt-chat">
-            <div class="label">Retoucher par conversation</div>
-
-            <div class="chat-log">
-              @for (message of conversation(); track $index) {
-                @switch (message.author) {
-                  @case ('system') {
-                    <div class="msg msg-system">{{ message.text }}</div>
-                  }
-                  @case ('user') {
-                    <div class="msg msg-user">{{ message.text }}</div>
-                  }
-                  @default {
-                    <div class="msg msg-assistant">
-                      {{ message.text }}
-                      @if (message.actions?.length) {
-                        <div class="msg-acts">
-                          @for (action of message.actions; track action) {
-                            <button class="btn btn-sm" type="button">
-                              @if ($first) {
-                                <app-icon name="check" size="sm" />
-                              }
-                              {{ action }}
-                            </button>
-                          }
-                        </div>
-                      }
-                    </div>
-                  }
-                }
-              }
-
-              @if (isRetouching()) {
-                <div class="working"><span class="dot"></span> Génération en cours…</div>
-              }
-            </div>
-
-            <div>
-              <div class="label chat-suggest-label">Suggestions</div>
-              <div class="chips">
-                @for (suggestion of retouchSuggestions; track suggestion) {
-                  <button class="chip" type="button" (click)="sendMessage(suggestion)">
-                    {{ suggestion }}
-                  </button>
-                }
-              </div>
-            </div>
-
-            <form class="chat-send" (ngSubmit)="sendMessage()">
+            <div class="compose">
               <input
                 class="input"
                 type="text"
-                placeholder="Décrivez la modification…"
-                aria-label="Décrivez la modification"
-                [ngModel]="draftMessage()"
-                (ngModelChange)="draftMessage.set($event)"
-                name="draftMessage"
+                placeholder="Agrandis le logo et remonte la date…"
+                aria-label="Consigne de retouche"
+                [disabled]="isGeneratingVisual() || !selectedVisual()"
+                [ngModel]="retouchDraft()"
+                (ngModelChange)="retouchDraft.set($event)"
+                (keydown.enter)="sendRetouch()"
               />
-              <button class="btn btn-primary btn-icon send" type="submit" aria-label="Envoyer">
-                <app-icon name="sparkle" size="sm" />
+              <button
+                class="btn btn-icon"
+                type="button"
+                title="Voir le prompt de retouche"
+                aria-label="Voir le prompt de retouche"
+                [disabled]="!selectedVisual()"
+                (click)="openPrompt('retouch')"
+              >
+                <app-icon name="search" size="sm" />
               </button>
-            </form>
-
-            <p class="chat-hint">joindre une image de référence ou coller des codes couleur</p>
-          </div>
+              <button
+                class="btn btn-primary btn-icon"
+                type="button"
+                aria-label="Envoyer la consigne"
+                [disabled]="isGeneratingVisual() || !selectedVisual() || !retouchDraft().trim()"
+                (click)="sendRetouch()"
+              >
+                <app-icon name="send" size="sm" />
+              </button>
+            </div>
+          </aside>
         </div>
+
+        <div class="pane-foot">
+          <button class="btn btn-lg" type="button" (click)="previous()">Retour</button>
+          <span class="grow"></span>
+          <button class="btn btn-primary btn-lg" type="button" (click)="next()">
+            {{ selectedVisual() ? 'Continuer avec v' + selectedVisual()!.version_number : 'Continuer sans visuel' }}
+            <app-icon name="arrowRight" size="sm" />
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- ================= 5 · récapitulatif ================= -->
+    @default {
+      <section class="pane" aria-label="Récapitulatif et programmation">
+        <div class="pane-head">
+          <h2>Sur quels comptes, et quand ?</h2>
+          <p>Vérifiez les textes retenus par réseau et le visuel final avant de créer la publication.</p>
+        </div>
+
+        @if (createError()) {
+          <p class="note note-err" role="alert">
+            <app-icon name="warn" size="sm" />
+            {{ createError() }}
+          </p>
+        }
+
+        <div class="field">
+          <span class="label">Comptes de destination & textes retenus</span>
+          @for (network of targets(); track network.code) {
+            <div class="target">
+              <app-network-logo [network]="logo(network.code)" size="lg" />
+              <span class="who">
+                <b>{{ network.label }}</b>
+                <span class="acc">{{ network.account_names[0] ?? '' }}</span>
+                @if (selectedProposalFor(network.code); as chosen) {
+                  <span class="recap-excerpt">{{ paragraphsOf(chosen.content)[0] }}</span>
+                }
+              </span>
+              <span class="grow"></span>
+              @if (selectedProposalFor(network.code)) {
+                <span class="status status-review">Prêt</span>
+              } @else {
+                <span class="status status-failed">Aucun texte</span>
+              }
+              <button
+                class="btn btn-sm"
+                type="button"
+                [disabled]="!selectedProposalFor(network.code)"
+                (click)="openEditForNetwork(network.code)"
+              >
+                Modifier le texte
+              </button>
+            </div>
+          }
+        </div>
+
+        @if (hasVisualStep()) {
+          <div class="field">
+            <span class="label">Visuel retenu</span>
+            @if (selectedVisual(); as activeVis) {
+              <div class="recap-visual">
+                <img [src]="activeVis.url" [alt]="'Visuel v' + activeVis.version_number" />
+                <div>
+                  <b>v{{ activeVis.version_number }}</b> · {{ formatLabels[format()] }}
+                  @if (activeVis.width && activeVis.height) {
+                    ({{ activeVis.width }} × {{ activeVis.height }})
+                  }
+                  <p class="note">
+                    {{ activeVis.retouch_prompt ? 'Retouche : ' + activeVis.retouch_prompt : activeVis.origin === 'imported' ? 'Fichier importé' : 'Visuel généré' }}
+                  </p>
+                  <span class="tag">Médiathèque #{{ activeVis.id_media }}</span>
+                </div>
+              </div>
+            } @else {
+              <p class="note note-warn">
+                Aucun visuel retenu. Revenez à l'étape 4, ou passez le format en « Texte seul ».
+              </p>
+            }
+          </div>
+        }
+
+        <div class="field">
+          <span class="label">Quand</span>
+          <div class="chips">
+            <button
+              class="chip"
+              type="button"
+              [class.is-on]="scheduleMode() === 'now'"
+              (click)="setScheduleMode('now')"
+            >
+              Publier dès l'approbation
+            </button>
+            <button
+              class="chip"
+              type="button"
+              [class.is-on]="scheduleMode() === 'later'"
+              (click)="setScheduleMode('later')"
+            >
+              Programmer
+            </button>
+          </div>
+
+          @if (scheduleMode() === 'later') {
+            <div class="range">
+              <input
+                class="input"
+                type="date"
+                aria-label="Date de publication"
+                [ngModel]="scheduledDate()"
+                (ngModelChange)="setScheduledDate($event)"
+              />
+              <input
+                class="input"
+                type="time"
+                aria-label="Heure de publication"
+                [ngModel]="scheduledTime()"
+                (ngModelChange)="setScheduledTime($event)"
+              />
+            </div>
+            <p class="note">La date doit être dans le futur.</p>
+          }
+        </div>
+
+        <div class="pane-foot">
+          <button class="btn btn-lg" type="button" (click)="previous()">Retour</button>
+          <span class="grow"></span>
+          <button
+            class="btn btn-primary btn-lg"
+            type="button"
+            [disabled]="isCreating() || missingTexts().length > 0"
+            (click)="createPublication()"
+          >
+            <app-icon name="check" size="sm" />
+            {{ isCreating() ? 'Création…' : 'Créer la publication' }}
+          </button>
+        </div>
+      </section>
+    }
+  }
+  </fieldset>
+</div>
+}
+
+<!-- ---------- la bibliothèque de médias (pop-up) ---------- -->
+@if (isLibraryOpen()) {
+  <div class="backdrop" (click)="closeLibrary()"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Médias de référence">
+    <header class="sheet-head">
+      <div>
+        <h2>Médias de référence</h2>
+        <p>Logos, portraits, ambiances et gabarits — ce que l'IA doit avoir sous les yeux.</p>
+      </div>
+      <button class="btn btn-icon" type="button" aria-label="Fermer" (click)="closeLibrary()">
+        <app-icon name="close" size="sm" />
+      </button>
+    </header>
+
+    <div class="sheet-toolbar">
+      <div class="sheet-bar">
+        <app-icon name="search" size="sm" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Rechercher par nom de fichier ou description…"
+          aria-label="Rechercher dans la bibliothèque"
+          [ngModel]="librarySearch()"
+          (ngModelChange)="librarySearch.set($event)"
+        />
       </div>
 
-      <div class="modal-foot">
-        <span class="num foot-note">
-          Visuel {{ currentVersion().label }} · légende éditée · prêt pour Instagram {{ formatLabels[format()] }}
-        </span>
-        <button class="btn" type="button" (click)="closeRetouch()">Annuler</button>
-        <button class="btn" type="button">
-          <app-icon name="download" size="sm" />
-          Télécharger le visuel
-        </button>
-        <button class="btn btn-primary" type="button" (click)="closeRetouch()">Valider &amp; continuer</button>
+      <div class="chips" role="group" aria-label="Filtrer par rôle">
+        @for (opt of roleFilterOptions(); track opt.key) {
+          <button
+            class="chip chip-sm"
+            type="button"
+            [class.is-on]="libraryRoleFilter() === opt.key"
+            [attr.aria-pressed]="libraryRoleFilter() === opt.key"
+            (click)="setLibraryRoleFilter(opt.key)"
+          >
+            {{ opt.label }}
+            <span class="chip-hint">({{ opt.count }})</span>
+          </button>
+        }
       </div>
     </div>
+
+    <div class="sheet-grid">
+      @for (entry of libraryResults(); track entry.idMediaReferences) {
+        <button
+          class="lib"
+          type="button"
+          [class.is-on]="libraryDraft().has(entry.idMediaReferences)"
+          [attr.aria-pressed]="libraryDraft().has(entry.idMediaReferences)"
+          (click)="toggleDraft(entry.idMediaReferences)"
+        >
+          <span class="lib-thumb" aria-hidden="true">
+            @if (entry.media?.url; as url) {
+              <img [src]="url" [alt]="entry.label" loading="lazy" />
+            }
+            <span class="lib-check" [class.is-checked]="libraryDraft().has(entry.idMediaReferences)">
+              @if (libraryDraft().has(entry.idMediaReferences)) {
+                <app-icon name="check" size="sm" />
+              } @else {
+                <app-icon name="plus" size="sm" />
+              }
+            </span>
+          </span>
+          <span class="lib-body">
+            <span class="lib-name">{{ entry.label }}</span>
+            <span class="tag">{{ entry.natureLabel }}</span>
+            <span class="lib-desc">{{ entry.description }}</span>
+          </span>
+        </button>
+      } @empty {
+        <p class="note">Aucun média ne correspond à votre recherche.</p>
+      }
+    </div>
+
+    <footer class="sheet-foot">
+      <span class="count">
+        {{ libraryDraft().size }} sélectionné{{ libraryDraft().size > 1 ? 's' : '' }}
+      </span>
+      <span class="grow"></span>
+      <button class="btn btn-lg" type="button" (click)="closeLibrary()">Annuler</button>
+      <button class="btn btn-primary btn-lg" type="button" (click)="confirmLibrary()">
+        Valider la sélection
+      </button>
+    </footer>
+  </div>
+}
+
+
+<!-- ---------- le prompt d'une génération de visuel ---------- -->
+@if (isPromptOpen()) {
+  <div class="backdrop" (click)="closePrompt()"></div>
+  <div class="sheet sheet-lg" role="dialog" aria-modal="true" aria-label="Prompt du visuel">
+    <header class="sheet-head">
+      <div>
+        <h2>Prompt {{ promptMode() === 'retouch' ? 'de la retouche' : 'du visuel' }}</h2>
+        <p>Voici ce qui serait envoyé au modèle. Rien n'est envoyé en ouvrant cette fenêtre.</p>
+      </div>
+      <button class="btn btn-icon" type="button" aria-label="Fermer" (click)="closePrompt()">
+        <app-icon name="close" size="sm" />
+      </button>
+    </header>
+
+    <div class="sheet-edit-body">
+      @if (promptLoading()) {
+        <p class="note">Préparation du prompt…</p>
+      }
+      @if (promptError(); as error) {
+        <p class="note note-err" role="alert">{{ error }}</p>
+      }
+      @if (promptPreview(); as preview) {
+        <div class="gen-meta-strip">
+          <span>Modèle : <b>{{ preview.model_name || preview.model_id || 'Non affecté' }}</b></span>
+          @if (preview.reasoning_effort) {
+            <span>Effort : <b>{{ preview.reasoning_effort }}</b></span>
+          }
+          @if (preview.system_prompt_label) {
+            <span>Prompt : <b>{{ preview.system_prompt_label }}</b></span>
+          }
+          @if (preview.template_prompt_label) {
+            <span>Gabarit : <b>{{ preview.template_prompt_label }}</b></span>
+          }
+          <span>{{ preview.image_count }} image(s) jointe(s)</span>
+        </div>
+        @if (!preview.has_api_key) {
+          <p class="note note-warn">Aucune clé OpenRouter active : la génération sera refusée.</p>
+        }
+        @if (preview.unfilled_variables.length > 0) {
+          <p class="note note-warn">
+            Variables non remplies : {{ preview.unfilled_variables.join(', ') }}. Complétez le
+            brief (étape 2) pour qu'elles ne partent pas vides.
+          </p>
+        }
+        <div class="field">
+          <span class="label">Message système</span>
+          <pre class="prompt-box">{{ preview.system_prompt_text }}</pre>
+        </div>
+        <div class="field">
+          <span class="label">Message utilisateur</span>
+          <pre class="prompt-box">{{ preview.user_prompt_text }}</pre>
+        </div>
+      }
+    </div>
+
+    <footer class="sheet-foot">
+      <span class="grow"></span>
+      <button class="btn" type="button" (click)="closePrompt()">Fermer</button>
+    </footer>
+  </div>
+}
+
+<!-- ---------- modale d'édition d'une proposition de texte ---------- -->
+
+@if (editingProposal(); as ed) {
+  <div class="backdrop" (click)="editingProposal.set(null)"></div>
+  <div class="sheet sheet-sm" role="dialog" aria-modal="true" aria-label="Modifier la proposition">
+    <header class="sheet-head">
+      <div>
+        <h2>Modifier la proposition ({{ ed.angle_label ?? 'texte repris' }})</h2>
+        <p>Séparez les paragraphes par une ligne vide.</p>
+      </div>
+      <button class="btn btn-icon" type="button" aria-label="Fermer" (click)="editingProposal.set(null)">
+        <app-icon name="close" size="sm" />
+      </button>
+    </header>
+
+    <div class="sheet-edit-body">
+      <div class="field">
+        <label for="edit-body">Légende</label>
+        <textarea
+          id="edit-body"
+          class="textarea"
+          rows="8"
+          [ngModel]="editBodyDraft()"
+          (ngModelChange)="editBodyDraft.set($event)"
+        ></textarea>
+      </div>
+      <div class="field">
+        <label for="edit-tags">Hashtags (séparés par des espaces)</label>
+        <input
+          id="edit-tags"
+          class="input"
+          type="text"
+          [ngModel]="editTagsDraft()"
+          (ngModelChange)="editTagsDraft.set($event)"
+        />
+      </div>
+    </div>
+
+    <footer class="sheet-foot">
+      <span class="grow"></span>
+      <button class="btn" type="button" (click)="editingProposal.set(null)">Annuler</button>
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="!editBodyDraft().trim()"
+        (click)="saveEditProposal()"
+      >
+        Enregistrer
+      </button>
+    </footer>
   </div>
 }

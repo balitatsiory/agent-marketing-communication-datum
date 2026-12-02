@@ -631,7 +631,7 @@ async def test_generation_publication_v2_utilise_modele_et_prompt_actifs(
     client, fabrique_utilisateur, connexion, monkeypatch
 ):
     """Vérifie que `/generation/context` et `/generation/texts` consomment l'affectation IA + le prompt actif."""
-    admin = await fabrique_utilisateur(droits=[MANAGE_AI_MODELS])
+    admin = await fabrique_utilisateur(droits=[MANAGE_AI_MODELS, "create_publications"])
     jetons = await connexion(admin.email)
 
     # 1. Enregistrer une clé Standard (vérification mockée)

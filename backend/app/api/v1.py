@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from app.modules.ai_models.router import router as ai_models_router
 from app.modules.auth.router import router as auth_router
 from app.modules.email_accounts.router import router as email_accounts_router
+from app.modules.generation.router import router as generation_router
 from app.modules.media.router import router as media_router
 from app.modules.meeting_speakers.router import router as meeting_speakers_router
 from app.modules.newsletter.router import router as newsletter_router
@@ -30,6 +31,7 @@ api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(publications_router)
 api_v1_router.include_router(social_accounts_router)
 api_v1_router.include_router(ai_models_router)
+api_v1_router.include_router(generation_router)
 api_v1_router.include_router(email_accounts_router)
 api_v1_router.include_router(newsletter_router)
 api_v1_router.include_router(zoom_accounts_router)

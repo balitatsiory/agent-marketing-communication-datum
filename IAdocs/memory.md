@@ -103,6 +103,12 @@ Le prototype d'interface a été relu et corrigé. Le module `publications` n'es
 | 01/12 | Une version **en service par tâche et par langue** ; la génération retombe sur le français | `languages` et `publication_types` ouvrent le socle commun (migration `0017`) |
 | 01/12 | Une variable de prompt non remplie devient **« [non précisé] »**, avec la consigne de ne rien inventer | un `{{...}}` brut partait au modèle |
 | 01/12 | **Consignes des médias de référence** : une consigne facultative par nature de média (tâche `reference_media_usage`, gabarits seulement), ajoutée au visuel quand un média de cette nature est joint ; à défaut, la consigne sans nature ; la retouche n'en reçoit pas | « ces logos sont ceux de partenaires et doivent figurer sur le flyer » ; la nature était déjà connue, mais son effet n'était écrit nulle part |
+| 02/12 | Chaque génération est une **demande** (`generation_requests`) à l'adresse `/publications/generer/:id` ; brief, textes, visuels et essais sont écrits au fil des étapes | rien ne se perd, une génération inachevée se reprend, et chaque appel au modèle est tracé avec ses prompts et son coût |
+| 02/12 | Ouvrir l'écran sans rien saisir **reprend la demande vierge** de l'utilisateur ; une demande vierge n'entre pas dans l'historique | une visite ne doit pas empiler de lignes vides |
+| 02/12 | Le visuel ne se génère **que sur clic** ; « Voir le prompt » le montre sans appeler le modèle | un appel d'image coûte ; l'utilisateur choisit médias, format et variantes d'abord |
+| 02/12 | Un visuel que le stockage n'a pas enregistré est **refusé** (décision D6) | sans fichier en Médiathèque il n'y a pas de visuel |
+| 02/12 | Générer demande **`create_publications`** (décision D5) ; l'historique de toute l'équipe demande `review_publications` | un compte qui ne rédige pas ne doit pas dépenser de crédits IA |
+| 02/12 | L'heure d'un événement saisie à l'écran est gardée **telle quelle** (heure murale, sans fuseau) | le pilote de base la convertissait avec le fuseau de la machine |
 
 ## 5. Faits vérifiés
 

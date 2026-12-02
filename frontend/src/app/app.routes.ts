@@ -66,22 +66,34 @@ export const routes: Routes = [
       },
 
 
+      // « Générer » ouvre une demande et redirige vers son adresse : /publications/generer/:id.
       {
         path: 'publications/generer',
         title: 'Générer une publication · IAGORA',
+        canActivate: [permissionGuard('create_publications')],
+        loadComponent: () =>
+          import('./features/generation/generation-start/generation-start').then(
+            (m) => m.GenerationStart,
+          ),
+      },
+      {
+        path: 'publications/generer/:id',
+        title: 'Générer une publication · IAGORA',
+        canActivate: [permissionGuard('create_publications')],
         loadComponent: () =>
           import('./features/generation/publication-generator/publication-generator').then(
             (m) => m.PublicationGenerator,
           ),
       },
-
-
+      // Ancienne adresse de la version 2, gardée pour les favoris.
+      { path: 'publications/generer_v2', redirectTo: 'publications/generer', pathMatch: 'full' },
       {
-        path: 'publications/generer_v2',
-        title: 'Générer une publication (v2) · IAGORA',
+        path: 'publications/generations',
+        title: 'Historique des générations · IAGORA',
+        canActivate: [permissionGuard('create_publications')],
         loadComponent: () =>
-          import('./features/generation/publication-generator-v2/publication-generator-v2').then(
-            (m) => m.PublicationGeneratorV2,
+          import('./features/generation/generation-history/generation-history').then(
+            (m) => m.GenerationHistory,
           ),
       },
 
