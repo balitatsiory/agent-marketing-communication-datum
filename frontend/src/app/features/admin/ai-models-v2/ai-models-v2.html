@@ -510,10 +510,10 @@
                 type="search"
                 placeholder="Filtrer par modèle, fournisseur, date…"
                 [value]="activitySearch()"
-                (input)="activitySearch.set($any($event.target).value)"
+                (input)="onActivitySearch($any($event.target).value)"
               />
               @if (activitySearch()) {
-                <button type="button" class="btn-clear" (click)="activitySearch.set('')" aria-label="Effacer">
+                <button type="button" class="btn-clear" (click)="onActivitySearch('')" aria-label="Effacer">
                   <app-icon name="close" size="sm" />
                 </button>
               }
@@ -524,19 +524,55 @@
             <table class="tbl">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Workspace</th>
-                  <th>Modèle</th>
-                  <th>Fournisseur</th>
-                  <th class="num">Requêtes</th>
-                  <th class="num">Prompt</th>
-                  <th class="num">Completion</th>
-                  <th class="num">Reasoning</th>
-                  <th class="num">Coût ($)</th>
+                  <th>
+                    <button type="button" class="sort-th" (click)="toggleActivitySort('date')">
+                      Date <span class="sort-arrow">{{ activitySortIcon('date') }}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" class="sort-th" (click)="toggleActivitySort('workspace')">
+                      Workspace <span class="sort-arrow">{{ activitySortIcon('workspace') }}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" class="sort-th" (click)="toggleActivitySort('model')">
+                      Modèle <span class="sort-arrow">{{ activitySortIcon('model') }}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" class="sort-th" (click)="toggleActivitySort('provider')">
+                      Fournisseur <span class="sort-arrow">{{ activitySortIcon('provider') }}</span>
+                    </button>
+                  </th>
+                  <th class="num">
+                    <button type="button" class="sort-th sort-th-num" (click)="toggleActivitySort('requests')">
+                      Requêtes <span class="sort-arrow">{{ activitySortIcon('requests') }}</span>
+                    </button>
+                  </th>
+                  <th class="num">
+                    <button type="button" class="sort-th sort-th-num" (click)="toggleActivitySort('prompt')">
+                      Prompt <span class="sort-arrow">{{ activitySortIcon('prompt') }}</span>
+                    </button>
+                  </th>
+                  <th class="num">
+                    <button type="button" class="sort-th sort-th-num" (click)="toggleActivitySort('completion')">
+                      Completion <span class="sort-arrow">{{ activitySortIcon('completion') }}</span>
+                    </button>
+                  </th>
+                  <th class="num">
+                    <button type="button" class="sort-th sort-th-num" (click)="toggleActivitySort('reasoning')">
+                      Reasoning <span class="sort-arrow">{{ activitySortIcon('reasoning') }}</span>
+                    </button>
+                  </th>
+                  <th class="num">
+                    <button type="button" class="sort-th sort-th-num" (click)="toggleActivitySort('cost')">
+                      Coût ($) <span class="sort-arrow">{{ activitySortIcon('cost') }}</span>
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                @for (item of filteredActivity(); track item.date + '-' + (item.workspace_id ?? '') + '-' + item.model + '-' + (item.provider_name ?? '')) {
+                @for (item of displayedActivity(); track item.date + '-' + (item.workspace_id ?? '') + '-' + item.model + '-' + (item.provider_name ?? '')) {
                   <tr class="clickable-row" (click)="selectedActivityLog.set(item)">
                     <td class="num">{{ item.date || '—' }}</td>
                     <td>{{ item.workspace_name || 'Global' }}</td>
@@ -558,6 +594,21 @@
               </tbody>
             </table>
           </div>
+
+          @if (filteredActivity().length > 0) {
+            <div class="history-pager">
+              <app-pager
+                [page]="activityCurrentPage()"
+                [pages]="activityTotalPages()"
+                [total]="filteredActivity().length"
+                [size]="activityPageSize()"
+                [sizes]="activityPageSizes"
+                label="Pagination du journal d'activité"
+                (pageChange)="setActivityPage($event)"
+                (sizeChange)="setActivityPageSize($event)"
+              />
+            </div>
+          }
         </section>
       }
     </div>
