@@ -41,33 +41,110 @@
   flex: 1;
 }
 
-.toolbar {
+/* ---------- layout principal & colonne de filtres (aligné sur /publications) ---------- */
+
+.history-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 18px;
+}
+
+@media (max-width: 860px) {
+  .history-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filters {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 18px;
+  align-self: start;
+  position: sticky;
+  top: 0;
 }
-.toolbar .select {
-  width: auto;
-  min-width: 170px;
+
+.fgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.searchbox {
-  min-width: 260px;
+.fgroup > .label {
+  padding-left: 1px;
+}
+
+.fopt {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 11px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.fopt input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex: none;
+}
+.fopt:hover {
+  color: var(--ink);
+}
+
+.fselect {
+  height: 34px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  padding: 0 10px;
+  cursor: pointer;
+  width: 100%;
+}
+
+.freset {
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.freset:hover {
+  color: var(--accent);
+}
+
+.searchbox {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .searchbox input {
   flex: 1;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: var(--ink);
   font-size: 13px;
   outline: none;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
 .note {
@@ -121,6 +198,11 @@ tr.is-open > td {
 }
 .num {
   text-align: right;
+  white-space: nowrap;
+}
+.id-col {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
   white-space: nowrap;
 }
 .sub {
@@ -191,15 +273,6 @@ tr.is-open > td {
 .btn-danger {
   color: var(--err);
   border-color: var(--err);
-}
-
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  font-size: 12px;
-  color: var(--muted);
 }
 
 .skel {

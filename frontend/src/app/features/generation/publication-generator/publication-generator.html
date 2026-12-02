@@ -948,19 +948,37 @@
 
             <div class="gallery">
               @for (version of visuals(); track version.id_generation_visuals) {
-                <button
-                  class="shot"
-                  type="button"
-                  [class.is-on]="version.is_selected"
-                  [attr.aria-pressed]="version.is_selected"
-                  (click)="selectVisual(version)"
-                >
-                  <img
-                    [src]="version.url"
-                    [alt]="'Visuel v' + version.version_number"
-                    [style.aspect-ratio]="currentFormatSpec().ratio"
-                  />
-                  <span class="shot-foot">
+                <article class="shot" [class.is-on]="version.is_selected">
+                  <div class="shot-media">
+                    <button
+                      class="shot-img-btn"
+                      type="button"
+                      [attr.aria-pressed]="version.is_selected"
+                      (click)="selectVisual(version)"
+                      (dblclick)="openVisualLightbox(version, $event)"
+                    >
+                      <img
+                        [src]="version.url"
+                        [alt]="'Visuel v' + version.version_number"
+                        [style.aspect-ratio]="currentFormatSpec().ratio"
+                      />
+                    </button>
+                    <button
+                      class="shot-zoom"
+                      type="button"
+                      title="Agrandir le visuel"
+                      [attr.aria-label]="'Agrandir le visuel v' + version.version_number"
+                      (click)="openVisualLightbox(version, $event)"
+                    >
+                      <app-icon name="expand" size="sm" />
+                    </button>
+                  </div>
+                  <button
+                    class="shot-foot"
+                    type="button"
+                    [attr.aria-pressed]="version.is_selected"
+                    (click)="selectVisual(version)"
+                  >
                     <span class="shot-foot-top">
                       <b>v{{ version.version_number }}</b>
                       @if (version.origin === 'imported') {
@@ -981,8 +999,8 @@
                         · {{ formatCost(run.cost_usd) }}
                       }
                     </span>
-                  </span>
-                </button>
+                  </button>
+                </article>
               }
 
               <button
@@ -1009,6 +1027,15 @@
                     · {{ active.width }} × {{ active.height }}
                   }
                 </span>
+                <span class="grow"></span>
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  (click)="openVisualLightbox(active)"
+                >
+                  <app-icon name="expand" size="sm" />
+                  Agrandir
+                </button>
               </div>
             }
           </div>
@@ -1142,7 +1169,15 @@
             <span class="label">Visuel retenu</span>
             @if (selectedVisual(); as activeVis) {
               <div class="recap-visual">
-                <img [src]="activeVis.url" [alt]="'Visuel v' + activeVis.version_number" />
+                <button
+                  class="recap-visual-thumb"
+                  type="button"
+                  title="Agrandir le visuel"
+                  [attr.aria-label]="'Agrandir le visuel v' + activeVis.version_number"
+                  (click)="openVisualLightbox(activeVis)"
+                >
+                  <img [src]="activeVis.url" [alt]="'Visuel v' + activeVis.version_number" />
+                </button>
                 <div>
                   <b>v{{ activeVis.version_number }}</b> · {{ formatLabels[format()] }}
                   @if (activeVis.width && activeVis.height) {
@@ -1153,6 +1188,15 @@
                   </p>
                   <span class="tag">Médiathèque #{{ activeVis.id_media }}</span>
                 </div>
+                <span class="grow"></span>
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  (click)="openVisualLightbox(activeVis)"
+                >
+                  <app-icon name="expand" size="sm" />
+                  Agrandir
+                </button>
               </div>
             } @else {
               <p class="note note-warn">
@@ -1424,6 +1468,124 @@
       >
         Enregistrer
       </button>
+    </footer>
+  </div>
+}
+
+<!-- ---------- visionneuse / carrousel de visuels (pop-up) ---------- -->
+@if (lightboxVisual(); as current) {
+  <div class="backdrop" (click)="closeVisualLightbox()"></div>
+  <div
+    class="sheet lightbox-sheet"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'Aperçu du visuel v' + current.version_number"
+  >
+    <header class="sheet-head lightbox-head">
+      <div class="lightbox-title">
+        <div class="lightbox-title-row">
+          <h2>Visuel v{{ current.version_number }}</h2>
+          <span class="count-pill">{{ lightboxIndex() + 1 }} / {{ visuals().length }}</span>
+          @if (current.is_selected) {
+            <span class="tag">Retenu</span>
+          }
+          @if (current.origin === 'imported') {
+            <span class="tag-imported">Fichier importé</span>
+          }
+        </div>
+        <p>
+          @if (current.retouch_prompt) {
+            Retouche : « {{ current.retouch_prompt }} »
+          } @else if (current.origin === 'imported') {
+            Importé dans la Médiathèque
+          } @else {
+            Variante {{ current.slot_number }} du lot {{ current.visual_batch_number }}
+          }
+          @if (current.width && current.height) {
+            · {{ current.width }} × {{ current.height }}
+          }
+          @if (runOf(current); as run) {
+            · {{ formatCost(run.cost_usd) }}
+          }
+        </p>
+      </div>
+      <button
+        class="btn btn-icon"
+        type="button"
+        aria-label="Fermer l'aperçu"
+        (click)="closeVisualLightbox()"
+      >
+        <app-icon name="close" size="sm" />
+      </button>
+    </header>
+
+    <div class="lightbox-stage">
+      @if (visuals().length > 1) {
+        <button
+          class="lightbox-nav lightbox-nav-prev"
+          type="button"
+          title="Visuel précédent (←)"
+          aria-label="Visuel précédent"
+          (click)="stepVisualLightbox(-1)"
+        >
+          <app-icon name="chevronLeft" />
+        </button>
+      }
+
+      <figure class="lightbox-figure">
+        <img
+          [src]="current.url"
+          [alt]="'Visuel v' + current.version_number"
+        />
+      </figure>
+
+      @if (visuals().length > 1) {
+        <button
+          class="lightbox-nav lightbox-nav-next"
+          type="button"
+          title="Visuel suivant (→)"
+          aria-label="Visuel suivant"
+          (click)="stepVisualLightbox(1)"
+        >
+          <app-icon name="chevronRight" />
+        </button>
+      }
+    </div>
+
+    @if (visuals().length > 1) {
+      <div class="lightbox-thumbs" role="tablist" aria-label="Autres versions du visuel">
+        @for (item of visuals(); track item.id_generation_visuals) {
+          <button
+            class="lightbox-thumb"
+            type="button"
+            role="tab"
+            [class.is-current]="item.id_generation_visuals === current.id_generation_visuals"
+            [class.is-selected]="item.is_selected"
+            [attr.aria-selected]="item.id_generation_visuals === current.id_generation_visuals"
+            [attr.aria-label]="'Afficher le visuel v' + item.version_number"
+            (click)="jumpVisualLightbox(item)"
+          >
+            <img [src]="item.url" [alt]="'Miniature v' + item.version_number" />
+            <span class="lightbox-thumb-label">v{{ item.version_number }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    <footer class="sheet-foot">
+      <span class="count">Médiathèque #{{ current.id_media }}</span>
+      <span class="grow"></span>
+      @if (!current.is_selected && !readonly()) {
+        <button
+          class="btn btn-primary"
+          type="button"
+          (click)="selectVisual(current)"
+        >
+          <app-icon name="check" size="sm" />
+          Retenir v{{ current.version_number }}
+        </button>
+      }
+      <button class="btn" type="button" (click)="closeVisualLightbox()">Fermer</button>
     </footer>
   </div>
 }

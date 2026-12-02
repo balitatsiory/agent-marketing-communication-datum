@@ -128,6 +128,9 @@ function localParts(iso: string): { date: string; time: string } {
   imports: [DatePipe, FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
   templateUrl: './publication-generator.html',
   styleUrl: './publication-generator.scss',
+  host: {
+    '(document:keydown)': 'onLightboxKeydown($event)',
+  },
 })
 export class PublicationGenerator {
   private readonly api = inject(GenerationApi);
@@ -379,6 +382,16 @@ export class PublicationGenerator {
   protected readonly selectedVisual = computed<GenerationVisualDto | null>(
     () => this.visuals().find((v) => v.is_selected) ?? null,
   );
+  protected readonly lightboxVisualId = signal<number | null>(null);
+  protected readonly lightboxIndex = computed(() => {
+    const id = this.lightboxVisualId();
+    if (id === null) return -1;
+    return this.visuals().findIndex((v) => v.id_generation_visuals === id);
+  });
+  protected readonly lightboxVisual = computed<GenerationVisualDto | null>(() => {
+    const idx = this.lightboxIndex();
+    return idx >= 0 ? (this.visuals()[idx] ?? null) : null;
+  });
 
   protected readonly conversation = computed<readonly ChatBubble[]>(() => {
     const bubbles: ChatBubble[] = [
@@ -994,6 +1007,41 @@ export class PublicationGenerator {
   protected async selectVisual(visual: GenerationVisualDto): Promise<void> {
     if (visual.is_selected || this.readonly()) return;
     await this.apply(() => this.api.selectVisual(visual.id_generation_visuals));
+  }
+
+  protected openVisualLightbox(visual: GenerationVisualDto, event?: Event): void {
+    event?.stopPropagation();
+    this.lightboxVisualId.set(visual.id_generation_visuals);
+  }
+
+  protected closeVisualLightbox(): void {
+    this.lightboxVisualId.set(null);
+  }
+
+  protected stepVisualLightbox(delta: number): void {
+    const list = this.visuals();
+    const idx = this.lightboxIndex();
+    if (list.length <= 1 || idx < 0) return;
+    const next = (idx + delta + list.length) % list.length;
+    this.lightboxVisualId.set(list[next].id_generation_visuals);
+  }
+
+  protected jumpVisualLightbox(visual: GenerationVisualDto): void {
+    this.lightboxVisualId.set(visual.id_generation_visuals);
+  }
+
+  protected onLightboxKeydown(event: KeyboardEvent): void {
+    if (!this.lightboxVisual()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeVisualLightbox();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.stepVisualLightbox(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.stepVisualLightbox(1);
+    }
   }
 
   /** « Voir le prompt » : ce qui partirait au modèle, sans l'appeler. */

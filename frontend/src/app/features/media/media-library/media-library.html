@@ -43,7 +43,7 @@
         placeholder="Rechercher par nom…"
         aria-label="Rechercher un média par nom"
         [value]="recherche()"
-        (input)="recherche.set($any($event.target).value)"
+        (input)="setRecherche($any($event.target).value)"
       />
     </div>
 
@@ -53,7 +53,7 @@
           class="chip"
           type="button"
           [class.is-on]="filtre() === option"
-          (click)="filtre.set(option)"
+          (click)="setFiltre(option)"
         >
           {{ libellesFiltre[option] }}
           <span class="n">{{ compteurs()[option] }}</span>
@@ -71,7 +71,7 @@
     </section>
   } @else {
     <div class="grille">
-      @for (media of resultats(); track media.idMedia) {
+      @for (media of mediasPage(); track media.idMedia) {
         <article
           class="panel vignette"
           [class.is-archived]="media.isArchived"
@@ -213,6 +213,19 @@
         </section>
       }
     </div>
+
+    @if (totalResultats() > 0) {
+      <app-pager
+        [page]="pageCourante()"
+        [pages]="nombrePages()"
+        [total]="totalResultats()"
+        [size]="taillePage()"
+        [sizes]="taillesPage"
+        label="Pagination de la médiathèque"
+        (pageChange)="changerPage($event)"
+        (sizeChange)="changerTaillePage($event)"
+      />
+    }
   }
 
   <!-- ============================================================

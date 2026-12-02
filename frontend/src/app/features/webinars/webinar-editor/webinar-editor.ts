@@ -112,7 +112,7 @@ export class WebinarEditor implements OnInit {
   protected readonly speakerIds = signal<readonly number[]>([]);
   protected readonly date = signal('');
   protected readonly time = signal('');
-  protected readonly duration = signal<number | null>(60);
+  protected readonly duration = signal<number | null>(null);
   protected readonly timezone = signal<string>('UTC');
   protected readonly linkMode = signal<LinkMode>('zoom_auto');
   protected readonly accountId = signal<number | null>(null);
@@ -279,6 +279,10 @@ export class WebinarEditor implements OnInit {
   protected setDuration(valeur: string): void {
     const minutes = Number.parseInt(valeur, 10);
     this.duration.set(Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 1440) : null);
+  }
+
+  protected toggleDuration(preset: number): void {
+    this.duration.set(this.duration() === preset ? null : preset);
   }
 
   protected setLinkMode(mode: LinkMode): void {
