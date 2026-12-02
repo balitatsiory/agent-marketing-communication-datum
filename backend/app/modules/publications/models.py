@@ -22,9 +22,9 @@ from app.core.database import Base
 from app.modules.publications.constants import (
     ENVOI_STATUTS_VALIDES,
     EVENTS_VALIDES,
-    FORMATS_VALIDES,
     STATUTS_VALIDES,
 )
+from app.modules.referentials import models as _referentiels  # noqa: F401  (table `formats`)
 
 
 class Publication(Base):
@@ -32,10 +32,6 @@ class Publication(Base):
 
     __tablename__ = "publication_workflows"
     __table_args__ = (
-        CheckConstraint(
-            "format_code IN ('" + "', '".join(FORMATS_VALIDES) + "')",
-            name="format_code_valide",
-        ),
         CheckConstraint(
             "status_code IN ('" + "', '".join(STATUTS_VALIDES) + "')",
             name="status_code_valide",
@@ -59,7 +55,11 @@ class Publication(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     caption: Mapped[str] = mapped_column(Text, nullable=False)
     captions_by_platform: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
-    format_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    format_code: Mapped[str] = mapped_column(
+        String(40),
+        ForeignKey("formats.code", name="fk_publication_workflows_format_code_formats"),
+        nullable=False,
+    )
     status_code: Mapped[str] = mapped_column(String(30), nullable=False, server_default="draft")
     platform_codes: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     hashtags: Mapped[list[str]] = mapped_column(JSONB, nullable=False)

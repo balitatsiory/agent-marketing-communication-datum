@@ -5,7 +5,9 @@
 Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits et testés sur la branche
 `claude/generation-historique` (fusionnée avec la [PR 45](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/45)),
 avec la migration `0018`. Les corrections PUB-1 à PUB-10 sont écrites et testées sur la branche
-`claude/publications-corrections` (non fusionnée), avec la migration `0019`. Rien d'autre n'est codé.
+`claude/publications-corrections` ([PR 46](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/46), non fusionnée),
+avec la migration `0019`. SOC-1, `formats`, `social_platform_formats` et `generation_object_types` sont écrits sur la
+branche `claude/socle-formats-generation-types` (migration `0020`, empilée sur la PR 46). Rien d'autre n'est codé.
 Les points marqués « proposé » attendent votre validation. ✅ marque une correction appliquée.
 
 ## Sources
@@ -64,7 +66,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Vingt-quatre corrections sont appliquées (✅) : quatre le 01/12, vingt le 02/12. Les
+« Reste à faire ». Vingt-cinq corrections sont appliquées (✅) : quatre le 01/12, vingt et une le 02/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -72,9 +74,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 8 | 3 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 12 | 19 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 13 | 18 |
 | 3 · Confort | Finition et nettoyage | 17 | 4 | 13 |
-| **Total** | | **59** | **24** | **35** |
+| **Total** | | **59** | **25** | **34** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -89,9 +91,11 @@ Ordre conseillé pour la priorité 1 :
 1. **Conflit de migration : réglé.** La description des intervenants (PR 40 et 43) est la
    `0016` sur `main`. Les corrections IA prennent la `0017`.
 2. **Tables déjà présentes en local.** Les 11 tables de publications de la base locale ne viennent
-   d'aucune migration de `main`. La migration qui crée `formats` (lot S1) échouerait dessus.
-   Proposé : sauvegarde, puis suppression par un script séparé, **après votre confirmation**
-   (`publications` contient 2 lignes).
+   d'aucune migration de `main`. La migration `0020` (qui crée `formats`) échoue dessus.
+   Le script `backend/scripts/retirer_tables_pilote_publications.py` les liste (simulation par défaut) ;
+   avec `--confirmer` il écrit d'abord une sauvegarde JSON, puis les supprime. **À lancer par vous**, avant
+   `alembic upgrade head` (`publications` contient 2 lignes dans votre base). Essayé sur une copie : rien n'a été
+   lancé sur votre base.
 3. **Numéros de migration.** Pris sur `origin/main` au moment d'écrire chacune ; une seule tête
    (`alembic heads`) après chaque lot.
 
@@ -114,25 +118,30 @@ Terminé quand la migration monte et descend sur une copie de la base, avec ses 
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| SOC-1 | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | Après S1 |
+| SOC-1 ✅ | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | ✅ Appliquée le 02/12 (branche `claude/socle-formats-generation-types`, non fusionnée) |
 | SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Le lien `/admin/outils-tierces` n'a pas de page : créer l'écran de `tools_platforms`, ou retirer le lien | Lien : maintenant ; écran : après S1 |
 
 ### 1.2 Corrigé
 
-Aucune correction de la liste (SOC-1, SOC-2).
+SOC-1 ✅ (migration `0020`, branche `claude/socle-formats-generation-types`, empilée sur la PR 46). Détail :
+[le rapport](rapport-socle-formats.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| SOC-1 ✅ | `formats` (sept formats, bornes de médias, natures acceptées, rapport d'image) et `social_platform_formats` (formats par réseau, durée d'une story) viennent de la base ; la limite de légende de chaque réseau est dans `social_platforms.max_description_length`. `GET /referentials/formats` les sert ; le composeur et le générateur n'ont plus de liste écrite ; le serveur refuse (422) un format inconnu, désactivé ou qu'un réseau n'accepte pas. `format_code` des publications et des demandes de génération est une clé étrangère vers `formats.code` |
 
 Fait hors liste, dans la migration `0017` (PR 44, non fusionnée) : les tables `languages` (Français, Anglais) et `publication_types` (cinq types), qui font partie du lot S1.
 
 ### 1.3 Reste à faire
 
-Corrections : 2 restantes sur 2.
+Corrections : 1 restante sur 2.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| SOC-1 | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Après S1 |
 | SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Lien : maintenant ; écran : après S1 |
 
-Lot S1, restant : `formats`, `social_platform_formats`, `ai_task_types` et `tools_platforms`. La liste de `publication_types` reste « À valider » dans la conception. Préalable 2 (tables de publications présentes en local) avant `formats`.
+Lot S1, restant : `ai_task_types` et `tools_platforms` (elles servent aux lots I et W/N). `formats` et `social_platform_formats` sont faites. La liste de `publication_types` reste « À valider » dans la conception. Préalable 2 (tables de publications présentes en local) : à faire avant d'appliquer la `0020`.
+Hors du plan : `currentFormatSpec` du générateur garde les dimensions en pixels de chaque format dans le code.
 
 ## 2. Prompts et modèles IA
 
@@ -352,10 +361,10 @@ Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot G, volontairement :
 
-- **G1** : `generation_object_types` (messages et newsletters n'existent pas encore) ; `formats` reste
-  de S1 (le format est un code contrôlé par une contrainte).
-- **G2** : `generation_run_rag_sources` (aucune base de connaissances) ; les essais citent les versions de
-  prompts par `ai_prompts`, en attendant I1 et I2.
+- **G1** ✅ : `generation_object_types` est créée (migration `0020` : publication, message, newsletter désactivée) et chaque
+  demande en garde le type ; seul « publication » a un écran. `formats` est faite (SOC-1).
+- **G2** : `generation_run_rag_sources` (aucune base de connaissances : attend le dépôt de documents, RAG-1) ; les essais
+  citent les versions de prompts par `ai_prompts`, en attendant I1 et I2.
 - **Création de la publication** : le visuel est gardé dans `media_items` (JSON) ; le lien définitif vers
   les médias et leurs variantes par réseau attendent P3.
 - **Base de connaissances** : option grisée tant que le dépôt des documents n'est pas conçu (RAG-1).

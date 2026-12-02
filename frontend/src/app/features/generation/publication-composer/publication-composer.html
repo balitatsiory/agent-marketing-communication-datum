@@ -67,8 +67,11 @@
           <span class="counter">une publication, un seul format</span>
         </div>
 
+        @if (formatsError(); as message) {
+          <p class="notice is-warn" role="alert"><app-icon name="warn" size="sm" />{{ message }}</p>
+        }
         <div class="fmt-row">
-          @for (option of formats; track option) {
+          @for (option of formats(); track option) {
             <button
               class="fmt"
               type="button"
@@ -76,7 +79,7 @@
               (click)="chooseFormat(option)"
             >
               <b>{{ formatLabels[option] }}</b>
-              <span>{{ bounds[option].hint }}</span>
+              <span>{{ hintOf(option) }}</span>
             </button>
           }
         </div>
@@ -303,7 +306,9 @@
                     </button>
                   }
                   <span class="counter" [class.is-over]="isCaptionOverLimit(network.code)">
-                    {{ captionFor(network.code).length }} / {{ captionLimit(network.code) }}
+                    {{ captionFor(network.code).length }}@if (captionLimit(network.code); as limit) {
+                      / {{ limit }}
+                    }
                   </span>
                 </span>
               </div>

@@ -6,8 +6,8 @@ publication » : son brief, ses réseaux, ses médias de référence, ses essais
 (`generation_visuals`). Tout est écrit au fil des étapes : recharger la page, ou
 revenir plus tard par l'historique, ne perd rien.
 
-Trois tables de référence : `tones`, `generation_text_angles` et
-`generation_run_statuses`.
+Quatre tables de référence : `generation_object_types`, `tones`,
+`generation_text_angles` et `generation_run_statuses`.
 
 Les contraintes et commentaires sont déclarés ici À L'IDENTIQUE de la migration
 0018 : `alembic check` échoue sur le moindre écart. Les noms de clés étrangères
@@ -39,12 +39,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.modules.generation.constants import (
-    FORMAT_CODES,
     REQUEST_STATUSES,
     RUN_KINDS,
     SCHEDULE_MODES,
     VISUAL_ORIGINS,
 )
+from app.modules.referentials import models as _referentiels  # noqa: F401  (table `formats`)
 
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 
@@ -70,6 +70,39 @@ def _updated() -> Mapped[datetime]:
 # ---------------------------------------------------------------------------
 # Référentiels
 # ---------------------------------------------------------------------------
+
+
+class GenerationObjectType(Base):
+    """Ce que la génération produit : publication, message, newsletter."""
+
+    __tablename__ = "generation_object_types"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_generation_object_types_code"),
+        CheckConstraint("default_proposal_count >= 1", name="propositions_positives"),
+        {"comment": "Ce que la generation produit : publication, message, newsletter."},
+    )
+
+    id_generation_object_types: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    code: Mapped[str] = mapped_column(
+        String(40), comment="Code technique lu par le code Python. Ne change jamais."
+    )
+    label: Mapped[str] = mapped_column(String(80), comment="Libelle affiche.")
+    default_proposal_count: Mapped[int] = mapped_column(
+        SmallInteger, comment="Nombre de propositions de texte par reseau."
+    )
+    allows_media: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=func.false(),
+        comment="Vrai : on peut joindre un visuel a cet objet.",
+    )
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Faux : ce type n'est pas encore propose."
+    )
+    sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
 
 
 class Tone(Base):
@@ -163,7 +196,6 @@ class GenerationRequest(Base):
     __table_args__ = (
         CheckConstraint("status IN ('" + _in(REQUEST_STATUSES) + "')", name="status"),
         CheckConstraint("current_step BETWEEN 1 AND 5", name="current_step"),
-        CheckConstraint("format_code IN ('" + _in(FORMAT_CODES) + "')", name="format_code"),
         CheckConstraint("schedule_mode IN ('" + _in(SCHEDULE_MODES) + "')", name="schedule_mode"),
         CheckConstraint("hashtags_min >= 0 AND hashtags_max >= hashtags_min", name="hashtags"),
         CheckConstraint(
@@ -203,8 +235,18 @@ class GenerationRequest(Base):
     current_step: Mapped[int] = mapped_column(
         SmallInteger, server_default=text("1"), comment="Derniere etape atteinte, de 1 a 5."
     )
+    id_generation_object_types: Mapped[int] = mapped_column(
+        ForeignKey(
+            "generation_object_types.id_generation_object_types",
+            name="fk_generation_requests_object_type",
+        ),
+        comment="Ce que la demande produit (une publication, pour l'instant).",
+    )
     format_code: Mapped[str] = mapped_column(
-        String(40), server_default="image", comment="Format de la publication."
+        String(40),
+        ForeignKey("formats.code", name="fk_generation_requests_format_code_formats"),
+        server_default="image",
+        comment="Format de la publication.",
     )
     id_publication_types: Mapped[int | None] = mapped_column(
         ForeignKey("publication_types.id_publication_types", name="fk_generation_requests_type"),

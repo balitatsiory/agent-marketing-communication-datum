@@ -2,11 +2,12 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-FormatCode = Literal["reel", "video", "image", "carousel", "story", "document", "text"]
+# Le code d'un format est contrôlé contre la table `formats`, pas contre une liste écrite ici.
+FormatCode = Annotated[str, Field(min_length=1, max_length=30)]
 ScheduleMode = Literal["now", "later"]
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
 
