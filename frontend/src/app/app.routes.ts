@@ -190,37 +190,6 @@ export const routes: Routes = [
       },
 
 
-      /* ---------- maquettes 12a / 12b, conservées pour démonstration ---------- */
-      {
-        path: 'webinaires_prototype/nouveau',
-        title: 'Nouveau webinaire (prototype) · IAGORA',
-        loadComponent: () =>
-          import('./features/webinars/webinar-form/webinar-form').then(
-            (m) => m.WebinarForm,
-          ),
-      },
-
-
-      {
-        path: 'webinaires_prototype/:id/modifier',
-        title: 'Reprendre un brouillon (prototype) · IAGORA',
-        loadComponent: () =>
-          import('./features/webinars/webinar-form/webinar-form').then(
-            (m) => m.WebinarForm,
-          ),
-      },
-
-
-      {
-        path: 'webinaires_prototype',
-        title: 'Webinaires (prototype) · IAGORA',
-        loadComponent: () =>
-          import('./features/webinars/webinar-list/webinar-list').then(
-            (m) => m.WebinarList,
-          ),
-      },
-
-
       {
         path: 'newsletter/envois',
         title: "Boîte d'envois · IAGORA",

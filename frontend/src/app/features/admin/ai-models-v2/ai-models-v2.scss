@@ -1019,9 +1019,16 @@
 .sort-th:hover {
   color: var(--ink);
 }
+.sort-th-num {
+  margin-left: auto;
+}
 .sort-arrow {
   font-size: 11px;
   opacity: 0.75;
+}
+.history-pager {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
 }
 .pagination-bar {
   display: flex;

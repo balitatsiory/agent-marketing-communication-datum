@@ -26,9 +26,22 @@ import {
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Chart } from '../../../shared/chart/chart';
 import { Icon } from '../../../shared/icon/icon';
+import { Pager } from '../../../shared/pager/pager';
 
 export type V2MainTab = 'dashboard' | 'workspaces' | 'models' | 'keys';
 export type ModelsSortColumn = 'name' | 'provider' | 'context' | 'price' | 'status';
+export type ActivitySortColumn =
+  | 'date'
+  | 'workspace'
+  | 'model'
+  | 'provider'
+  | 'requests'
+  | 'prompt'
+  | 'completion'
+  | 'reasoning'
+  | 'cost';
+
+const ACTIVITY_PAGE_SIZES = [10, 25, 50, 100] as const;
 
 const CHART_PALETTE = ['#4f46e5', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ec4899', '#14b8a6'];
 
@@ -45,7 +58,7 @@ const REASONING_EFFORT_OPTIONS: readonly { readonly value: AiReasoningEffort | '
 @Component({
   selector: 'app-ai-models-v2',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Topbar, Icon, Chart],
+  imports: [FormsModule, Topbar, Icon, Chart, Pager],
   templateUrl: './ai-models-v2.html',
   styleUrl: './ai-models-v2.scss',
 })
@@ -73,6 +86,11 @@ export class AiModelsV2 implements OnInit {
   protected readonly dashboardLoading = signal<boolean>(false);
   protected readonly trendMode = signal<'cost' | 'tokens'>('cost');
   protected readonly activitySearch = signal<string>('');
+  protected readonly activitySortCol = signal<ActivitySortColumn>('date');
+  protected readonly activitySortDir = signal<'asc' | 'desc'>('desc');
+  protected readonly activityPage = signal<number>(1);
+  protected readonly activityPageSize = signal<number>(10);
+  protected readonly activityPageSizes = ACTIVITY_PAGE_SIZES;
   protected readonly selectedActivityLog = signal<OpenRouterActivityItemDto | null>(null);
 
   /* ---------- Formulaires Clés chiffrées ---------- */
@@ -242,16 +260,98 @@ export class AiModelsV2 implements OnInit {
 
   protected readonly filteredActivity = computed(() => {
     const term = this.activitySearch().trim().toLowerCase();
-    const list = this.dashboard()?.activity ?? [];
-    if (!term) return list;
-    return list.filter(
-      (a) =>
-        a.model.toLowerCase().includes(term) ||
-        a.date.toLowerCase().includes(term) ||
-        (a.provider_name?.toLowerCase().includes(term) ?? false) ||
-        (a.workspace_name?.toLowerCase().includes(term) ?? false),
-    );
+    const sortCol = this.activitySortCol();
+    const sortDir = this.activitySortDir();
+    let list = [...(this.dashboard()?.activity ?? [])];
+    if (term) {
+      list = list.filter(
+        (a) =>
+          a.model.toLowerCase().includes(term) ||
+          a.date.toLowerCase().includes(term) ||
+          (a.provider_name?.toLowerCase().includes(term) ?? false) ||
+          (a.workspace_name?.toLowerCase().includes(term) ?? false),
+      );
+    }
+
+    const mult = sortDir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      switch (sortCol) {
+        case 'workspace':
+          return (
+            (a.workspace_name || 'Global').localeCompare(b.workspace_name || 'Global', 'fr', {
+              sensitivity: 'base',
+            }) * mult || b.date.localeCompare(a.date)
+          );
+        case 'model':
+          return a.model.localeCompare(b.model, 'fr', { sensitivity: 'base' }) * mult;
+        case 'provider':
+          return (
+            (a.provider_name || '').localeCompare(b.provider_name || '', 'fr', {
+              sensitivity: 'base',
+            }) * mult || a.model.localeCompare(b.model)
+          );
+        case 'requests':
+          return (a.requests - b.requests) * mult;
+        case 'prompt':
+          return (a.prompt_tokens - b.prompt_tokens) * mult;
+        case 'completion':
+          return (a.completion_tokens - b.completion_tokens) * mult;
+        case 'reasoning':
+          return (a.reasoning_tokens - b.reasoning_tokens) * mult;
+        case 'cost':
+          return (a.usage_usd - b.usage_usd) * mult;
+        case 'date':
+        default:
+          return a.date.localeCompare(b.date) * mult || b.usage_usd - a.usage_usd;
+      }
+    });
+    return list;
   });
+
+  protected readonly activityTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredActivity().length / this.activityPageSize())),
+  );
+
+  protected readonly activityCurrentPage = computed(() =>
+    Math.min(this.activityPage(), this.activityTotalPages()),
+  );
+
+  protected readonly displayedActivity = computed(() => {
+    const page = this.activityCurrentPage();
+    const size = this.activityPageSize();
+    const start = (page - 1) * size;
+    return this.filteredActivity().slice(start, start + size);
+  });
+
+  protected onActivitySearch(value: string): void {
+    this.activitySearch.set(value);
+    this.activityPage.set(1);
+  }
+
+  protected toggleActivitySort(col: ActivitySortColumn): void {
+    if (this.activitySortCol() === col) {
+      this.activitySortDir.update((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      this.activitySortCol.set(col);
+      const isText = col === 'workspace' || col === 'model' || col === 'provider';
+      this.activitySortDir.set(isText ? 'asc' : 'desc');
+    }
+    this.activityPage.set(1);
+  }
+
+  protected activitySortIcon(col: ActivitySortColumn): string {
+    if (this.activitySortCol() !== col) return '↕';
+    return this.activitySortDir() === 'asc' ? '↑' : '↓';
+  }
+
+  protected setActivityPage(page: number): void {
+    this.activityPage.set(Math.max(1, Math.min(page, this.activityTotalPages())));
+  }
+
+  protected setActivityPageSize(size: number): void {
+    this.activityPageSize.set(size);
+    this.activityPage.set(1);
+  }
 
   protected readonly selectedActivityJson = computed(() => {
     const log = this.selectedActivityLog();
@@ -468,6 +568,7 @@ export class AiModelsV2 implements OnInit {
 
   protected async onDashboardWorkspaceChange(workspaceId: string): Promise<void> {
     this.selectedDashboardWorkspaceId.set(workspaceId);
+    this.activityPage.set(1);
     this.dashboardLoading.set(true);
     this.errorMessage.set(null);
     try {

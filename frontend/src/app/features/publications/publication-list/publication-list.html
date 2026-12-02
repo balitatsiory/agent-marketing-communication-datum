@@ -95,6 +95,34 @@
     }
   </div>
 
+  <!-- ---------- Bandeau KPI suivi éditorial (données fictives) ---------- -->
+  <div class="kpi-strip kpi-strip-workflow" aria-label="Suivi éditorial des publications">
+    <div class="kpi-card">
+      <div class="kpi-head">
+        <span class="label">En attente de validation</span>
+        <span class="status status-review">Validation</span>
+      </div>
+      <strong class="kpi-value num">{{ workflowKpis.pendingValidation }}</strong>
+      <span class="kpi-detail">À relire avant programmation</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-head">
+        <span class="label">Publications programmées</span>
+        <span class="status status-scheduled">Programmées</span>
+      </div>
+      <strong class="kpi-value num">{{ workflowKpis.scheduled }}</strong>
+      <span class="kpi-detail">Planifiées sur les réseaux</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-head">
+        <span class="label">En attente de correction</span>
+        <span class="status status-failed">Correction</span>
+      </div>
+      <strong class="kpi-value num">{{ workflowKpis.pendingCorrection }}</strong>
+      <span class="kpi-detail">Modifications demandées</span>
+    </div>
+  </div>
+
   @if (notice(); as message) {
     <div class="notice" role="status">
       <app-icon name="check" size="sm" />
