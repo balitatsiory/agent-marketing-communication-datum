@@ -366,3 +366,36 @@
   text-align: center;
   padding: 14px 0;
 }
+
+/* ---------- données réelles : états de chargement, webinaires, cartes cliquables ---------- */
+
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.notice.is-error {
+  color: var(--err);
+  background: var(--err-soft);
+}
+
+.cal-item.is-webinar {
+  text-decoration: none;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+a.kcard {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}

@@ -23,18 +23,9 @@ VISUAL_ORIGINS = (VISUAL_ORIGIN_AI, VISUAL_ORIGIN_IMPORTED)
 
 SCHEDULE_MODES = ("now", "later")
 
-# Mêmes codes que le module Publications.
-FORMAT_CODES = ("reel", "video", "image", "carousel", "story", "document", "text")
-
-# Format -> rapport d'image demandé au modèle.
-FORMAT_ASPECT_RATIOS = {
-    "image": "4:5",
-    "carousel": "1:1",
-    "reel": "9:16",
-    "video": "16:9",
-    "story": "9:16",
-    "document": "4:5",
-    "text": "1:1",
-}
+# Ce que la génération produit aujourd'hui (`generation_object_types.code`).
+OBJECT_TYPE_PUBLICATION = "publication"
+# Rapport d'image si le format n'en déclare pas.
+DEFAULT_ASPECT_RATIO = "1:1"
 
 MAX_VISUAL_VARIANTS = 3

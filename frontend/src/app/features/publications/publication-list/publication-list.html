@@ -7,15 +7,17 @@
       Dernière importation : {{ lastImportLabel() }}
     </span>
   }
-  <button
-    class="btn"
-    type="button"
-    [disabled]="isImporting()"
-    (click)="importFromPlatforms()"
-  >
-    <app-icon name="download" size="sm" />
-    {{ isImporting() ? 'Importation…' : 'Importer depuis les plateformes' }}
-  </button>
+  @if (canImport()) {
+    <button
+      class="btn"
+      type="button"
+      [disabled]="isImporting()"
+      (click)="importFromPlatforms()"
+    >
+      <app-icon name="download" size="sm" />
+      {{ isImporting() ? 'Importation…' : 'Importer depuis les plateformes' }}
+    </button>
+  }
   <button
     class="btn"
     type="button"
@@ -25,10 +27,12 @@
     <app-icon name="files" size="sm" />
     Exporter CSV
   </button>
-  <a class="btn btn-primary" routerLink="/publications/nouvelle">
-    <app-icon name="plus" size="sm" />
-    Créer une publication
-  </a>
+  @if (canCreate()) {
+    <a class="btn btn-primary" routerLink="/publications/nouvelle">
+      <app-icon name="plus" size="sm" />
+      Créer une publication
+    </a>
+  }
 </app-topbar>
 
 <div class="page">
@@ -435,23 +439,31 @@
           } @else {
             <h2>Aucune publication pour le moment</h2>
             <p>
-              Importez les publications déjà parues depuis vos comptes Facebook et Instagram, ou
-              créez une nouvelle publication.
+              @if (canImport()) {
+                Importez les publications déjà parues depuis vos comptes Facebook et Instagram, ou
+                créez une nouvelle publication.
+              } @else {
+                Les publications créées par l'équipe apparaîtront ici.
+              }
             </p>
             <div class="empty-actions">
-              <button
-                class="btn btn-primary"
-                type="button"
-                [disabled]="isImporting()"
-                (click)="importFromPlatforms()"
-              >
-                <app-icon name="download" size="sm" />
-                Importer depuis les plateformes
-              </button>
-              <a class="btn" routerLink="/publications/nouvelle">
-                <app-icon name="plus" size="sm" />
-                Créer une publication
-              </a>
+              @if (canImport()) {
+                <button
+                  class="btn btn-primary"
+                  type="button"
+                  [disabled]="isImporting()"
+                  (click)="importFromPlatforms()"
+                >
+                  <app-icon name="download" size="sm" />
+                  Importer depuis les plateformes
+                </button>
+              }
+              @if (canCreate()) {
+                <a class="btn" routerLink="/publications/nouvelle">
+                  <app-icon name="plus" size="sm" />
+                  Créer une publication
+                </a>
+              }
             </div>
           }
         </div>

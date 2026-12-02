@@ -3,8 +3,13 @@
 **Mise à jour du 02/12.** Les corrections IA-1, IA-2, IA-5 et IA-6 sont fusionnées
 ([PR 44](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/44), migration `0017`).
 Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits et testés sur la branche
-`claude/generation-historique` (non fusionnée), avec la migration `0018`. Rien d'autre n'est codé. Les points marqués « proposé »
-attendent votre validation. ✅ marque une correction appliquée.
+`claude/generation-historique` (fusionnée avec la [PR 45](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/45)),
+avec la migration `0018`. Les corrections PUB-1 à PUB-10 sont écrites et testées sur la branche
+`claude/publications-corrections` ([PR 46](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/46), non fusionnée),
+avec la migration `0019`. SOC-1, `formats`, `social_platform_formats` et `generation_object_types` sont écrits sur la
+branche `claude/socle-formats-generation-types` (migration `0020`, empilée sur la PR 46). Les trois corrections critiques restantes (NL-1, CAL-1, TDB-1), plus CAL-2, sont écrites et testées sur la
+branche `claude/corrections-critiques` (non fusionnée, aucune migration). Rien d'autre n'est codé.
+Les points marqués « proposé » attendent votre validation. ✅ marque une correction appliquée.
 
 ## Sources
 
@@ -62,34 +67,36 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Quatorze corrections sont appliquées (✅) : quatre le 01/12, dix le 02/12. Les
+« Reste à faire ». Vingt-neuf corrections sont appliquées (✅) : quatre le 01/12, vingt-cinq le 02/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
 
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
-| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 3 | 8 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 7 | 24 |
-| 3 · Confort | Finition et nettoyage | 17 | 4 | 13 |
-| **Total** | | **59** | **14** | **45** |
+| 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 13 | 18 |
+| 3 · Confort | Finition et nettoyage | 17 | 5 | 12 |
+| **Total** | | **59** | **29** | **30** |
 
 Ordre conseillé pour la priorité 1 :
 
 | Rang | Objet | Corrections |
 |---|---|---|
-| 1 | Droits, validation et envois | PUB-1, PUB-2, NL-1 |
-| 2 | Travail perdu ou faussé | PUB-3, PUB-5, GEN-2 ✅, IA-1 ✅ |
-| 3 | Affichages trompeurs | PUB-4, GEN-1 ✅, CAL-1, TDB-1 |
+| 1 | Droits, validation et envois | PUB-1 ✅, PUB-2 ✅, NL-1 ✅ |
+| 2 | Travail perdu ou faussé | PUB-3 ✅, PUB-5 ✅, GEN-2 ✅, IA-1 ✅ |
+| 3 | Affichages trompeurs | PUB-4 ✅, GEN-1 ✅, CAL-1 ✅, TDB-1 ✅ |
 
 ## 0. Préalables
 
 1. **Conflit de migration : réglé.** La description des intervenants (PR 40 et 43) est la
    `0016` sur `main`. Les corrections IA prennent la `0017`.
 2. **Tables déjà présentes en local.** Les 11 tables de publications de la base locale ne viennent
-   d'aucune migration de `main`. La migration qui crée `formats` (lot S1) échouerait dessus.
-   Proposé : sauvegarde, puis suppression par un script séparé, **après votre confirmation**
-   (`publications` contient 2 lignes).
+   d'aucune migration de `main`. La migration `0020` (qui crée `formats`) échoue dessus.
+   Le script `backend/scripts/retirer_tables_pilote_publications.py` les liste (simulation par défaut) ;
+   avec `--confirmer` il écrit d'abord une sauvegarde JSON, puis les supprime. **À lancer par vous**, avant
+   `alembic upgrade head` (`publications` contient 2 lignes dans votre base). Essayé sur une copie : rien n'a été
+   lancé sur votre base.
 3. **Numéros de migration.** Pris sur `origin/main` au moment d'écrire chacune ; une seule tête
    (`alembic heads`) après chaque lot.
 
@@ -112,25 +119,30 @@ Terminé quand la migration monte et descend sur une copie de la base, avec ses 
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| SOC-1 | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | Après S1 |
+| SOC-1 ✅ | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | ✅ Appliquée le 02/12 (branche `claude/socle-formats-generation-types`, non fusionnée) |
 | SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Le lien `/admin/outils-tierces` n'a pas de page : créer l'écran de `tools_platforms`, ou retirer le lien | Lien : maintenant ; écran : après S1 |
 
 ### 1.2 Corrigé
 
-Aucune correction de la liste (SOC-1, SOC-2).
+SOC-1 ✅ (migration `0020`, branche `claude/socle-formats-generation-types`, empilée sur la PR 46). Détail :
+[le rapport](rapport-socle-formats.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| SOC-1 ✅ | `formats` (sept formats, bornes de médias, natures acceptées, rapport d'image) et `social_platform_formats` (formats par réseau, durée d'une story) viennent de la base ; la limite de légende de chaque réseau est dans `social_platforms.max_description_length`. `GET /referentials/formats` les sert ; le composeur et le générateur n'ont plus de liste écrite ; le serveur refuse (422) un format inconnu, désactivé ou qu'un réseau n'accepte pas. `format_code` des publications et des demandes de génération est une clé étrangère vers `formats.code` |
 
 Fait hors liste, dans la migration `0017` (PR 44, non fusionnée) : les tables `languages` (Français, Anglais) et `publication_types` (cinq types), qui font partie du lot S1.
 
 ### 1.3 Reste à faire
 
-Corrections : 2 restantes sur 2.
+Corrections : 1 restante sur 2.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| SOC-1 | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Après S1 |
 | SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Lien : maintenant ; écran : après S1 |
 
-Lot S1, restant : `formats`, `social_platform_formats`, `ai_task_types` et `tools_platforms`. La liste de `publication_types` reste « À valider » dans la conception. Préalable 2 (tables de publications présentes en local) avant `formats`.
+Lot S1, restant : `ai_task_types` et `tools_platforms` (elles servent aux lots I et W/N). `formats` et `social_platform_formats` sont faites. La liste de `publication_types` reste « À valider » dans la conception. Préalable 2 (tables de publications présentes en local) : à faire avant d'appliquer la `0020`.
+Hors du plan : `currentFormatSpec` du générateur garde les dimensions en pixels de chaque format dans le code.
 
 ## 2. Prompts et modèles IA
 
@@ -350,17 +362,18 @@ Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot G, volontairement :
 
-- **G1** : `generation_object_types` (messages et newsletters n'existent pas encore) ; `formats` reste
-  de S1 (le format est un code contrôlé par une contrainte).
-- **G2** : `generation_run_rag_sources` (aucune base de connaissances) ; les essais citent les versions de
-  prompts par `ai_prompts`, en attendant I1 et I2.
+- **G1** ✅ : `generation_object_types` est créée (migration `0020` : publication, message, newsletter désactivée) et chaque
+  demande en garde le type ; seul « publication » a un écran. `formats` est faite (SOC-1).
+- **G2** : `generation_run_rag_sources` (aucune base de connaissances : attend le dépôt de documents, RAG-1) ; les essais
+  citent les versions de prompts par `ai_prompts`, en attendant I1 et I2.
 - **Création de la publication** : le visuel est gardé dans `media_items` (JSON) ; le lien définitif vers
   les médias et leurs variantes par réseau attendent P3.
 - **Base de connaissances** : option grisée tant que le dépôt des documents n'est pas conçu (RAG-1).
 - **Routes sans état** `/openrouter/generation/texts` et `/visual` : protégées mais plus utilisées par
   l'écran ; à retirer quand plus aucun script ne les appelle.
 - **Variantes** : les trois visuels partent l'un après l'autre, pas en parallèle.
-- **Hors module** : les routes d'écriture de Publications ne contrôlent toujours pas les droits (PUB-1).
+- **Hors module** : les routes d'écriture de Publications contrôlent désormais les droits (PUB-1 ✅,
+  branche `claude/publications-corrections`).
 
 ## 4. Publications
 
@@ -446,39 +459,60 @@ vérifier ailleurs avant P5.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| PUB-1 | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | Maintenant |
-| PUB-2 | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | Maintenant |
-| PUB-3 | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | Maintenant ; définitif avec P3 |
-| PUB-4 | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | Message : maintenant ; envoi réel : P4 |
-| PUB-5 | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | Maintenant ; lien définitif en W3 |
-| PUB-6 | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | Liste : maintenant ; cibles : P3 |
-| PUB-7 | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | Maintenant |
-| PUB-8 | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | Maintenant ; par cible après P2 |
-| PUB-9 | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | Après P3 |
-| PUB-10 | 2 · Importante | Programmation | Aucune tâche n'envoie les publications à l'heure prévue | P4 |
+| PUB-1 ✅ | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : droits exigés sur chaque route d'écriture, boutons masqués selon `allowed_actions` |
+| PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
+| PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) attend P3 |
+| PUB-4 ✅ | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | ✅ Appliquée le 02/12 : plus aucun message « publiée » sans envoi ; l'écran dit ce qui s'est passé (envoi activé ou non) |
+| PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; le lien définitif attend W3 |
+| PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte attendent P3 |
+| PUB-7 ✅ | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | ✅ Appliquée le 02/12 : date future exigée à l'écran et dans l'API ; la date par défaut est demain |
+| PUB-8 ✅ | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | ✅ Appliquée le 02/12 : retrait de la publication entière, avec motif ; le retrait par cible attend P2 |
+| PUB-9 ✅ | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | ✅ Appliquée le 02/12 : médias, réseaux, date, légende par réseau, événement et format se modifient (ajouter un fichier demande le droit `manage_media`) |
+| PUB-10 ✅ | 2 · Importante | Programmation | Aucune tâche n'envoie les publications à l'heure prévue | ✅ Appliquée le 02/12 : une boucle envoie les publications échues ; désactivée par défaut, Facebook seul |
 
 ### 4.7 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+Les dix corrections PUB-1 à PUB-10. Branche `claude/publications-corrections`, migration `0019`.
+Détail : [le rapport](rapport-publications.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| PUB-1 ✅ | Créer et modifier demandent `create_publications` (auteur seulement), relire et demander une correction `review_publications`, approuver `review_publications` et ne pas être l'auteur (sauf `validate_own_publications`), programmer, envoyer, relancer `publish_publications`, commenter `read_publications`. L'import demande `publish_publications`. Le serveur renvoie `allowed_actions` : l'écran n'affiche que les boutons permis, la route et le menu « Créer une publication » sont protégés |
+| PUB-2 ✅ | Modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation, avec une ligne « modifiée » au journal. Changer seulement la date reste possible pour qui a le droit de programmer |
+| PUB-3 ✅ | Les fichiers sont déposés dans la Médiathèque à l'envoi ; la publication garde leur `id_media` et le serveur relit nom, genre, taille et dimensions. Un média absent de la Médiathèque est refusé (422) |
+| PUB-4 ✅ | Approuver ne dit « publiée » que si un envoi a réussi. Sans envoi activé, la publication est « approuvée » (ou « programmée » avec une date), avec un bandeau, une note au journal et une notification qui disent que rien n'est parti |
+| PUB-5 ✅ | La liste vient des vrais webinaires ; le choix et le rôle de la publication (promotion, compte rendu, rediffusion, autre) sont enregistrés, et le webinaire reçoit le lien vers la publication une fois envoyée |
+| PUB-6 ✅ | Les réseaux proposés sont ceux qui ont un compte raccordé, avec son nom ; sans compte, l'écran le dit |
+| PUB-7 ✅ | Une date passée est refusée (422) à la création, à la modification, à la soumission et à l'approbation ; l'écran bloque l'envoi, propose demain 09:00 et fixe un minimum |
+| PUB-8 ✅ | « Retirer » abandonne la publication avant son départ (auteur avant approbation, ou droit de programmer) ; les envois en attente sont annulés et l'auteur est prévenu. Une publication déjà publiée ne se retire pas |
+| PUB-9 ✅ | La modification couvre titre, légende, légende par réseau, réseaux, médias, événement lié, validateur et date (effaçable) ; qui ne fait que programmer ne voit que la date |
+| PUB-10 ✅ | Une boucle (`PUBLICATION_SENDING_ENABLED`, désactivée par défaut) envoie à l'heure, réseau par réseau, et passe la publication à « publiée », « partiellement publiée » ou « en échec ». « Relancer l'envoi » remet les échecs en file. Seul Facebook est écrit |
+
+Ajouté en même temps : la table `publication_workflow_deliveries` (un envoi par publication et par
+réseau : état, identifiant et lien du post, erreur, essais), le détail des envois sur la page de la
+publication, et les cinq droits de publication créés par la migration au lieu d'être supposés.
 
 ### 4.8 Reste à faire
 
-Corrections : 10 restantes sur 10.
+Corrections : 0 restante sur 10.
 
-| N° | Priorité | Page | Possible |
-|---|---|---|---|
-| PUB-1 | 1 · Critique | API `/publications` (écritures) | Maintenant |
-| PUB-2 | 1 · Critique | `/publications/:id`, API de modification | Maintenant |
-| PUB-3 | 1 · Critique | `/publications/nouvelle` | Maintenant ; définitif avec P3 |
-| PUB-4 | 1 · Critique | `/publications/:id` | Message : maintenant ; envoi réel : P4 |
-| PUB-5 | 1 · Critique | `/publications/nouvelle`, événement lié | Maintenant ; lien définitif en W3 |
-| PUB-6 | 2 · Importante | `/publications/nouvelle`, réseaux | Liste : maintenant ; cibles : P3 |
-| PUB-7 | 2 · Importante | `/publications/nouvelle`, programmation | Maintenant |
-| PUB-8 | 2 · Importante | `/publications/:id` | Maintenant ; par cible après P2 |
-| PUB-9 | 2 · Importante | `/publications/:id`, modification | Après P3 |
-| PUB-10 | 2 · Importante | Programmation | P4 |
+Ce qui n'a pas été fait du lot P, volontairement :
 
-Lots P1 à P5 : rien n'est commencé.
+- **P1 à P3** : les neuf tables cibles et les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries`
+  en est une première version, par réseau et non par compte. Le lien définitif vers les médias
+  (`publication_media`) et vers les webinaires (W3) reste à faire.
+- **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
+  LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
+- **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
+  processus de l'API ; avec plusieurs processus, le verrouillage de ligne évite les doubles envois.
+- **Dépôt des médias** : il demande le droit `manage_media`. Un auteur qui n'a que `create_publications` ne peut
+  pas joindre de fichier (le message le dit). À trancher : D12 (chapitre 9).
+- **Options** : `/publications/options` demande `create_publications`.
+- **Retrait par cible** et **légende modifiable par cible** : après P2.
+- **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
+  sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
+
+Lots P1 à P5 : P4 est amorcé (Facebook, sans essai réel) ; le reste n'est pas commencé.
 
 ## 5. Webinaires
 
@@ -559,7 +593,7 @@ sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Re
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NL-1 | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | Maintenant |
+| NL-1 ✅ | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : valeurs saisies ou tirées du webinaire ; un envoi sans valeur est refusé |
 | NL-2 | 2 · Importante | E-mails et envois | Le pied « Se désabonner » est en commentaire (prévu pour les e-mails non transactionnels), aucune désinscription n'est gérée et les adresses saisies à la main ne sont pas contrôlées | N1 à N3 |
 | NL-3 | 2 · Importante | `/newsletter/envois` | Rattacher l'envoi à un webinaire en base, pas seulement à un texte | Après N2 |
 | NL-4 | 2 · Importante | `/newsletter/envois` | Ajouter l'envoi programmé et les rappels : aujourd'hui tout part immédiatement | Après N2 |
@@ -569,15 +603,19 @@ sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Re
 
 ### 6.2 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+NL-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
+[le rapport](rapport-corrections-critiques.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| NL-1 ✅ | Un envoi n'utilise plus aucune valeur d'exemple. Les valeurs se saisissent à l'écran (un champ par variable du modèle, `variables_to_fill`) ou se tirent d'un webinaire (titre, date, heure, fuseau, durée, liens, via `GET /newsletter/webinar-variables/{id}` ou `id_webinars`) ; la saisie prime. Une valeur manquante bloque l'envoi (422 `missing_variables`) avant tout enregistrement. Le prénom vient du nom de chaque destinataire ; un destinataire sans nom bloque l'envoi (422 `missing_recipient_name`) tant qu'un prénom par défaut n'est pas saisi. Dernier filet : un message qui contiendrait encore un `{{…}}` (hors commentaires) est refusé. L'aperçu d'un modèle garde ses valeurs d'exemple |
 
 ### 6.3 Reste à faire
 
-Corrections : 7 restantes sur 7.
+Corrections : 6 restantes sur 7.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| NL-1 | 1 · Critique | `/newsletter/envois`, nouvel envoi | Maintenant |
 | NL-2 | 2 · Importante | E-mails et envois | N1 à N3 |
 | NL-3 | 2 · Importante | `/newsletter/envois` | Après N2 |
 | NL-4 | 2 · Importante | `/newsletter/envois` | Après N2 |
@@ -657,8 +695,8 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| CAL-1 | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | Maintenant |
-| CAL-2 | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | Maintenant |
+| CAL-1 ✅ | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : publications et webinaires viennent de l'API |
+| CAL-2 ✅ | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : le bouton ouvre la publication |
 
 ### 8.5 Corrections : messagerie
 
@@ -670,7 +708,7 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| TDB-1 | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | Maintenant |
+| TDB-1 ✅ | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : blocs branchés sur l'API, blocs sans donnée retirés |
 | TDB-2 | 2 · Importante | Menu latéral | Les compteurs sont écrits en dur (publications, calendrier, messages, réseaux, modèles IA, utilisateurs) : les calculer ou les retirer | Maintenant |
 
 ### 8.7 Corrections : activité, paramètres, connaissances, webhooks
@@ -683,16 +721,21 @@ Lot C1 : rien n'est commencé.
 
 ### 8.8 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+CAL-1 ✅, CAL-2 ✅ et TDB-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
+[le rapport](rapport-corrections-critiques.md).
+
+| N° | Ce qui a été fait |
+|---|---|
+| CAL-1 ✅ | Le calendrier charge les publications de l'API (le magasin ne contient plus de publication d'exemple) et les webinaires datés ; états de chargement et d'erreur, avec « Réessayer ». Vue mois et vue Kanban lisent les mêmes données |
+| CAL-2 ✅ | Le bouton du panneau ouvre la publication ; les cartes du Kanban aussi |
+| TDB-1 ✅ | « À traiter » (publications à valider, comptes à reconnecter, envois de newsletter à reprendre), compteurs par statut, courbe d'abonnés (relevés des comptes), webinaires (statistiques et prochaines séances), publications les plus vues et activité par canal viennent de l'API. Un bloc qui échoue le dit au lieu d'afficher des zéros. Retirés, faute de donnée : les messages (aucune API), la présence aux webinaires, le sélecteur « 30 derniers jours » sans effet |
 
 ### 8.9 Reste à faire
 
-Corrections : 13 restantes sur 13.
+Corrections : 10 restantes sur 13.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| CAL-1 | 1 · Critique | `/calendrier` | Maintenant |
-| TDB-1 | 1 · Critique | `/tableau-de-bord` | Maintenant |
 | AUT-1 | 2 · Importante | `/profil` | Maintenant |
 | MED-1 | 2 · Importante | Publications, `/medias` | Avec P3 et P4 |
 | NOT-1 | 2 · Importante | `/notifications` | Selon les modules |
@@ -700,7 +743,6 @@ Corrections : 13 restantes sur 13.
 | TDB-2 | 2 · Importante | Menu latéral | Maintenant |
 | AUT-2 | 3 · Confort | `/utilisateurs`, historique | Après ajout de la table |
 | MED-2 | 3 · Confort | Base | Maintenant |
-| CAL-2 | 3 · Confort | `/calendrier`, panneau | Maintenant |
 | ACT-1 | 3 · Confort | `/historique` | Après conception |
 | SET-1 | 3 · Confort | `/parametres` | Après conception |
 | RAG-1 | 3 · Confort | Aucune page | Après conception |
@@ -722,6 +764,7 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 | D9 | Noms des webinaires et des newsletters | Garder les noms actuels |
 | D10 | Annuaire d'intervenants | Le garder |
 | D11 | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
+| D12 | Droit pour joindre un fichier à une publication | Aujourd'hui `manage_media` (Médiathèque). Proposé : le donner aussi à qui a `create_publications`, ou accorder les deux ensemble |
 
 ## Annexe : les 82 tables de la conception
 

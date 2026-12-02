@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { toApiError } from '../api/api-error';
 import { PublicationsApi, PublicationSummaryDto } from '../api/publications.api';
-import { PUBLICATIONS } from '../data/publications.data';
 import { Publication, PublicationFormat, PublicationStatus } from '../models/publication';
 import { MeetingPublicationType } from '../models/webinar';
 import { SocialNetworkCode } from '../models/social-network';
@@ -17,25 +17,43 @@ export const PUBLICATION_SORT_LABELS: Readonly<Record<PublicationSort, string>> 
   comments: 'commentaires',
 };
 
+/** Au-delà, on s'arrête : le calendrier et le tableau de bord ne pagineront pas à l'infini. */
+const MAX_PAGES = 10;
+
 /**
  * Source unique des publications et de leur filtrage.
  *
- * Les données sont statiques pour l'instant ; seule la façon de les
- * charger changera quand le backend sera branché. Le filtrage, lui,
- * restera côté client tant que le volume le permet.
+ * Elle ne contient que les publications de l'API : rien n'est inventé. Tant que
+ * `loadFromApi()` n'a pas répondu, la liste est vide et `isLoading` le dit ; si l'API
+ * échoue, `loadError` porte le message. Le filtrage reste côté client tant que le volume
+ * le permet.
  */
 @Injectable({ providedIn: 'root' })
 export class PublicationStore {
   private readonly api = inject(PublicationsApi);
-  private readonly all = signal<readonly Publication[]>(PUBLICATIONS);
+  private readonly all = signal<readonly Publication[]>([]);
 
+  readonly isLoading = signal(false);
+  readonly isLoaded = signal(false);
+  readonly loadError = signal<string | null>(null);
+
+  /** Charge toutes les publications (cent par page). Un échec garde la liste précédente. */
   async loadFromApi(): Promise<void> {
+    this.isLoading.set(true);
+    this.loadError.set(null);
     try {
-      const page = await this.api.list({ page: 1, size: 100 });
-      const persisted = page.items.map(mapSummaryToPublication);
-      this.all.set([...persisted, ...PUBLICATIONS]);
-    } catch {
-      // Conserve les données existantes si l'API est indisponible.
+      const items: PublicationSummaryDto[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const result = await this.api.list({ page, size: 100 });
+        items.push(...result.items);
+        if (page >= result.pages) break;
+      }
+      this.all.set(items.map(mapSummaryToPublication));
+      this.isLoaded.set(true);
+    } catch (error) {
+      this.loadError.set(toApiError(error).message);
+    } finally {
+      this.isLoading.set(false);
     }
   }
 

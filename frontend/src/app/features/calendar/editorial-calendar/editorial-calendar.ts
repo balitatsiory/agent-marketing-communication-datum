@@ -1,5 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { toApiError } from '../../../core/api/api-error';
+import { WebinarDto, WebinarsApi } from '../../../core/api/webinars.api';
 import {
   PUBLICATION_FORMAT_LABELS,
   PUBLICATION_STATUS_LABELS,
@@ -7,6 +16,7 @@ import {
   PublicationStatus,
 } from '../../../core/models/publication';
 import { PublicationStore } from '../../../core/services/publication-store';
+import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
@@ -21,6 +31,8 @@ interface CalendarDay {
   readonly isInMonth: boolean;
   readonly isToday: boolean;
   readonly publications: readonly Publication[];
+  /** Webinaires dont la séance tombe ce jour. */
+  readonly webinars: readonly WebinarDto[];
 }
 
 /** Une colonne du tableau Kanban. */
@@ -47,8 +59,37 @@ const KANBAN_STATUSES: readonly PublicationStatus[] = [
   templateUrl: './editorial-calendar.html',
   styleUrl: './editorial-calendar.scss',
 })
-export class EditorialCalendar {
-  private readonly store = inject(PublicationStore);
+export class EditorialCalendar implements OnInit {
+  protected readonly store = inject(PublicationStore);
+  private readonly webinarsApi = inject(WebinarsApi);
+  private readonly session = inject(Session);
+
+  /** Webinaires datés, lus depuis l'API. */
+  private readonly webinars = signal<readonly WebinarDto[]>([]);
+  protected readonly webinarsError = signal<string | null>(null);
+
+  ngOnInit(): void {
+    void this.store.loadFromApi();
+    void this.loadWebinars();
+  }
+
+  /** Recharge publications et webinaires, après une erreur par exemple. */
+  protected reload(): void {
+    void this.store.loadFromApi();
+    void this.loadWebinars();
+  }
+
+  private async loadWebinars(): Promise<void> {
+    this.webinarsError.set(null);
+    try {
+      const page = await this.webinarsApi.list({ size: 100, sort: 'date', direction: 'desc' });
+      this.webinars.set(page.items.filter((webinar) => webinar.starts_at !== null));
+    } catch (error) {
+      this.webinarsError.set(toApiError(error).message);
+    }
+  }
+  /** Créer une publication demande son droit : sans lui, le bouton n'est pas proposé. */
+  protected readonly canCreate = computed(() => this.session.has('create_publications'));
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;
@@ -74,6 +115,7 @@ export class EditorialCalendar {
     const first = this.cursor();
     const todayKey = dateKey(new Date());
     const byDay = this.publicationsByDay();
+    const webinarsByDay = this.webinarsByDay();
 
     // Reculer jusqu'au lundi qui ouvre la grille.
     const start = new Date(first);
@@ -94,6 +136,7 @@ export class EditorialCalendar {
           isInMonth: date.getMonth() === first.getMonth(),
           isToday: key === todayKey,
           publications: byDay.get(key) ?? [],
+          webinars: webinarsByDay.get(key) ?? [],
         });
         cursor.setDate(cursor.getDate() + 1);
       }
@@ -102,6 +145,37 @@ export class EditorialCalendar {
 
     return weeks;
   });
+
+  /** Webinaires du mois affiché. */
+  protected readonly monthWebinars = computed(() => {
+    const first = this.cursor();
+    return this.webinars()
+      .filter((webinar) => {
+        const date = new Date(webinar.starts_at as string);
+        return date.getFullYear() === first.getFullYear() && date.getMonth() === first.getMonth();
+      })
+      .sort((left, right) => (left.starts_at as string).localeCompare(right.starts_at as string));
+  });
+
+  /** Index des webinaires par jour. */
+  private readonly webinarsByDay = computed(() => {
+    const index = new Map<string, WebinarDto[]>();
+    for (const webinar of this.webinars()) {
+      const key = dateKey(new Date(webinar.starts_at as string));
+      const bucket = index.get(key);
+      if (bucket) bucket.push(webinar);
+      else index.set(key, [webinar]);
+    }
+    return index;
+  });
+
+  protected webinarTime(webinar: WebinarDto): string {
+    if (!webinar.is_time_known) return '—';
+    return new Date(webinar.starts_at as string).toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
 
   /** Publications programmées du mois affiché, par ordre chronologique. */
   protected readonly monthPublications = computed(() => {
