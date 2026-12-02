@@ -1,15 +1,10 @@
 # Plan par modules
 
-**Mise à jour du 02/12.** Les corrections IA-1, IA-2, IA-5 et IA-6 sont fusionnées
-([PR 44](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/44), migration `0017`).
-Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits et testés sur la branche
-`claude/generation-historique` (fusionnée avec la [PR 45](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/45)),
-avec la migration `0018`. Les corrections PUB-1 à PUB-10 sont écrites et testées sur la branche
-`claude/publications-corrections` ([PR 46](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/46), non fusionnée),
-avec la migration `0019`. SOC-1, `formats`, `social_platform_formats` et `generation_object_types` sont écrits sur la
-branche `claude/socle-formats-generation-types` (migration `0020`, empilée sur la PR 46). Les trois corrections critiques restantes (NL-1, CAL-1, TDB-1), plus CAL-2, sont écrites et testées sur la
-branche `claude/corrections-critiques` (non fusionnée, aucune migration). Rien d'autre n'est codé.
-Les points marqués « proposé » attendent votre validation. ✅ marque une correction appliquée.
+**Mise à jour du 02/12.** Sont fusionnés dans `main` : les corrections IA-1, IA-2, IA-5, IA-6 (PR 44, migration `0017`),
+GEN-1 à GEN-10 et l'historique des générations (PR 45, `0018`), PUB-1 à PUB-10 (PR 46, `0019`), SOC-1 et G1 (PR 47, `0020`),
+NL-1, CAL-1, CAL-2 et TDB-1 (PR 50) et le plafond de style de la compilation de production (PR 51). Le lot P1 (les neuf tables
+cibles de Publications, migration `0021`) est écrit et testé sur la branche `claude/publications-p1` (non fusionnée). Rien
+d'autre n'est codé. Les points marqués « proposé » attendent votre validation. ✅ marque une correction ou un lot appliqué.
 
 ## Sources
 
@@ -445,7 +440,7 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 
 | Lot | Contenu | Terminé quand |
 |---|---|---|
-| P1 | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
+| P1 ✅ | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
 | P2 | Service et routes, notifications conservées | Tests des scénarios A à G du document |
 | P3 | Écrans de création (médias, comptes), bouton du générateur, liste, détail, calendrier, tableau de bord, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
 | P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
@@ -492,14 +487,27 @@ Ajouté en même temps : la table `publication_workflow_deliveries` (un envoi pa
 réseau : état, identifiant et lien du post, erreur, essais), le détail des envois sur la page de la
 publication, et les cinq droits de publication créés par la migration au lieu d'être supposés.
 
+Fait hors liste, lot P1 (migration `0021`, branche `claude/publications-p1`). Détail : [le rapport](rapport-publications-p1.md).
+
+| Table | Rôle |
+|---|---|
+| `publication_statuses`, `delivery_statuses` | Statuts d'une publication (11) et d'une cible (7), avec l'ordre d'affichage |
+| `publication_event_types`, `delivery_event_types` | Vocabulaire des deux journaux (15 et 12 types) |
+| `publications` | Le contenu commun : statut, format, titre |
+| `publication_targets` | Un compte visé : légende, date de départ, statut, post paru, texte IA d'origine |
+| `publication_media` | Les médias, à leur place dans le carrousel (place et média uniques) |
+| `history_publications`, `history_publication_targets` | Journaux **en ajout seul** : un déclencheur refuse toute modification ou suppression, y compris pour le propriétaire de la base |
+
+Les neuf tables vivent à côté de `publication_workflows`, que rien ne remplace avant P2 : aucun code ne les lit encore.
+
 ### 4.8 Reste à faire
 
 Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot P, volontairement :
 
-- **P1 à P3** : les neuf tables cibles et les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries`
-  en est une première version, par réseau et non par compte. Le lien définitif vers les médias
+- **P2 et P3** : le service, les routes et les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries`
+  en est une première version, par réseau et non par compte. Les tables sont prêtes (P1). Le lien définitif vers les médias
   (`publication_media`) et vers les webinaires (W3) reste à faire.
 - **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
   LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
@@ -512,7 +520,7 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P5 : P4 est amorcé (Facebook, sans essai réel) ; le reste n'est pas commencé.
+Lots P1 à P5 : P1 est fait ; P4 est amorcé (Facebook, sans essai réel) ; P2, P3 et P5 ne sont pas commencés.
 
 ## 5. Webinaires
 
@@ -764,6 +772,8 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 | D9 | Noms des webinaires et des newsletters | Garder les noms actuels |
 | D10 | Annuaire d'intervenants | Le garder |
 | D11 | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
+| D13 | Date de départ d'une cible (`current_scheduled_at_denormalized`) | Facultative en base (un brouillon n'a pas toujours de date, et l'obliger ferait inventer une date) ; exigée à la soumission par le service (P2). Le plan la voulait obligatoire |
+| D14 | Auteur d'une publication | Les neuf tables n'ont pas de colonne auteur : il se lit sur la première ligne du journal. Proposé pour P2 : une colonne `id_users_created_by` sur `publications`, pour ne pas joindre le journal à chaque contrôle de droit |
 | D12 | Droit pour joindre un fichier à une publication | Aujourd'hui `manage_media` (Médiathèque). Proposé : le donner aussi à qui a `create_publications`, ou accorder les deux ensemble |
 
 ## Annexe : les 82 tables de la conception

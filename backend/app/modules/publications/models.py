@@ -176,7 +176,10 @@ class PublicationDelivery(Base):
         String(20),
         nullable=False,
         server_default="pending",
-        comment="pending (pas encore envoyee), published, failed ou cancelled.",
+        comment=(
+            "pending (pas encore envoyee), sending (envoi en cours), published, failed, "
+            "unknown (resultat inconnu : a verifier sur le reseau) ou cancelled."
+        ),
     )
     id_social_accounts: Mapped[int | None] = mapped_column(
         ForeignKey(
