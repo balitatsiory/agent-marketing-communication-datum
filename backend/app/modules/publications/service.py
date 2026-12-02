@@ -21,6 +21,7 @@ from app.modules.notifications.constants import (
     TYPE_VALIDATION_REQUEST,
 )
 from app.modules.platforms.models import SocialPlatform
+from app.modules.publications import cycle_resumes
 from app.modules.publications.constants import (
     DROIT_CREER,
     DROIT_LIRE,
@@ -53,6 +54,7 @@ from app.modules.publications.constants import (
     STATUTS_FINAUX,
     STATUTS_RETIRABLES,
 )
+from app.modules.publications.cycle_resumes import SOURCE_CYCLE
 from app.modules.publications.models import Publication, PublicationDelivery, PublicationEvent
 from app.modules.publications.schemas import (
     AccountImportItemRead,
@@ -427,7 +429,9 @@ def _date_reference(item: PublicationSummaryRead) -> datetime:
     return dt
 
 
-async def _charger_posts_plateformes(session: AsyncSession) -> list[PublicationSummaryRead]:
+async def _charger_posts_plateformes(
+    session: AsyncSession, exclus: set[int] | None = None
+) -> list[PublicationSummaryRead]:
     rows = (
         await session.execute(
             select(SocialPost, SocialAccount, SocialPlatform)
@@ -445,6 +449,8 @@ async def _charger_posts_plateformes(session: AsyncSession) -> list[PublicationS
 
     items: list[PublicationSummaryRead] = []
     for post, compte, plateforme in rows:
+        if exclus and post.id_social_posts in exclus:
+            continue
         est_retiree = (
             post.archived_on_platform_at is not None or post.deleted_on_platform_at is not None
         )
@@ -499,8 +505,12 @@ async def _charger_toutes_publications(session: AsyncSession) -> list[Publicatio
         )
     ).scalars().all()
     wf_items = await _hydrater_resume(session, wf_rows)
-    sp_items = await _charger_posts_plateformes(session)
-    return [*wf_items, *sp_items]
+    cycle_items = await cycle_resumes.charger_resumes(session)
+    # Un post déjà rattaché à une publication du cycle ne compte qu'une fois.
+    sp_items = await _charger_posts_plateformes(
+        session, await cycle_resumes.ids_posts_rattaches(session)
+    )
+    return [*wf_items, *cycle_items, *sp_items]
 
 
 async def _derniere_importation(session: AsyncSession) -> datetime | None:
@@ -561,7 +571,9 @@ async def lister(
             continue
         if format_set and item.format_code not in format_set:
             continue
-        if source_filtre in ("workflow", "platform") and item.source != source_filtre:
+        if source_filtre == "workflow" and item.source not in ("workflow", SOURCE_CYCLE):
+            continue  # « créées dans IAGORA » : l'ancien circuit et le nouveau cycle
+        if source_filtre in ("cycle", "platform") and item.source != source_filtre:
             continue
         if auteur_filtre and item.author_name.lower() != auteur_filtre:
             continue
@@ -603,7 +615,7 @@ async def statistiques(session: AsyncSession) -> PublicationStatsRead:
     by_network: dict[str, int] = {}
     by_status: dict[str, int] = {}
     by_format: dict[str, int] = {}
-    by_source: dict[str, int] = {"workflow": 0, "platform": 0}
+    by_source: dict[str, int] = {"workflow": 0, "cycle": 0, "platform": 0}
     auteurs_set: set[str] = set()
 
     total_deliveries = 0

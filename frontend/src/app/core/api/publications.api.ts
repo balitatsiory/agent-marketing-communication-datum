@@ -106,7 +106,7 @@ export interface PublicationOptionsDto {
   readonly webinar_roles: readonly WebinarRoleOptionDto[];
 }
 
-export type PublicationSource = 'workflow' | 'platform';
+export type PublicationSource = 'workflow' | 'cycle' | 'platform';
 export type PublicationPeriod = 'all' | '7d' | '30d' | '90d' | '365d';
 export type PublicationApiSort = 'recent' | 'views' | 'reactions' | 'comments';
 

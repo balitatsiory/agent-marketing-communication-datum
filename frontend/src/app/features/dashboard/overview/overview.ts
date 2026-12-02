@@ -14,7 +14,7 @@ import { NewsletterApi, NewsletterStatsDto } from '../../../core/api/newsletter.
 import { PublicationStatsDto, PublicationsApi } from '../../../core/api/publications.api';
 import { SocialAccountDto, SocialAccountsApi } from '../../../core/api/social-accounts.api';
 import { WebinarDto, WebinarStatsDto, WebinarsApi } from '../../../core/api/webinars.api';
-import { Publication } from '../../../core/models/publication';
+import { Publication, publicationLink } from '../../../core/models/publication';
 import { NETWORK_SERIES_COLORS, SocialNetworkCode } from '../../../core/models/social-network';
 import { PublicationStore } from '../../../core/services/publication-store';
 import { Session } from '../../../core/services/session';
@@ -79,6 +79,7 @@ const ACCOUNT_STATUS_TO_FIX: readonly string[] = ['to_reconnect', 'authorization
 })
 export class Overview implements OnInit {
   protected readonly publications = inject(PublicationStore);
+  protected readonly link = publicationLink;
   private readonly publicationsApi = inject(PublicationsApi);
   private readonly accountsApi = inject(SocialAccountsApi);
   private readonly webinarsApi = inject(WebinarsApi);

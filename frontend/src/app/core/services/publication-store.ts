@@ -222,6 +222,7 @@ function toggle<T>(current: ReadonlySet<T>, value: T): ReadonlySet<T> {
 function mapSummaryToPublication(dto: PublicationSummaryDto): Publication {
   return {
     id: dto.id_publications,
+    source: dto.source,
     isPersisted: true,
     title: dto.title,
     caption: dto.caption,

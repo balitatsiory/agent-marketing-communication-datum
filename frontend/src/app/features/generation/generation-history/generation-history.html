@@ -152,7 +152,7 @@
                   @if (row.status === 'completed') {
                     <span class="status status-published">Publication créée</span>
                     @if (row.id_publications) {
-                      <a class="sub" [routerLink]="['/publications', row.id_publications]">
+                      <a class="sub" [routerLink]="['/publications/cycle', row.id_publications]">
                         n° {{ row.id_publications }}
                       </a>
                     }

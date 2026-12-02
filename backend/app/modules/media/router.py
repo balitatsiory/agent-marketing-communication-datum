@@ -12,7 +12,12 @@ from app.core.downloads import HostResolver
 from app.core.pagination import Page, PageParams, page_params
 from app.core.storage import Stockage, get_stockage
 from app.modules.media import service
-from app.modules.media.constants import MANAGE_MEDIA, MANAGE_MEDIA_REFERENCE, PURGE_MEDIA
+from app.modules.media.constants import (
+    CREATE_PUBLICATIONS,
+    MANAGE_MEDIA,
+    MANAGE_MEDIA_REFERENCE,
+    PURGE_MEDIA,
+)
 from app.modules.media.dependencies import get_host_resolver, get_image_link_transport
 from app.modules.media.models import Media, MediaReference, MediaReferenceNature
 from app.modules.media.schemas import (
@@ -24,7 +29,7 @@ from app.modules.media.schemas import (
     MediaReferenceUpdate,
     MediaRename,
 )
-from app.modules.users.deps import require
+from app.modules.users.deps import require, require_any
 from app.modules.users.models import User
 
 router = APIRouter(tags=["médias"])
@@ -32,6 +37,8 @@ router = APIRouter(tags=["médias"])
 Params = Annotated[PageParams, Depends(page_params)]
 StockageDep = Annotated[Stockage, Depends(get_stockage)]
 GestionnaireMedias = Annotated[User, Depends(require(MANAGE_MEDIA))]
+# Déposer un fichier : la Médiathèque, ou la rédaction d'une publication (D12).
+Deposant = Annotated[User, Depends(require_any(MANAGE_MEDIA, CREATE_PUBLICATIONS))]
 GestionnaireReferences = Annotated[User, Depends(require(MANAGE_MEDIA_REFERENCE))]
 Purgeur = Annotated[User, Depends(require(PURGE_MEDIA))]
 ImageLinkTransportDep = Annotated[
@@ -86,7 +93,7 @@ async def _lire_references(
 async def deposer(
     session: SessionDep,
     stockage: StockageDep,
-    par: GestionnaireMedias,
+    par: Deposant,
     reponse: Response,
     fichier: Annotated[UploadFile, File(description="Le fichier à déposer.")],
     display_name: Annotated[str | None, Form()] = None,

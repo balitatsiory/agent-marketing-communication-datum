@@ -4,6 +4,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# Nombre maximal de comptes visés par une publication.
+MAX_CIBLES = 10
+
 
 class CibleCreate(BaseModel):
     """Un compte visé à la création : sa légende et sa date de départ."""
@@ -30,7 +33,7 @@ class PublicationCycleCreate(BaseModel):
     media_ids: list[int] = Field(
         default_factory=list, max_length=20, description="Fichiers de la Médiathèque, dans l'ordre."
     )
-    targets: list[CibleCreate] = Field(min_length=1, max_length=10)
+    targets: list[CibleCreate] = Field(min_length=1, max_length=MAX_CIBLES)
     submit: bool = Field(default=False, description="Vrai : envoyée à la validation tout de suite.")
 
 
@@ -46,7 +49,7 @@ class PublicationCycleUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     format_code: str | None = Field(default=None, min_length=1, max_length=30)
     media_ids: list[int] | None = Field(default=None, max_length=20)
-    targets: list[CibleCreate] | None = Field(default=None, min_length=1, max_length=10)
+    targets: list[CibleCreate] | None = Field(default=None, min_length=1, max_length=MAX_CIBLES)
 
 
 class CibleUpdate(BaseModel):
@@ -142,7 +145,10 @@ class MediaRead(BaseModel):
     name: str
     kind: str
     position: int
-    url: str | None = None
+    url: str | None = Field(
+        default=None, description="Adresse de lecture, posée par la route d'après le stockage."
+    )
+    storage_key: str | None = Field(default=None, exclude=True)
 
 
 class PublicationCycleSummaryRead(BaseModel):
@@ -164,3 +170,7 @@ class PublicationCycleRead(PublicationCycleSummaryRead):
     media: list[MediaRead]
     events: list[EvenementRead]
     allowed_actions: list[str]
+    sending_enabled: bool = Field(
+        default=False,
+        description="Faux : même programmée, la publication ne part pas toute seule.",
+    )

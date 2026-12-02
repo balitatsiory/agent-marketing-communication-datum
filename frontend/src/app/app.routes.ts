@@ -98,6 +98,23 @@ export const routes: Routes = [
           ),
       },
 
+      // Nouveau cycle de vie (lot P3a), à côté de l'ancien jusqu'à P3b et P5.
+      {
+        path: 'publications/cycle',
+        title: 'Cycle de validation · IAGORA',
+        loadComponent: () =>
+          import('./features/publications/publication-cycle-list/publication-cycle-list').then(
+            (m) => m.PublicationCycleList,
+          ),
+      },
+      {
+        path: 'publications/cycle/:id',
+        title: 'Publication · IAGORA',
+        loadComponent: () =>
+          import('./features/publications/publication-cycle-detail/publication-cycle-detail').then(
+            (m) => m.PublicationCycleDetail,
+          ),
+      },
       {
         path: 'publications/:id',
         title: 'Détail de la publication · IAGORA',

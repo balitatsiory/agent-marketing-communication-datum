@@ -28,6 +28,7 @@ export const NAVIGATION: readonly NavigationEntry[] = [
       { kind: 'link', key: 'generate', label: 'Générer une publication', icon: 'sparkle', route: '/publications/generer', requiresPermission: 'create_publications' },
       { kind: 'link', key: 'generations', label: 'Historique des générations', icon: 'clock', route: '/publications/generations', requiresPermission: 'create_publications' },
       { kind: 'link', key: 'publications', label: 'Publications', icon: 'files', route: '/publications' },
+      { kind: 'link', key: 'publication-cycle', label: 'Cycle de validation', icon: 'check', route: '/publications/cycle' },
       { kind: 'link', key: 'media', label: 'Médiathèque', icon: 'image', route: '/medias', requiresPermission: 'manage_media' },
       { kind: 'link', key: 'media-references', label: 'Médias de référence', icon: 'image', route: '/medias-de-reference', requiresPermission: 'manage_media_reference' },
     ],

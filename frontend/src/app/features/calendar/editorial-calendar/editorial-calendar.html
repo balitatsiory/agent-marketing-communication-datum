@@ -87,7 +87,7 @@
                   </a>
                 }
 
-                @for (publication of day.publications; track publication.id) {
+                @for (publication of day.publications; track (publication.source ?? 'workflow') + publication.id) {
                   <button
                     class="cal-item"
                     type="button"
@@ -125,7 +125,7 @@
               <span class="sel-format">{{ formatLabels[publication.format] }}</span>
             </div>
 
-            <a class="btn btn-block" [routerLink]="['/publications', publication.id]">
+            <a class="btn btn-block" [routerLink]="link(publication)">
               <app-icon name="pencil" size="sm" />
               Ouvrir la publication
             </a>
@@ -146,7 +146,7 @@
                 <app-icon name="video" size="sm" />
               </a>
             }
-            @for (publication of monthPublications(); track publication.id) {
+            @for (publication of monthPublications(); track (publication.source ?? 'workflow') + publication.id) {
               <button class="up-row" type="button" (click)="select(publication)">
                 <span class="up-when num">{{ timeOf(publication) }}</span>
                 <span class="up-title">{{ publication.title }}</span>
@@ -172,8 +172,8 @@
           </header>
 
           <div class="col-body">
-            @for (publication of column.publications; track publication.id) {
-              <a class="kcard" [routerLink]="['/publications', publication.id]">
+            @for (publication of column.publications; track (publication.source ?? 'workflow') + publication.id) {
+              <a class="kcard" [routerLink]="link(publication)">
                 <h3>{{ publication.title }}</h3>
                 <p class="meta">
                   {{ formatLabels[publication.format] }} · {{ publication.authorName }}

@@ -1,9 +1,12 @@
 """Routes du cycle de vie des publications (lot P2), sous `/publications-v2`.
 
 Le préfixe est provisoire : tant que `publication_workflows` existe, `/publications` lui appartient.
-Le lot P3 branche les écrans sur ces routes, le lot P5 retire l'ancien module et reprend le chemin
-`/publications`. Les droits fins (auteur, relecteur, programmeur) sont contrôlés par le service : la
-route n'exige que la connexion, sauf la création.
+Le lot P5 retire l'ancien module et reprend le chemin `/publications`. Les droits fins (auteur,
+relecteur, programmeur) sont contrôlés par le service : la route n'exige que la connexion, sauf la
+création.
+
+L'adresse publique des médias se pose ici, d'après le stockage de la requête : le service ne
+connaît pas le stockage.
 """
 
 from typing import Annotated
@@ -12,6 +15,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.deps import SessionDep
 from app.core.pagination import Page, PageParams, page_params
+from app.core.storage import Stockage, get_stockage
 from app.modules.publications import cycle_service as service
 from app.modules.publications.constants import DROIT_CREER
 from app.modules.publications.cycle_schemas import (
@@ -33,6 +37,15 @@ router = APIRouter(prefix="/publications-v2", tags=["publications-v2"])
 
 Params = Annotated[PageParams, Depends(page_params)]
 Redacteur = Annotated[User, Depends(require(DROIT_CREER))]
+StockageDep = Annotated[Stockage, Depends(get_stockage)]
+
+
+def _avec_adresses(publication: PublicationCycleRead, stockage: Stockage) -> PublicationCycleRead:
+    """Pose l'adresse publique de chaque média."""
+    for media in publication.media:
+        if media.storage_key:
+            media.url = stockage.url_publique(media.storage_key)
+    return publication
 
 
 @router.get("", response_model=Page[PublicationCycleSummaryRead], summary="Lister les publications")
@@ -55,18 +68,24 @@ async def lister(
     summary="Créer une publication (brouillon, ou envoyée à la validation avec `submit`)",
 )
 async def creer(
-    data: PublicationCycleCreate, session: SessionDep, utilisateur: Redacteur
+    data: PublicationCycleCreate,
+    session: SessionDep,
+    utilisateur: Redacteur,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.creer(session, data, utilisateur)
+    return _avec_adresses(await service.creer(session, data, utilisateur), stockage)
 
 
 @router.get(
     "/{id_publications}", response_model=PublicationCycleRead, summary="Lire une publication"
 )
 async def lire(
-    id_publications: int, session: SessionDep, utilisateur: CurrentUser
+    id_publications: int,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.lire(session, id_publications, utilisateur)
+    return _avec_adresses(await service.lire(session, id_publications, utilisateur), stockage)
 
 
 @router.patch(
@@ -79,8 +98,11 @@ async def modifier(
     data: PublicationCycleUpdate,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.modifier(session, id_publications, data, utilisateur)
+    return _avec_adresses(
+        await service.modifier(session, id_publications, data, utilisateur), stockage
+    )
 
 
 @router.patch(
@@ -94,9 +116,13 @@ async def modifier_cible(
     data: CibleUpdate,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.modifier_cible(
-        session, id_publications, id_publication_targets, data, utilisateur
+    return _avec_adresses(
+        await service.modifier_cible(
+            session, id_publications, id_publication_targets, data, utilisateur
+        ),
+        stockage,
     )
 
 
@@ -106,9 +132,12 @@ async def modifier_cible(
     summary="Envoyer à la validation (première soumission ou nouvelle soumission après correction)",
 )
 async def soumettre(
-    id_publications: int, session: SessionDep, utilisateur: CurrentUser
+    id_publications: int,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.soumettre(session, id_publications, utilisateur)
+    return _avec_adresses(await service.soumettre(session, id_publications, utilisateur), stockage)
 
 
 @router.post(
@@ -121,8 +150,12 @@ async def demander_correction(
     data: CommentaireInput,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.demander_correction(session, id_publications, utilisateur, data.comment)
+    return _avec_adresses(
+        await service.demander_correction(session, id_publications, utilisateur, data.comment),
+        stockage,
+    )
 
 
 @router.post(
@@ -135,8 +168,11 @@ async def approuver(
     data: ApprobationInput,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.approuver(session, id_publications, utilisateur, data)
+    return _avec_adresses(
+        await service.approuver(session, id_publications, utilisateur, data), stockage
+    )
 
 
 @router.post(
@@ -149,8 +185,11 @@ async def programmer(
     data: ProgrammationInput,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.programmer(session, id_publications, utilisateur, data)
+    return _avec_adresses(
+        await service.programmer(session, id_publications, utilisateur, data), stockage
+    )
 
 
 @router.post(
@@ -162,10 +201,12 @@ async def annuler(
     id_publications: int,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
     data: MotifInput | None = None,
 ) -> PublicationCycleRead:
-    return await service.annuler(
-        session, id_publications, utilisateur, data.comment if data else None
+    motif = data.comment if data else None
+    return _avec_adresses(
+        await service.annuler(session, id_publications, utilisateur, motif), stockage
     )
 
 
@@ -179,14 +220,15 @@ async def annuler_cible(
     id_publication_targets: int,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
     data: MotifInput | None = None,
 ) -> PublicationCycleRead:
-    return await service.annuler_cible(
-        session,
-        id_publications,
-        id_publication_targets,
-        utilisateur,
-        data.comment if data else None,
+    motif = data.comment if data else None
+    return _avec_adresses(
+        await service.annuler_cible(
+            session, id_publications, id_publication_targets, utilisateur, motif
+        ),
+        stockage,
     )
 
 
@@ -200,10 +242,14 @@ async def relancer_cible(
     id_publication_targets: int,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
     data: RelanceInput | None = None,
 ) -> PublicationCycleRead:
-    return await service.relancer_cible(
-        session, id_publications, id_publication_targets, utilisateur, data or RelanceInput()
+    return _avec_adresses(
+        await service.relancer_cible(
+            session, id_publications, id_publication_targets, utilisateur, data or RelanceInput()
+        ),
+        stockage,
     )
 
 
@@ -217,5 +263,8 @@ async def commenter(
     data: CommentaireInput,
     session: SessionDep,
     utilisateur: CurrentUser,
+    stockage: StockageDep,
 ) -> PublicationCycleRead:
-    return await service.commenter(session, id_publications, utilisateur, data.comment)
+    return _avec_adresses(
+        await service.commenter(session, id_publications, utilisateur, data.comment), stockage
+    )

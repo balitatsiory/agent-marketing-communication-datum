@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import ApiError, ConflictError, NotFoundError, PermissionDeniedError
 from app.core.pagination import Page, PageParams
 from app.modules.media.models import Media
@@ -108,6 +109,7 @@ from app.modules.publications.models_cibles import (
 )
 from app.modules.referentials import service as referentials_service
 from app.modules.referentials.models import Format
+from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.deps import codes_de
 from app.modules.users.models import Permission, User, UserPermission
@@ -575,7 +577,7 @@ async def _notifier(
         body=texte,
         requires_action=requiert_action,
         action_label=action,
-        action_url=f"/publications/{ctx.pub.id_publications}",
+        action_url=f"/publications/cycle/{ctx.pub.id_publications}",
         entity_type=ENTITE_NOTIFICATION,
         entity_id=ctx.pub.id_publications,
     )
@@ -1468,6 +1470,7 @@ async def _detail(session: AsyncSession, ctx: _Contexte) -> PublicationCycleRead
             name=media.display_name,
             kind=_nature(media),
             position=ligne.carousel_position,
+            storage_key=media.storage_key,
         )
         for ligne, media in (
             await session.execute(
@@ -1503,7 +1506,36 @@ async def _detail(session: AsyncSession, ctx: _Contexte) -> PublicationCycleRead
         media=medias,
         events=[_evenement_pub(ctx, h, auteurs) for h in historique],
         allowed_actions=actions_permises(ctx),
+        sending_enabled=get_settings().PUBLICATION_SENDING_ENABLED,
     )
+
+
+async def comptes_par_reseau(session: AsyncSession, codes: list[str]) -> dict[str, list[int]]:
+    """Les comptes raccordés de chaque réseau (un compte débranché n'est pas proposé)."""
+    lignes = (
+        await session.execute(
+            select(SocialPlatform.code, SocialAccount.id_social_accounts)
+            .join(
+                SocialAccount,
+                SocialAccount.id_social_platforms == SocialPlatform.id_social_platforms,
+            )
+            .join(
+                SocialAccountStatus,
+                SocialAccountStatus.id_social_account_statuses
+                == SocialAccount.id_social_account_statuses_current,
+            )
+            .where(
+                SocialPlatform.code.in_(codes),
+                SocialAccount.deleted_at.is_(None),
+                SocialAccountStatus.code != STATUT_DEBRANCHE,
+            )
+            .order_by(SocialAccount.id_social_accounts)
+        )
+    ).all()
+    resultat: dict[str, list[int]] = {code: [] for code in codes}
+    for code, identifiant in lignes:
+        resultat[code].append(identifiant)
+    return resultat
 
 
 async def lire(

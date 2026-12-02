@@ -207,10 +207,10 @@
               </tr>
             </thead>
             <tbody>
-              @for (publication of topPublications(); track publication.id) {
+              @for (publication of topPublications(); track (publication.source ?? 'workflow') + publication.id) {
                 <tr>
                   <td class="top-title">
-                    <a class="link" [routerLink]="['/publications', publication.id]">{{ publication.title }}</a>
+                    <a class="link" [routerLink]="link(publication)">{{ publication.title }}</a>
                   </td>
                   <td>
                     <span class="nets">
