@@ -47,6 +47,29 @@ class TestDroitsRequis:
         jetons = await connexion(simple.email)
         reponse = await client.post("/api/v1/media", headers=entete(jetons), files=fichier(image()))
         assert reponse.status_code == 403
+        assert "create_publications" in reponse.json()["error"]["message"]
+
+    async def test_qui_redige_une_publication_peut_y_joindre_un_fichier(
+        self, client: AsyncClient, fabrique_utilisateur, connexion
+    ) -> None:
+        """Décision D12 : joindre un fichier à sa publication ne demande pas `manage_media`."""
+        redacteur = await fabrique_utilisateur(droits=["create_publications"])
+        jetons = await connexion(redacteur.email)
+        depose = await deposer(client, jetons)
+        assert depose["id_media"]
+        # Le reste de la Médiathèque garde son droit : il n'archive pas.
+        archivage = await client.delete(
+            f"/api/v1/media/{depose['id_media']}", headers=entete(jetons)
+        )
+        assert archivage.status_code == 403
+
+    async def test_la_lecture_seule_ne_depose_pas(
+        self, client: AsyncClient, fabrique_utilisateur, connexion
+    ) -> None:
+        lectrice = await fabrique_utilisateur(droits=["read_publications"])
+        jetons = await connexion(lectrice.email)
+        reponse = await client.post("/api/v1/media", headers=entete(jetons), files=fichier(image()))
+        assert reponse.status_code == 403
 
     async def test_purger_demande_son_propre_droit(
         self, client: AsyncClient, fabrique_utilisateur, connexion

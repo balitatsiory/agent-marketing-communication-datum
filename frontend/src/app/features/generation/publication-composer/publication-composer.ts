@@ -107,8 +107,10 @@ export class PublicationComposer implements OnInit {
   private readonly formatsStore = inject(FormatsStore);
   private readonly session = inject(Session);
 
-  /** Déposer un fichier dans la Médiathèque demande `manage_media` (décision D12 du plan). */
-  protected readonly canUploadMedia = computed(() => this.session.has('manage_media'));
+  /** Joindre un fichier : `manage_media` ou `create_publications` (décision D12 du plan). */
+  protected readonly canUploadMedia = computed(
+    () => this.session.has('manage_media') || this.session.has('create_publications'),
+  );
   private readonly badgeStore = inject(NotificationBadgeStore);
 
   protected readonly title = signal('');
@@ -621,7 +623,7 @@ export class PublicationComposer implements OnInit {
     const missing: string[] = [];
     if (!bounds) return ['un format'];
     if (bounds.minMediaCount > 0 && !this.canUploadMedia()) {
-      missing.push('le droit de déposer des fichiers dans la Médiathèque (« manage_media »)');
+      missing.push('le droit de joindre des fichiers (« create_publications »)');
     }
     if (this.selectedNetworks().size === 0) missing.push('au moins un réseau');
     if (this.mediaCount() < bounds.minMediaCount) {

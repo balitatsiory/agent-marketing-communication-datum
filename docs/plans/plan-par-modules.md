@@ -528,8 +528,8 @@ Ce qui n'a pas été fait du lot P, volontairement :
   LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
   processus de l'API ; avec plusieurs processus, le verrouillage de ligne évite les doubles envois.
-- **Dépôt des médias** : il demande le droit `manage_media`. Un auteur qui n'a que `create_publications` ne peut
-  pas joindre de fichier (le message le dit). Tranché (D12 ✅) : aucun droit supplémentaire ne sera demandé ; à appliquer dans le code.
+- **Dépôt des médias** : D12 ✅ appliquée. Un auteur qui n'a que `create_publications` peut joindre un fichier ; les
+  écrans (création, détail) et `POST /media` acceptent `manage_media` ou `create_publications`.
 - **Options** : `/publications/options` demande `create_publications`.
 - **Retrait par cible** et **légende modifiable par cible** : faits côté API en P2 (annulation avant envoi) ; les écrans attendent P3, le retrait après envoi attend P4.
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
@@ -791,7 +791,7 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D11 ✅ | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
 | D13 ✅ | Date de départ d'une cible (`current_scheduled_at_denormalized`) | Validé : facultative en base (un brouillon n'a pas toujours de date, et l'obliger ferait inventer une date) ; exigée à la soumission par le service (fait en P2). Le plan la voulait obligatoire |
 | D14 ✅ | Auteur d'une publication | Validé : une colonne `id_users_created_by` sur `publications` (migration `0021`), pour ne pas joindre le journal à chaque contrôle de droit |
-| D12 ✅ | Droit pour joindre un fichier à une publication | Aucun droit supplémentaire : joindre un fichier à sa publication ne demande plus `manage_media` (réponse du 02/12 : « aucun droit nécessaire »). **Pas encore appliqué dans le code** : le dépôt demande encore `manage_media` |
+| D12 ✅ | Droit pour joindre un fichier à une publication | Aucun droit supplémentaire : joindre un fichier à sa publication ne demande plus `manage_media` (réponse du 02/12 : « aucun droit nécessaire »). ✅ Appliqué : le dépôt (`POST /media`) demande `manage_media` **ou** `create_publications` ; le reste de la Médiathèque garde `manage_media` |
 
 ## Annexe : les 82 tables de la conception
 

@@ -3,6 +3,8 @@
 MANAGE_MEDIA = "manage_media"
 MANAGE_MEDIA_REFERENCE = "manage_media_reference"
 PURGE_MEDIA = "purge_media"
+# Droit d'un autre module : qui rédige une publication peut y joindre un fichier (décision D12).
+CREATE_PUBLICATIONS = "create_publications"
 
 # Image d'une référence rapatriée depuis une adresse saisie. Au-delà du plafond
 # rangé elle est compressée, comme un dépôt ; au-delà de celui-ci, refusée.
