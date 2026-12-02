@@ -65,7 +65,6 @@ export const NAVIGATION: readonly NavigationEntry[] = [
           { key: 'webinars', label: 'Voir les webinaires', icon: 'files', route: '/webinaires' },
           { key: 'webinar-new', label: 'Créer un webinaire', icon: 'pencil', route: '/webinaires/nouveau', requiresPermission: 'manage_webinars' },
           { key: 'zoom-accounts', label: 'Comptes Zoom', icon: 'gear', route: '/webinaires/comptes-zoom', requiresPermission: 'manage_zoom_accounts' },
-          { key: 'webinars-proto', label: 'Webinaires (démo)', icon: 'files', route: '/webinaires_prototype' },
         ],
       },
       {

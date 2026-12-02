@@ -69,6 +69,13 @@ const SORT_LABELS: Readonly<Record<PublicationApiSort, string>> = {
   comments: 'commentaires',
 };
 
+/** Indicateurs éditoriaux fictifs en attendant le branchement API complet. */
+const MOCK_WORKFLOW_KPIS = {
+  pendingValidation: 4,
+  scheduled: 7,
+  pendingCorrection: 2,
+} as const;
+
 /** Page Publications : filtres serveur, pagination, statistiques, import et skeletons. */
 @Component({
   selector: 'app-publication-list',
@@ -88,6 +95,7 @@ export class PublicationList implements OnInit, OnDestroy {
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;
   protected readonly sortLabels = SORT_LABELS;
   protected readonly periodOptions = PERIOD_OPTIONS;
+  protected readonly workflowKpis = MOCK_WORKFLOW_KPIS;
   protected readonly sortOrder: readonly PublicationApiSort[] = [
     'recent',
     'views',
