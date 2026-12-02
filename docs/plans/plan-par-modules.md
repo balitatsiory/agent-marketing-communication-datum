@@ -2,9 +2,12 @@
 
 **Mise à jour du 02/12.** Sont fusionnés dans `main` : les corrections IA-1, IA-2, IA-5, IA-6 (PR 44, migration `0017`),
 GEN-1 à GEN-10 et l'historique des générations (PR 45, `0018`), PUB-1 à PUB-10 (PR 46, `0019`), SOC-1 et G1 (PR 47, `0020`),
-NL-1, CAL-1, CAL-2 et TDB-1 (PR 50) et le plafond de style de la compilation de production (PR 51). Le lot P1 (les neuf tables
-cibles de Publications, migration `0021`) est écrit et testé sur la branche `claude/publications-p1` (non fusionnée). Rien
-d'autre n'est codé. Les points marqués « proposé » attendent votre validation. ✅ marque une correction ou un lot appliqué.
+NL-1, CAL-1, CAL-2 et TDB-1 (PR 50) et le plafond de style de la compilation de production (PR 51). Deux lots attendent la
+fusion : le lot P1 (les neuf tables cibles de Publications, migration `0021`, avec la colonne auteur D14), PR 53 sur la
+branche `claude/publications-p1`, et le lot P2 (service et routes du cycle de vie sous `/publications-v2`, aucune migration),
+PR 54 sur `claude/publications-p2`, empilée sur la PR 53 : fusionner la 53 d'abord. Rien d'autre n'est codé. Les décisions
+D1 à D14 sont toutes tranchées (chapitre 9) ; les autres points marqués « proposé » restent des propositions de conception.
+✅ marque une correction, un lot ou une décision appliquée ou validée.
 
 ## Sources
 
@@ -24,7 +27,7 @@ crée.
 | Sujet | Schéma HTML | Document v1.3 | Proposé |
 |---|---|---|---|
 | Brouillon de webinaire, type de publication « Autre » | Absents (« pas de brouillon ») | Décidés le 11 nov., à reporter | Suivre le document : déjà en base |
-| `publication_targets.current_scheduled_at_denormalized` | Facultatif | Obligatoire | Obligatoire : la date est exigée à la soumission |
+| `publication_targets.current_scheduled_at_denormalized` | Facultatif | Obligatoire | Facultatif en base, exigée à la soumission par le service (D13 ✅) |
 | `refresh_tokens.consumed_at` | Absent | Présent | Suivre le HTML : la base utilise `revoked_at` et `revoked_reason` |
 | Visuel d'une proposition | `generation_visuals.id_media` | `generation_proposals.id_media` | Suivre le HTML, plus détaillé |
 
@@ -526,7 +529,7 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
   processus de l'API ; avec plusieurs processus, le verrouillage de ligne évite les doubles envois.
 - **Dépôt des médias** : il demande le droit `manage_media`. Un auteur qui n'a que `create_publications` ne peut
-  pas joindre de fichier (le message le dit). À trancher : D12 (chapitre 9).
+  pas joindre de fichier (le message le dit). Tranché (D12 ✅) : aucun droit supplémentaire ne sera demandé ; à appliquer dans le code.
 - **Options** : `/publications/options` demande `create_publications`.
 - **Retrait par cible** et **légende modifiable par cible** : faits côté API en P2 (annulation avant envoi) ; les écrans attendent P3, le retrait après envoi attend P4.
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
@@ -607,7 +610,7 @@ Proposé : **étendre les tables actuelles** sans les renommer.
 | `newsletter_batch_recipients` | `newsletter_send_recipients` | N3 | inscription, `is_rejected`, `attempts`, `retry_after` |
 
 Dans la conception, un lot concerne toujours un webinaire et ses inscrits. La base permet un envoi
-sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Reprise : 5 modèles, 5 versions, 1 envoi.
+sans webinaire, à des destinataires identifiés par leur adresse : autorisé, `id_webinars` facultatif (D11 ✅). Reprise : 5 modèles, 5 versions, 1 envoi.
 
 ### 6.1 Corrections
 
@@ -769,24 +772,26 @@ Corrections : 10 restantes sur 13.
 
 Conceptions encore « à explorer » ou à valider : notifications, messagerie, tableau de bord, base de connaissances, activité et webhooks (voir le tableau de ce chapitre).
 
-## 9. Décisions à prendre
+## 9. Décisions
 
-| N° | Question | Proposé |
+Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2.
+
+| N° | Question | Décision |
 |---|---|---|
-| D1 | Modèles IA : conception ou catalogue OpenRouter ? | Garder OpenRouter ; ajouter `ai_task_types` ; pas d'`ai_providers` |
-| D2 | Prompts : adopter les prompts système séparés des gabarits ? | Oui, avec reprise des 9 prompts |
-| D3 | Variable sans valeur | Obligatoire : bloquer ; facultative : laisser vide |
-| D4 | Valeurs des tons et des angles | Tons de la conception (« drôle » devient « enjoué ») ; angles actuels |
-| D5 | Droit nécessaire pour générer | `create_publications` |
-| D6 | Visuel que R2 n'a pas pu enregistrer | Échec signalé : `id_media` est obligatoire |
-| D7 | Brouillon, titre et commentaire de publication | Les garder en plus de la conception |
-| D8 | Envoi réel et annulation avant envoi | Envoi au lot P4 ; annulation incluse |
-| D9 | Noms des webinaires et des newsletters | Garder les noms actuels |
-| D10 | Annuaire d'intervenants | Le garder |
-| D11 | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
-| D13 | Date de départ d'une cible (`current_scheduled_at_denormalized`) | Facultative en base (un brouillon n'a pas toujours de date, et l'obliger ferait inventer une date) ; exigée à la soumission par le service (P2). Le plan la voulait obligatoire |
-| D14 | Auteur d'une publication | Les neuf tables n'ont pas de colonne auteur : il se lit sur la première ligne du journal. Proposé pour P2 : une colonne `id_users_created_by` sur `publications`, pour ne pas joindre le journal à chaque contrôle de droit |
-| D12 | Droit pour joindre un fichier à une publication | Aujourd'hui `manage_media` (Médiathèque). Proposé : le donner aussi à qui a `create_publications`, ou accorder les deux ensemble |
+| D1 ✅ | Modèles IA : conception ou catalogue OpenRouter ? | Garder OpenRouter ; ajouter `ai_task_types` ; pas d'`ai_providers` |
+| D2 ✅ | Prompts : adopter les prompts système séparés des gabarits ? | Oui : les quatre tables de la conception (`ai_system_prompts`, `ai_prompt_templates` et leurs versions), avec reprise des 9 prompts. Reste à faire (lot I) |
+| D3 ✅ | Variable sans valeur | Obligatoire : bloquer ; facultative : laisser vide (déjà appliqué, IA-1) |
+| D4 ✅ | Valeurs des tons et des angles | Tons de la conception (« drôle » devient « enjoué ») ; angles actuels ; les deux listes vivent dans des tables (`tones`, `generation_text_angles`, déjà créées en G1) |
+| D5 ✅ | Droit nécessaire pour générer | `create_publications` (déjà appliqué, GEN-3) |
+| D6 ✅ | Visuel que R2 n'a pas pu enregistrer | Échec signalé : `id_media` est obligatoire (déjà appliqué, GEN-4) |
+| D7 ✅ | Brouillon, titre et commentaire de publication | Les garder en plus de la conception (déjà dans P1 et P2) |
+| D8 ✅ | Envoi réel et annulation avant envoi | Envoi au lot P4 ; annulation avant envoi incluse (faite en P2) |
+| D9 ✅ | Noms des webinaires et des newsletters | Garder les noms actuels |
+| D10 ✅ | Annuaire d'intervenants | Le garder : une personne est saisie une fois et réutilisée |
+| D11 ✅ | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
+| D13 ✅ | Date de départ d'une cible (`current_scheduled_at_denormalized`) | Validé : facultative en base (un brouillon n'a pas toujours de date, et l'obliger ferait inventer une date) ; exigée à la soumission par le service (fait en P2). Le plan la voulait obligatoire |
+| D14 ✅ | Auteur d'une publication | Validé : une colonne `id_users_created_by` sur `publications` (migration `0021`), pour ne pas joindre le journal à chaque contrôle de droit |
+| D12 ✅ | Droit pour joindre un fichier à une publication | Aucun droit supplémentaire : joindre un fichier à sa publication ne demande plus `manage_media` (réponse du 02/12 : « aucun droit nécessaire »). **Pas encore appliqué dans le code** : le dépôt demande encore `manage_media` |
 
 ## Annexe : les 82 tables de la conception
 
