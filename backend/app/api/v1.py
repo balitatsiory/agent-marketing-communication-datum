@@ -14,8 +14,8 @@ from app.modules.media.router import router as media_router
 from app.modules.meeting_speakers.router import router as meeting_speakers_router
 from app.modules.newsletter.router import router as newsletter_router
 from app.modules.notifications.router import router as notifications_router
+from app.modules.publications.catalogue_router import router as publications_router
 from app.modules.publications.cycle_router import router as publications_cycle_router
-from app.modules.publications.router import router as publications_router
 from app.modules.referentials.router import router as referentials_router
 from app.modules.social_accounts.router import router as social_accounts_router
 from app.modules.users.router import router as users_router

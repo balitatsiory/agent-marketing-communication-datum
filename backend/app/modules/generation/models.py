@@ -320,15 +320,6 @@ class GenerationRequest(Base):
         ForeignKey("publications.id_publications", name="fk_generation_requests_publication"),
         comment="Publication creee a partir de cette demande.",
     )
-    id_publication_workflows: Mapped[int | None] = mapped_column(
-        ForeignKey(
-            "publication_workflows.id_publications", name="fk_generation_requests_workflow"
-        ),
-        comment=(
-            "Ancienne publication creee a partir de cette demande (avant le nouveau cycle). "
-            "Retiree avec publication_workflows."
-        ),
-    )
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="Date de creation de la publication."
     )

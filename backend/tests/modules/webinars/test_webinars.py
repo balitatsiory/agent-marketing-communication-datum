@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.storage import StockageLocal
 from app.modules.webinars import flyers
-from app.modules.webinars.models import Webinar, WebinarRegistration
+from app.modules.webinars.models import Webinar, WebinarRegistration, WebinarStatistic
 from tests.faux_zoom import CLIENT_ID, CLIENT_SECRET, HOTE, FauxZoom
 
 TOUS = ("manage_webinars", "create_zoom_meetings", "manage_zoom_accounts")
@@ -697,3 +697,82 @@ async def test_remove_flyer_clears_the_visual(client: AsyncClient, entete: dict[
     assert reponse.status_code == 204, reponse.text
     apres = await client.get(f"/api/v1/webinars/{fiche['id_webinars']}", headers=entete)
     assert apres.json()["flyer_url"] is None
+
+
+# --- W4 : relevés statistiques ---------------------------------------------
+
+
+async def test_un_releve_zoom_est_conserve_sans_ecraser_le_precedent(
+    client: AsyncClient,
+    entete: dict[str, str],
+    compte: int,
+    faux_zoom: FauxZoom,
+    session: AsyncSession,
+) -> None:
+    fiche = await _programmer(client, entete, compte)
+    reunion = fiche["external_zoom_meeting_id"]
+    adresse = f"/api/v1/webinars/{fiche['id_webinars']}/statistics"
+    inscrits = [
+        {"email": "ana@exemple.fr", "status": "approved"},
+        {"email": "bob@exemple.fr", "status": "approved"},
+    ]
+    faux_zoom.inscrits[reunion] = inscrits[:1]
+
+    premier = await client.post(adresse, headers=entete)
+    assert premier.status_code == 201, premier.text
+    assert [(v["type_code"], v["value"]) for v in premier.json()["values"]] == [("registrants", 1)]
+    assert not any(chemin.startswith("/past_meetings") for _, chemin in faux_zoom.appels)
+
+    # Après la séance : les participants sont relevés aussi, une personne revenue compte une fois.
+    ligne = (await session.execute(select(Webinar))).scalar_one()
+    ligne.starts_at = datetime.now(UTC) - timedelta(days=2)
+    await session.flush()
+    faux_zoom.inscrits[reunion] = inscrits
+    faux_zoom.participants[reunion] = [
+        {"user_email": "ana@exemple.fr", "name": "Ana", "duration": 600},
+        {"user_email": "ana@exemple.fr", "name": "Ana", "duration": 600},
+        {"user_email": "bob@exemple.fr", "name": "Bob", "duration": 1800},
+    ]
+    second = await client.post(adresse, headers=entete)
+    assert second.status_code == 201, second.text
+    assert {v["type_code"]: v["value"] for v in second.json()["values"]} == {
+        "registrants": 2,
+        "participants": 2,
+        "average_duration_minutes": 25,
+    }
+
+    releves = (await client.get(adresse, headers=entete)).json()
+    assert [r["id_webinar_statistics"] for r in releves] == [
+        second.json()["id_webinar_statistics"],
+        premier.json()["id_webinar_statistics"],
+    ]
+    assert releves[1]["values"] == premier.json()["values"]
+    bruts = (await session.execute(select(WebinarStatistic.raw_response_json))).scalars().all()
+    assert "exemple.fr" not in str(bruts) and "Ana" not in str(bruts)
+
+
+async def test_un_refus_de_zoom_est_note_ou_remonte(
+    client: AsyncClient,
+    entete: dict[str, str],
+    compte: int,
+    faux_zoom: FauxZoom,
+    session: AsyncSession,
+) -> None:
+    fiche = await _programmer(client, entete, compte)
+    reunion = fiche["external_zoom_meeting_id"]
+    adresse = f"/api/v1/webinars/{fiche['id_webinars']}/statistics"
+    refus = (400, {"code": 200, "message": "Registration has not been enabled."})
+    faux_zoom.refus[("GET", f"/meetings/{reunion}/registrants")] = refus
+
+    seul = await client.post(adresse, headers=entete)
+    assert seul.status_code >= 400, seul.text
+    assert (await client.get(adresse, headers=entete)).json() == []
+
+    ligne = (await session.execute(select(Webinar))).scalar_one()
+    ligne.starts_at = datetime.now(UTC) - timedelta(days=2)
+    await session.flush()
+    partiel = await client.post(adresse, headers=entete)
+    assert partiel.status_code == 201, partiel.text
+    assert [v["type_code"] for v in partiel.json()["values"]] == ["participants"]
+    assert partiel.json()["warnings"]
+

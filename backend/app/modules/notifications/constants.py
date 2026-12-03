@@ -13,6 +13,7 @@ TYPE_MESSAGE_REPLY = "message_reply"
 TYPE_ACCOUNT_ALERT = "account_alert"
 TYPE_WEBINAR_REMINDER = "webinar_reminder"
 TYPE_TEAM_ACTIVITY = "team_activity"
+TYPE_PUBLICATION_REJECTED = "publication_rejected"
 
 TYPES_NOTIFICATION_VALIDES = (
     TYPE_VALIDATION_REQUEST,
@@ -24,6 +25,7 @@ TYPES_NOTIFICATION_VALIDES = (
     TYPE_ACCOUNT_ALERT,
     TYPE_WEBINAR_REMINDER,
     TYPE_TEAM_ACTIVITY,
+    TYPE_PUBLICATION_REJECTED,
 )
 
 LIBELLES_TYPES_NOTIFICATION: dict[str, str] = {
@@ -36,4 +38,5 @@ LIBELLES_TYPES_NOTIFICATION: dict[str, str] = {
     TYPE_ACCOUNT_ALERT: "Alertes comptes",
     TYPE_WEBINAR_REMINDER: "Rappels webinaires",
     TYPE_TEAM_ACTIVITY: "Activité équipe",
+    TYPE_PUBLICATION_REJECTED: "Publications refusées",
 }

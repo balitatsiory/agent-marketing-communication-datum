@@ -12,6 +12,7 @@ PUB_PARTIALLY_PUBLISHED = "partially_published"
 PUB_FAILED = "failed"
 PUB_REMOVED = "removed"
 PUB_CANCELLED = "cancelled"
+PUB_REJECTED = "rejected"
 
 # ---- statuts d'une cible ----
 CIB_AWAITING = "awaiting_scheduling"
@@ -37,6 +38,7 @@ EV_PUB_PARTIALLY_PUBLISHED = "partially_published"
 EV_PUB_FAILED = "failed"
 EV_PUB_RETRIED = "retried"
 EV_PUB_CANCELLED = "cancelled"
+EV_PUB_REJECTED = "rejected"
 
 # ---- événements d'une cible ----
 EV_CIB_CREATED = "created"

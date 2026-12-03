@@ -160,6 +160,7 @@ async def test_les_statuts_de_depart_couvrent_le_cycle_de_vie(session: AsyncSess
         "draft",
         "pending_review",
         "needs_correction",
+        "rejected",  # lot P6
         "approved",
         "scheduled",
         "publishing",
@@ -205,6 +206,7 @@ async def test_les_vocabulaires_des_journaux(session: AsyncSession) -> None:
         "retried",
         "removed",
         "cancelled",
+        "rejected",
     } == de_la_publication
     de_la_cible = set((await session.execute(select(DeliveryEventType.code))).scalars().all())
     assert {"created", "rescheduled", "description_edited", "failed", "published"} <= de_la_cible

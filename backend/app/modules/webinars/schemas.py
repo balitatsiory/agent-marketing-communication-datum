@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    model_validator,
 )
 
 from app.modules.meeting_speakers.constants import WEBINAR_SPEAKERS_MAX
@@ -85,9 +86,18 @@ class PublicationLinkCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     type_code: str = Field(..., max_length=40)
-    url: WebUrl
+    url: WebUrl | None = None
+    id_publications: int | None = Field(
+        default=None, description="Publication IAGORA à lier, à la place d'une adresse."
+    )
     platform_code: str | None = Field(default=None, max_length=40)
     label: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _une_seule_cible(self) -> "PublicationLinkCreate":
+        if (self.url is None) == (self.id_publications is None):
+            raise ValueError("Donnez une publication IAGORA ou une adresse, pas les deux.")
+        return self
 
 
 class PublicationLinkRead(BaseModel):
@@ -96,7 +106,11 @@ class PublicationLinkRead(BaseModel):
     type_label: str
     platform_code: str | None
     platform_label: str | None
-    url: str
+    url: str | None = Field(
+        description="Adresse externe, ou adresse sur le réseau d'une publication parue."
+    )
+    id_publications: int | None = None
+    publication_status_label: str | None = None
     label: str | None
     created_by_name: str | None
     created_at: datetime
@@ -190,6 +204,9 @@ class WebinarUpdate(BaseModel):
     registration_url: WebUrl | None = None
     replay_url: WebUrl | None = None
     meeting_settings: MeetingSettings | None = None
+    change_comment: str | None = Field(
+        default=None, max_length=2000, description="Motif du report ou du changement."
+    )
 
 
 class WebinarListItem(BaseModel):
@@ -228,6 +245,69 @@ class DailyCount(BaseModel):
     count: int
 
 
+class ResourceCreate(BaseModel):
+    """Un support : un fichier de la Médiathèque (`file`) ou une adresse (`link`)."""
+
+    type_code: str = Field(..., max_length=30)
+    label: str | None = Field(default=None, max_length=200)
+    id_media: int | None = None
+    external_resource_url: WebUrl | None = None
+
+
+class ResourceRead(BaseModel):
+    id_webinar_resources: int
+    type_code: str
+    type_label: str
+    label: str | None
+    url: str = Field(description="Adresse du fichier, ou adresse externe.")
+    id_media: int | None
+    file_name: str | None
+    sort_order: int
+
+
+class RecordingRead(BaseModel):
+    replay_url: str | None
+    summary_text: str | None
+    fetched_at: datetime
+    available_until: datetime | None
+
+
+class StatisticValueRead(BaseModel):
+    type_code: str
+    label: str
+    nature: str
+    is_summable: bool
+    value: float
+
+
+class StatisticRead(BaseModel):
+    """Un relevé daté."""
+
+    id_webinar_statistics: int
+    collected_at: datetime
+    values: list[StatisticValueRead]
+    warnings: list[str] = Field(
+        default_factory=list, description="Lectures que Zoom a refusées pendant ce relevé."
+    )
+
+
+class WebinarHistoryRead(BaseModel):
+    """Une ligne du journal : un changement de statut ou un report."""
+
+    status_code: str
+    status_label: str
+    new_starts_at: datetime | None
+    created_at: datetime
+    author_name: str | None = Field(description="Vide : synchronisation ou import.")
+    comment: str | None
+
+
+class WebinarCancel(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    comment: str | None = Field(default=None, max_length=2000)
+
+
 class WebinarDetailRead(WebinarListItem):
     title_en: str | None
     description: str | None
@@ -251,6 +331,9 @@ class WebinarDetailRead(WebinarListItem):
     created_by_name: str | None
     created_at: datetime
     updated_at: datetime
+    history: list[WebinarHistoryRead] = Field(default_factory=list)
+    resources: list[ResourceRead] = Field(default_factory=list)
+    recording: RecordingRead | None = None
 
 
 class MonthCount(BaseModel):

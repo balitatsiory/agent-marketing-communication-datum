@@ -6,9 +6,7 @@ journal : `_ecrire_publication` et `_ecrire_cible` sont les seuls endroits qui m
 Les journaux sont en ajout seul (déclencheur) : rien n'y est jamais réécrit.
 
 Les règles viennent de `IAdocs/architecture.md` (« Publications : statuts, événements et règles »,
-scénarios A à D). Les routes sont sous `/publications-v2` tant que `publication_workflows` existe
-(lot P5) ; le planificateur et le connecteur qui envoient réellement arrivent avec le lot P4 : ici,
-une publication « programmée » ne part pas encore toute seule.
+scénarios A à D). Les routes sont sous `/publications-v2`.
 """
 
 from dataclasses import dataclass, field
@@ -27,6 +25,7 @@ from app.modules.notifications.constants import (
     SOURCE_INTERNAL,
     TYPE_CORRECTION_SUGGESTED,
     TYPE_PUBLICATION_APPROVED,
+    TYPE_PUBLICATION_REJECTED,
     TYPE_TEAM_ACTIVITY,
     TYPE_VALIDATION_REQUEST,
 )
@@ -34,12 +33,12 @@ from app.modules.platforms.models import SocialPlatform
 from app.modules.publications.constants import (
     DROIT_CREER,
     DROIT_LIRE,
-    DROIT_PUBLIER,
     DROIT_RELIRE,
     DROIT_VALIDER_LES_SIENNES,
 )
 from app.modules.publications.cycle_constants import (
     CIB_AWAITING,
+    CIB_CANCELLED,
     CIB_FAILED,
     CIB_PUBLISHED,
     CIB_PUBLISHING,
@@ -65,6 +64,7 @@ from app.modules.publications.cycle_constants import (
     EV_PUB_FAILED,
     EV_PUB_PARTIALLY_PUBLISHED,
     EV_PUB_PUBLISHED,
+    EV_PUB_REJECTED,
     EV_PUB_RETRIED,
     EV_PUB_SCHEDULED,
     EV_PUB_SUBMITTED,
@@ -77,6 +77,7 @@ from app.modules.publications.cycle_constants import (
     PUB_PENDING_REVIEW,
     PUB_PUBLISHED,
     PUB_PUBLISHING,
+    PUB_REJECTED,
     PUB_SCHEDULED,
     PUBLICATIONS_ANNULABLES,
     PUBLICATIONS_DE_L_AUTEUR,
@@ -113,6 +114,8 @@ from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.deps import codes_de
 from app.modules.users.models import Permission, User, UserPermission
+from app.modules.webinars import service as webinars_service
+from app.modules.webinars.schemas import PublicationLinkCreate
 
 STATUT_COMPTE_DEBRANCHE = "disconnected"
 
@@ -608,6 +611,32 @@ async def _demander_validation(ctx: _Contexte, *, premiere_fois: bool) -> None:
 # ---------------------------------------------------------------------------
 
 
+async def _lier_au_webinaire(
+    session: AsyncSession,
+    pub: PublicationRecord,
+    id_webinars: int,
+    role: str | None,
+    auteur: User,
+) -> None:
+    """W3 : rattache la publication au webinaire, avec les mêmes règles que sa fiche.
+
+    Comme avec l'ancien circuit (PUB-5), le droit d'écrire la publication suffit : le droit de
+    gérer les webinaires n'est pas demandé.
+    """
+    if not role:
+        raise ApiError(
+            "validation_error",
+            "Choisissez le rôle de la publication pour ce webinaire.",
+            status_code=422,
+        )
+    await webinars_service.add_publication_link(
+        session,
+        id_webinars,
+        PublicationLinkCreate(type_code=role, id_publications=pub.id_publications),
+        auteur,
+    )
+
+
 async def creer(
     session: AsyncSession, data: PublicationCycleCreate, auteur: User
 ) -> PublicationCycleRead:
@@ -652,6 +681,10 @@ async def creer(
     ]
     session.add_all(cibles)
     await session.flush()
+    if data.id_webinars is None and data.webinar_role_code:
+        raise ApiError("validation_error", "Choisissez le webinaire lié.", status_code=422)
+    if data.id_webinars is not None:
+        await _lier_au_webinaire(session, pub, data.id_webinars, data.webinar_role_code, auteur)
 
     ctx = _Contexte(session, refs, pub, cibles, auteur, droits)
     if data.submit:
@@ -928,6 +961,43 @@ async def demander_correction(
     return await lire(session, id_publications, utilisateur)
 
 
+async def refuser(
+    session: AsyncSession, id_publications: int, utilisateur: User, motif: str
+) -> PublicationCycleRead:
+    """Refuse une publication en relecture : définitif, ses comptes sont annulés (D21).
+
+    Pour la retravailler, on demande une correction ; après un refus, l'auteur en crée une autre.
+    """
+    ctx = await _charger(session, id_publications, utilisateur, verrouiller=True)
+    if ctx.statut != PUB_PENDING_REVIEW:
+        raise ConflictError("Cette publication n'est pas en attente de validation.")
+    if not ctx.peut_approuver:
+        raise PermissionDeniedError(
+            f"Refuser demande le droit « {DROIT_RELIRE} », et de ne pas être l'auteur sauf droit "
+            "de valider les siennes."
+        )
+    for cible in ctx.cibles_en_vie:
+        _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, CIB_CANCELLED, commentaire=motif)
+    _ecrire_publication(ctx, EV_PUB_REJECTED, PUB_REJECTED, commentaire=motif)
+    await notification_service.marquer_lues_par_entite(
+        session,
+        id_users_recipient=utilisateur.id_users,
+        entity_type=ENTITE_NOTIFICATION,
+        entity_id=ctx.pub.id_publications,
+    )
+    if ctx.pub.id_users_created_by != utilisateur.id_users:
+        await _notifier(
+            ctx,
+            ctx.pub.id_users_created_by,
+            TYPE_PUBLICATION_REJECTED,
+            f"Publication refusée — « {ctx.pub.title} »",
+            f"{utilisateur.nom_affiche} : « {motif} »",
+            action="Voir la publication",
+        )
+    await session.commit()
+    return await lire(session, id_publications, utilisateur)
+
+
 async def _version(session: AsyncSession, id_publications: int) -> int:
     """Version d'une publication : le plus grand identifiant du journal de ses cibles."""
     return int(
@@ -990,13 +1060,16 @@ async def approuver(
     )
     if ctx.pub.id_users_created_by != utilisateur.id_users:
         programmee = ctx.statut == PUB_SCHEDULED
+        suite = " : elle est programmée." if programmee else " : il reste à la programmer."
+        if programmee and not get_settings().PUBLICATION_SENDING_ENABLED:
+            # Jamais laisser croire qu'elle partira : l'envoi est coupé sur ce serveur.
+            suite += " L'envoi vers les réseaux n'est pas activé : elle ne partira pas toute seule."
         await _notifier(
             ctx,
             ctx.pub.id_users_created_by,
             TYPE_PUBLICATION_APPROVED,
             f"Publication approuvée — « {ctx.pub.title} »",
-            f"{utilisateur.nom_affiche} a approuvé votre publication"
-            + (" : elle est programmée." if programmee else " : il reste à la programmer."),
+            f"{utilisateur.nom_affiche} a approuvé votre publication{suite}",
         )
     await session.commit()
     return await lire(session, id_publications, utilisateur)
@@ -1019,8 +1092,8 @@ async def programmer(
 ) -> PublicationCycleRead:
     """Programme à la main une publication approuvée dont la date était passée à l'approbation."""
     ctx = await _charger(session, id_publications, utilisateur, verrouiller=True)
-    if DROIT_PUBLIER not in ctx.droits:
-        raise PermissionDeniedError(f"Programmer demande le droit « {DROIT_PUBLIER} ».")
+    if DROIT_RELIRE not in ctx.droits:
+        raise PermissionDeniedError(f"Programmer demande le droit « {DROIT_RELIRE} ».")
     if ctx.statut != PUB_APPROVED:
         raise ConflictError("Seule une publication approuvée, pas encore programmée, se programme.")
     vivantes = ctx.cibles_en_vie
@@ -1121,8 +1194,8 @@ async def modifier_cible(
 
     # ---- approuvée ou programmée ----
     elif statut in (PUB_APPROVED, PUB_SCHEDULED):
-        if change_date and DROIT_PUBLIER not in ctx.droits:
-            raise PermissionDeniedError(f"Reprogrammer demande le droit « {DROIT_PUBLIER} ».")
+        if change_date and DROIT_RELIRE not in ctx.droits:
+            raise PermissionDeniedError(f"Reprogrammer demande le droit « {DROIT_RELIRE} ».")
         renvoi_en_relecture = False
         if change_legende:
             if not (ctx.peut_approuver or auteur_avec_droit):
@@ -1139,9 +1212,9 @@ async def modifier_cible(
         if change_date:
             raise ConflictError("La date d'un compte déjà parti ne se change pas : relancez-le.")
         if statut_cible == CIB_PUBLISHED:
-            if DROIT_PUBLIER not in ctx.droits:
+            if DROIT_RELIRE not in ctx.droits:
                 raise PermissionDeniedError(
-                    f"Corriger une légende sur le réseau demande le droit « {DROIT_PUBLIER} »."
+                    f"Corriger une légende sur le réseau demande le droit « {DROIT_RELIRE} »."
                 )
             cible.description_publication_targets = nouvelle_legende
             _ecrire_cible(
@@ -1216,7 +1289,7 @@ async def _plateforme_et_compte(
 
 
 def _peut_annuler(ctx: _Contexte) -> bool:
-    if DROIT_PUBLIER in ctx.droits:
+    if DROIT_RELIRE in ctx.droits:
         return True
     return ctx.est_auteur and ctx.statut in PUBLICATIONS_DE_L_AUTEUR
 
@@ -1234,7 +1307,7 @@ async def annuler(
         )
     if not _peut_annuler(ctx):
         raise PermissionDeniedError(
-            f"Annuler demande le droit « {DROIT_PUBLIER} » ou d'être l'auteur."
+            f"Annuler demande le droit « {DROIT_RELIRE} » ou d'être l'auteur."
         )
     for cible in ctx.cibles_en_vie:
         if ctx.statut_cible(cible) in CIBLES_ANNULABLES:
@@ -1270,7 +1343,7 @@ async def annuler_cible(
         )
     if not _peut_annuler(ctx):
         raise PermissionDeniedError(
-            f"Annuler demande le droit « {DROIT_PUBLIER} » ou d'être l'auteur."
+            f"Annuler demande le droit « {DROIT_RELIRE} » ou d'être l'auteur."
         )
     _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, "cancelled", commentaire=commentaire)
     if not ctx.cibles_en_vie:
@@ -1291,8 +1364,8 @@ async def relancer_cible(
     """Relance un compte en échec : il repasse en `scheduled`, la publication en `publishing`."""
     ctx = await _charger(session, id_publications, utilisateur, verrouiller=True)
     cible = _cible_de(ctx, id_publication_targets)
-    if DROIT_PUBLIER not in ctx.droits:
-        raise PermissionDeniedError(f"Relancer demande le droit « {DROIT_PUBLIER} ».")
+    if DROIT_RELIRE not in ctx.droits:
+        raise PermissionDeniedError(f"Relancer demande le droit « {DROIT_RELIRE} ».")
     if ctx.statut_cible(cible) != CIB_FAILED:
         raise ConflictError("Seul un compte en échec peut être relancé.")
     quand = data.scheduled_at or datetime.now(UTC)
@@ -1337,18 +1410,18 @@ def actions_permises(ctx: _Contexte) -> list[str]:
         if DROIT_RELIRE in droits:
             actions.append("request_changes")
         if ctx.peut_approuver:
-            actions.append("approve")
+            actions += ["approve", "reject"]
     if (
         statut in (PUB_APPROVED, PUB_SCHEDULED)
         and ctx.peut_approuver
         and "edit_targets" not in actions
     ):
         actions.append("edit_targets")
-    if statut == PUB_APPROVED and DROIT_PUBLIER in droits:
+    if statut == PUB_APPROVED and DROIT_RELIRE in droits:
         actions.append("schedule")
-    if statut in (PUB_APPROVED, PUB_SCHEDULED) and DROIT_PUBLIER in droits:
+    if statut in (PUB_APPROVED, PUB_SCHEDULED) and DROIT_RELIRE in droits:
         actions.append("reschedule")
-    if statut in (PUB_PARTIALLY_PUBLISHED, PUB_FAILED) and DROIT_PUBLIER in droits:
+    if statut in (PUB_PARTIALLY_PUBLISHED, PUB_FAILED) and DROIT_RELIRE in droits:
         actions.append("retry")
     if statut in PUBLICATIONS_ANNULABLES and _peut_annuler(ctx):
         actions.append("cancel")

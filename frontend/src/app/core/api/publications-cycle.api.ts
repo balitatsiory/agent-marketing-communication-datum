@@ -75,6 +75,7 @@ export type CycleAction =
   | 'edit_targets'
   | 'request_changes'
   | 'approve'
+  | 'reject'
   | 'schedule'
   | 'reschedule'
   | 'retry'
@@ -105,6 +106,9 @@ export interface CycleCreateInput {
   readonly targets: readonly CycleTargetInput[];
   /** Vrai : envoyée à la validation tout de suite. Faux : brouillon. */
   readonly submit: boolean;
+  /** Webinaire auquel rattacher la publication, avec le rôle qu'elle y joue (W3). */
+  readonly id_webinars?: number | null;
+  readonly webinar_role_code?: string | null;
 }
 
 export interface CycleUpdateInput {
@@ -168,6 +172,11 @@ export class PublicationsCycleApi {
     return firstValueFrom(
       this.http.post<CycleDetailDto>(`${this.base}/${id}/request-changes`, { comment }),
     );
+  }
+
+  /** Refus définitif, avec un motif. */
+  reject(id: number, comment: string): Promise<CycleDetailDto> {
+    return firstValueFrom(this.http.post<CycleDetailDto>(`${this.base}/${id}/reject`, { comment }));
   }
 
   approve(id: number, version: number, comment?: string | null): Promise<CycleDetailDto> {

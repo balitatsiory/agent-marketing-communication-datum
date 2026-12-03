@@ -76,6 +76,11 @@
           Demander une correction
         </button>
       }
+      @if (can('reject')) {
+        <button class="btn btn-danger" type="button" [disabled]="isBusy()" (click)="ask('reject')">
+          Refuser
+        </button>
+      }
       @if (can('schedule')) {
         <button class="btn" type="button" [disabled]="isBusy()" (click)="schedule()">
           <app-icon name="clock" size="sm" />
@@ -100,6 +105,9 @@
           @switch (kind) {
             @case ('request_changes') {
               Que faut-il corriger ?
+            }
+            @case ('reject') {
+              Pourquoi la refuser ? Le refus est définitif : l'auteur devra en créer une autre.
             }
             @case ('comment') {
               Votre commentaire

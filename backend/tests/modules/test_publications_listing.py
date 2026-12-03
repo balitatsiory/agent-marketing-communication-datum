@@ -24,23 +24,9 @@ async def test_publications_filtres_pagination_stats_et_import(
 ) -> None:
     user = await fabrique_utilisateur(
         email="publist@iagora.example.com",
-        droits=["create_publications", "publish_publications"],
+        droits=["read_publications", "create_publications", "review_publications"],
     )
     headers = entete(await connexion(user.email))
-
-    # 1. Créer une publication workflow interne.
-    res_wf = await client.post(
-        "/api/v1/publications",
-        headers=headers,
-        json={
-            "title": "Annonce Webinaire IA",
-            "caption": "Inscrivez-vous au webinaire ! #Datum #IA",
-            "format_code": "carousel",
-            "platform_codes": ["linkedin"],
-            "submit_for_validation": False,
-        },
-    )
-    assert res_wf.status_code == 201, res_wf.text
 
     # 2. Ajouter un compte Facebook et un compte Instagram avec des posts importés.
     fb_plat = (
@@ -71,6 +57,36 @@ async def test_publications_filtres_pagination_stats_et_import(
     )
     session.add_all([fb_account, ig_account])
     await session.flush()
+
+    # 1 bis. Une publication IAGORA (brouillon), sur un compte LinkedIn.
+    li_plat = (
+        await session.execute(select(SocialPlatform).where(SocialPlatform.code == "linkedin"))
+    ).scalar_one()
+    li_account = SocialAccount(
+        id_social_platforms=li_plat.id_social_platforms,
+        id_social_account_statuses_current=statut_actif.id_social_account_statuses,
+        account_external_id="li_page_789",
+        account_display_name="Datum Academy LinkedIn",
+        credential_mode="own",
+    )
+    session.add(li_account)
+    await session.flush()
+    res_wf = await client.post(
+        "/api/v1/publications-v2",
+        headers=headers,
+        json={
+            "title": "Annonce Webinaire IA",
+            "format_code": "text",
+            "targets": [
+                {
+                    "id_social_accounts": li_account.id_social_accounts,
+                    "description": "Inscrivez-vous au webinaire ! #Datum #IA",
+                }
+            ],
+            "submit": False,
+        },
+    )
+    assert res_wf.status_code == 201, res_wf.text
 
     now = datetime.now(UTC)
     post_fb = SocialPost(
@@ -136,7 +152,7 @@ async def test_publications_filtres_pagination_stats_et_import(
     assert stats["by_network"]["instagram"] == 1
     assert stats["by_network"]["linkedin"] == 1
     assert stats["by_source"]["platform"] == 3
-    assert stats["by_source"]["workflow"] == 1
+    assert stats["by_source"]["cycle"] == 1
     assert stats["last_import_at"] is not None
     assert stats["connected_accounts_count"] == 2
 

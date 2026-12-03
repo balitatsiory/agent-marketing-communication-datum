@@ -25,6 +25,7 @@ const STATUS_FILTERS: readonly { readonly code: string; readonly label: string }
   { code: 'draft', label: 'Brouillon' },
   { code: 'pending_review', label: 'En attente de validation' },
   { code: 'needs_correction', label: 'À corriger' },
+  { code: 'rejected', label: 'Refusée' },
   { code: 'approved', label: 'Validée' },
   { code: 'scheduled', label: 'Programmée' },
   { code: 'publishing', label: "En cours d'envoi" },

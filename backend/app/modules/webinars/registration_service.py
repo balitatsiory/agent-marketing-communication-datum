@@ -34,6 +34,7 @@ from app.modules.webinars.models import (
     Webinar,
     WebinarRegistration,
     WebinarRegistrationPage,
+    WebinarRegistrationSource,
 )
 from app.modules.webinars.schemas import (
     NewsletterAudienceItem,
@@ -111,6 +112,15 @@ async def _trouver(
         WebinarRegistration.id_webinars == id_webinars, WebinarRegistration.email == email
     )
     return (await session.execute(requete)).scalar_one_or_none()
+
+
+async def _origine(session: AsyncSession, code: str) -> WebinarRegistrationSource:
+    """La ligne de référence d'une origine d'inscription."""
+    return (
+        await session.execute(
+            select(WebinarRegistrationSource).where(WebinarRegistrationSource.code == code)
+        )
+    ).scalar_one()
 
 
 async def _inserer(session: AsyncSession, inscription: WebinarRegistration) -> bool:
@@ -204,7 +214,7 @@ async def add_registration(
         email=email,
         first_name=donnees.first_name,
         last_name=donnees.last_name,
-        source=SOURCE_MANUAL,
+        origine=await _origine(session, SOURCE_MANUAL),
     )
     _accorder(inscription, donnees.has_newsletter_consent)
     if not await _inserer(session, inscription):
@@ -308,7 +318,7 @@ async def sync_registrants(
                         email=email,
                         first_name=str(inscrit.get("first_name") or "")[:120] or None,
                         last_name=str(inscrit.get("last_name") or "")[:120] or None,
-                        source=SOURCE_ZOOM_SYNC,
+                        origine=await _origine(session, SOURCE_ZOOM_SYNC),
                     )
                     inscrit_le = str(inscrit.get("create_time") or "")
                     if inscrit_le:
@@ -448,7 +458,7 @@ async def register_from_public_page(
             email=email,
             first_name=donnees.first_name,
             last_name=donnees.last_name,
-            source=SOURCE_IAGORA_FORM,
+            origine=await _origine(session, SOURCE_IAGORA_FORM),
         )
         _accorder(inscription, donnees.has_newsletter_consent)
         if await _inserer(session, inscription):

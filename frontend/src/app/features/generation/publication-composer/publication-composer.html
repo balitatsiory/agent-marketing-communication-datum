@@ -392,9 +392,74 @@
         }
       </section>
 
-      <!-- 5 · programmation -->
+      <!-- 5 · événement lié -->
+      <section
+        class="step"
+        id="step-event"
+        [class.has-error]="showValidation() && eventError() !== null"
+      >
+        <div class="step-head">
+          <span class="step-n"><b>5</b> Événement lié</span>
+          <span class="counter">facultatif</span>
+        </div>
+
+        <div class="link-grid">
+          <div class="field">
+            <label for="linked-webinar">Événement</label>
+            <select
+              class="select"
+              id="linked-webinar"
+              [ngModel]="linkedWebinarKey()"
+              (ngModelChange)="chooseWebinar($event)"
+            >
+              <option value="">Aucun événement</option>
+              @for (webinar of webinarOptions(); track webinar.id_webinars) {
+                <option [value]="'' + webinar.id_webinars">{{ webinarOptionLabel(webinar) }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="linked-type">Type de publication</label>
+            <select
+              class="select"
+              id="linked-type"
+              [disabled]="linkedWebinar() === null"
+              [ngModel]="linkedType() ?? ''"
+              (ngModelChange)="chooseType($event)"
+            >
+              <option value="">
+                {{ linkedWebinar() ? 'Choisir un type' : "Choisissez d'abord un événement" }}
+              </option>
+              @for (role of availableTypes(); track role.code) {
+                <option [value]="role.code">{{ role.label }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <p class="fmt-note">
+          @if (linkedType() === 'replay') {
+            Rediffusion : importez la vidéo de la séance à l'étape 3, dans le format Vidéo.
+          } @else if (linkedWebinar()) {
+            Avant la séance : promotion ou autre ; compte rendu et rediffusion s'ajoutent une
+            fois le webinaire passé.
+          } @else {
+            Sans événement lié, la publication reste indépendante.
+          }
+        </p>
+
+        @if (showValidation() && eventError(); as error) {
+          <p class="field-error" role="alert">
+            <app-icon name="warn" size="sm" />
+            {{ error }}
+          </p>
+        }
+      </section>
+
+      <!-- 6 · programmation -->
       <section class="step" id="step-schedule" [class.has-error]="scheduleError() !== null">
-        <div class="step-head"><span class="step-n"><b>5</b> Programmation</span></div>
+        <div class="step-head"><span class="step-n"><b>6</b> Programmation</span></div>
 
           <div class="sched">
             <div class="field">
@@ -622,6 +687,26 @@
                   </span>
                 }
               </div>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="block">
+              <div class="label">Événement lié</div>
+              @if (linkedWebinar(); as webinar) {
+                <dl class="sum-list">
+                  <div>
+                    <dt>Événement</dt>
+                    <dd>{{ webinar.title }}</dd>
+                  </div>
+                  <div>
+                    <dt>Type</dt>
+                    <dd>{{ linkedTypeLabel() }}</dd>
+                  </div>
+                </dl>
+              } @else {
+                <p class="cap">Aucun événement lié.</p>
+              }
             </div>
 
             <hr class="divider" />

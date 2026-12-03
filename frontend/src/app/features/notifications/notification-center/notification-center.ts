@@ -50,6 +50,7 @@ export class NotificationCenter implements OnInit {
     { code: 'validation_request', label: 'Demandes de validation' },
     { code: 'correction_suggested', label: 'Corrections suggérées' },
     { code: 'publication_approved', label: 'Publications approuvées' },
+    { code: 'publication_rejected', label: 'Publications refusées' },
     { code: 'publication_published', label: 'Publications publiées' },
     { code: 'publication_failed', label: 'Échecs de publication' },
     { code: 'message_reply', label: 'Messages & commentaires' },
@@ -259,7 +260,11 @@ export class NotificationCenter implements OnInit {
   }
 
   protected markTone(item: NotificationDto): 'err' | 'accent' | 'ok' | '' {
-    if (item.notification_type === 'publication_failed' || item.notification_type === 'account_alert') {
+    if (
+      item.notification_type === 'publication_failed' ||
+      item.notification_type === 'publication_rejected' ||
+      item.notification_type === 'account_alert'
+    ) {
       return 'err';
     }
     if (

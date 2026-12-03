@@ -90,7 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tache: asyncio.Task[None] | None = None
         arret = asyncio.Event()
         if settings.PUBLICATION_SENDING_ENABLED and settings.ENVIRONMENT != "test":
-            from app.modules.publications.dispatcher import boucle
+            from app.modules.publications.cycle_envoi import boucle
 
             tache = asyncio.create_task(
                 boucle(SessionFactory, settings.PUBLICATION_DISPATCH_INTERVAL_SECONDS, arret)

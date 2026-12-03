@@ -85,9 +85,7 @@ async def equipe(
     connexion: Callable[..., Awaitable[dict[str, str]]],
 ) -> Equipe:
     marie = await fabrique_utilisateur(droits=["read_publications", "create_publications"])
-    paul = await fabrique_utilisateur(
-        droits=["read_publications", "review_publications", "publish_publications"]
-    )
+    paul = await fabrique_utilisateur(droits=["read_publications", "review_publications"])
     lea = await fabrique_utilisateur(droits=["read_publications"])
     zoe = await fabrique_utilisateur()
     logo = Media(
@@ -1100,7 +1098,7 @@ async def test_les_gestes_annonces_dependent_du_role_et_de_l_etape(
     soumise = (await client.post(f"{BASE}/{pid}/submit", headers=equipe.h_marie)).json()
     assert set(soumise["allowed_actions"]) == {"comment", "edit_targets", "cancel"}
     paul = (await lire(client, equipe, pid))["allowed_actions"]
-    assert {"approve", "request_changes", "comment", "cancel"} == set(paul)
+    assert {"approve", "reject", "request_changes", "comment", "cancel"} == set(paul)
 
 
 async def test_la_liste_se_filtre_et_respecte_le_droit_de_lire(
@@ -1229,3 +1227,141 @@ async def test_un_post_rattache_a_une_cible_ne_compte_qu_une_fois(
     stats = (await client.get("/api/v1/publications/stats", headers=equipe.h_paul)).json()
     assert stats["total_views"] == 120
     assert stats["total_reactions"] == 15
+
+
+# ---------------------------------------------------------------------------
+# Refus (lot P6)
+# ---------------------------------------------------------------------------
+
+
+async def test_un_refus_est_definitif_et_previent_l_auteure(
+    client: AsyncClient, equipe: Equipe
+) -> None:
+    pub = await creer(client, equipe, reseaux=("facebook", "linkedin"))
+    pid = pub["id_publications"]
+    assert "reject" in (await lire(client, equipe, pid))["allowed_actions"]
+    reponse = await client.post(
+        f"{BASE}/{pid}/reject", headers=equipe.h_paul, json={"comment": "Hors ligne éditoriale."}
+    )
+    assert reponse.status_code == 200, reponse.text
+    refusee = reponse.json()
+    assert refusee["status_code"] == "rejected"
+    assert refusee["status_label"] == "Refusée"
+    assert {c["status_code"] for c in refusee["targets"]} == {"cancelled"}
+    assert evenements(refusee)[-1] == "rejected"
+    assert refusee["events"][-1]["comment"] == "Hors ligne éditoriale."
+    # Définitif : ni soumission, ni approbation, ni modification, ni annulation.
+    for geste, corps in (
+        ("submit", None),
+        ("approve", {"version": refusee["version"]}),
+        ("cancel", None),
+    ):
+        suite = await client.post(f"{BASE}/{pid}/{geste}", headers=equipe.h_paul, json=corps)
+        assert suite.status_code in (403, 409), (geste, suite.text)
+    modif = await client.patch(
+        f"{BASE}/{pid}", headers=equipe.h_marie, json={"title": "Autre titre"}
+    )
+    assert modif.status_code == 409
+    # L'auteure est prévenue, avec le motif.
+    recues = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()["items"]
+    refus = [n for n in recues if n["notification_type"] == "publication_rejected"]
+    assert refus and "Hors ligne éditoriale." in refus[0]["body"]
+
+
+async def test_refuser_demande_un_motif_et_le_droit(client: AsyncClient, equipe: Equipe) -> None:
+    pub = await creer(client, equipe, reseaux=("facebook",))
+    url = f"{BASE}/{pub['id_publications']}/reject"
+    assert (
+        await client.post(url, headers=equipe.h_marie, json={"comment": "x"})
+    ).status_code == 403
+    assert (
+        await client.post(url, headers=equipe.h_paul, json={"comment": "  "})
+    ).status_code == 422
+    brouillon = await creer(client, equipe, submit=False, reseaux=("facebook",))
+    trop_tot = await client.post(
+        f"{BASE}/{brouillon['id_publications']}/reject",
+        headers=equipe.h_paul,
+        json={"comment": "x"},
+    )
+    assert trop_tot.status_code == 409
+
+
+# --- W3 : rattacher une publication à un webinaire --------------------------
+
+
+@pytest.fixture
+async def h_webinaires(
+    fabrique_utilisateur: Callable[..., Awaitable[Any]],
+    connexion: Callable[..., Awaitable[dict[str, str]]],
+) -> dict[str, str]:
+    personne = await fabrique_utilisateur(droits=["manage_webinars"])
+    return entete(await connexion(personne.email))
+
+
+async def _webinaire(client: AsyncClient, entetes: dict[str, str]) -> int:
+    reponse = await client.post(
+        "/api/v1/webinars",
+        headers=entetes,
+        json={
+            "title": "Atelier IA",
+            "starts_at": iso(datetime.now(UTC) + timedelta(days=10)),
+            "link_mode": "manual",
+        },
+    )
+    assert reponse.status_code == 201, reponse.text
+    return int(reponse.json()["id_webinars"])
+
+
+async def test_une_publication_se_rattache_a_un_webinaire_avec_son_role(
+    client: AsyncClient, equipe: Equipe, h_webinaires: dict[str, str]
+) -> None:
+    webinaire = await _webinaire(client, h_webinaires)
+    pub = await creer(client, equipe, id_webinars=webinaire, webinar_role_code="promotion")
+
+    fiche = (await client.get(f"/api/v1/webinars/{webinaire}", headers=h_webinaires)).json()
+    [lien] = fiche["publication_links"]
+    assert lien["id_publications"] == pub["id_publications"]
+    assert lien["type_code"] == "promotion"
+    assert lien["label"] == "Masterclass IA"
+    assert lien["publication_status_label"]
+    assert lien["url"] is None  # pas encore parue sur un réseau
+
+    encore = await client.post(
+        f"/api/v1/webinars/{webinaire}/publication-links",
+        headers=h_webinaires,
+        json={"type_code": "other", "id_publications": pub["id_publications"]},
+    )
+    assert encore.status_code == 409, encore.text
+
+
+async def test_le_lien_exige_un_role_et_une_cible_unique(
+    client: AsyncClient, equipe: Equipe, h_webinaires: dict[str, str]
+) -> None:
+    webinaire = await _webinaire(client, h_webinaires)
+    base = {
+        "title": "Sans rôle",
+        "format_code": "image",
+        "media_ids": [equipe.media],
+        "targets": cibles(equipe, "facebook"),
+    }
+    for champs, code in (
+        ({"id_webinars": webinaire}, 422),
+        ({"webinar_role_code": "promotion"}, 422),
+        ({"id_webinars": webinaire, "webinar_role_code": "summary"}, 409),
+    ):
+        reponse = await client.post(BASE, headers=equipe.h_marie, json={**base, **champs})
+        assert reponse.status_code == code, reponse.text
+
+    deux_cibles = await client.post(
+        f"/api/v1/webinars/{webinaire}/publication-links",
+        headers=h_webinaires,
+        json={"type_code": "other", "url": "https://exemple.fr/post", "id_publications": 1},
+    )
+    assert deux_cibles.status_code == 422, deux_cibles.text
+    inconnue = await client.post(
+        f"/api/v1/webinars/{webinaire}/publication-links",
+        headers=h_webinaires,
+        json={"type_code": "other", "id_publications": 999999},
+    )
+    assert inconnue.status_code == 422, inconnue.text
+

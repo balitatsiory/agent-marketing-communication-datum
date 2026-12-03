@@ -12,11 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.generation.models import GenerationObjectType, GenerationRequest
 from app.modules.referentials.models import Format
 from tests.conftest import entete
+from tests.modules.publications.test_cycle_p2 import _compte
 
 pytestmark = pytest.mark.asyncio
 
 FORMATS = "/api/v1/referentials/formats"
-PUBLICATIONS = "/api/v1/publications"
+PUBLICATIONS = "/api/v1/publications-v2"
 
 
 def demain() -> str:
@@ -32,16 +33,34 @@ async def redacteur(
     return entete(await connexion(utilisateur.email))
 
 
-async def creer(client: AsyncClient, headers: dict[str, str], **champs: Any) -> Any:
-    corps: dict[str, Any] = {
-        "title": "Essai",
-        "caption": "Texte",
-        "format_code": "text",
-        "platform_codes": ["facebook"],
-        "scheduled_at": demain(),
-        "submit_for_validation": False,
+@pytest.fixture
+async def comptes(session: AsyncSession) -> dict[str, int]:
+    return {
+        reseau: await _compte(session, reseau, f"FMT-{reseau}")
+        for reseau in ("facebook", "linkedin", "tiktok")
     }
-    corps.update(champs)
+
+
+def cibles(comptes: dict[str, int], *reseaux: str) -> list[dict[str, Any]]:
+    return [
+        {"id_social_accounts": comptes[r], "description": "Texte", "scheduled_at": demain()}
+        for r in reseaux
+    ]
+
+
+async def creer(
+    client: AsyncClient,
+    headers: dict[str, str],
+    comptes: dict[str, int],
+    *reseaux: str,
+    format_code: str = "text",
+) -> Any:
+    corps = {
+        "title": "Essai",
+        "format_code": format_code,
+        "targets": cibles(comptes, *(reseaux or ("facebook",))),
+        "submit": False,
+    }
     return await client.post(PUBLICATIONS, headers=headers, json=corps)
 
 
@@ -103,35 +122,40 @@ async def test_la_limite_de_legende_se_change_en_base(
 # ---------------------------------------------------------------------------
 
 
-async def test_format_inconnu_refuse(client: AsyncClient, redacteur: dict[str, str]) -> None:
-    reponse = await creer(client, redacteur, format_code="hologramme")
+async def test_format_inconnu_refuse(
+    client: AsyncClient, redacteur: dict[str, str], comptes: dict[str, int]
+) -> None:
+    reponse = await creer(client, redacteur, comptes, format_code="hologramme")
     assert reponse.status_code == 422
     assert reponse.json()["error"]["code"] == "invalid_format"
 
 
 async def test_format_desactive_refuse(
-    client: AsyncClient, redacteur: dict[str, str], session: AsyncSession
+    client: AsyncClient,
+    redacteur: dict[str, str],
+    comptes: dict[str, int],
+    session: AsyncSession,
 ) -> None:
     await session.execute(update(Format).where(Format.code == "text").values(is_enabled=False))
     await session.flush()
-    reponse = await creer(client, redacteur, format_code="text")
+    reponse = await creer(client, redacteur, comptes)
     assert reponse.status_code == 422
     assert "n'est pas proposé" in reponse.json()["error"]["message"]
 
 
 async def test_reseau_qui_n_accepte_pas_le_format_refuse(
-    client: AsyncClient, redacteur: dict[str, str]
+    client: AsyncClient, redacteur: dict[str, str], comptes: dict[str, int]
 ) -> None:
-    reponse = await creer(client, redacteur, format_code="text", platform_codes=["tiktok"])
+    reponse = await creer(client, redacteur, comptes, "tiktok")
     assert reponse.status_code == 422
     assert reponse.json()["error"]["code"] == "invalid_format"
     assert "tiktok" in reponse.json()["error"]["message"]
 
 
 async def test_modifier_le_format_est_controle_contre_les_reseaux(
-    client: AsyncClient, redacteur: dict[str, str]
+    client: AsyncClient, redacteur: dict[str, str], comptes: dict[str, int]
 ) -> None:
-    cree = await creer(client, redacteur, format_code="text", platform_codes=["facebook"])
+    cree = await creer(client, redacteur, comptes)
     assert cree.status_code == 201, cree.text
     identifiant = cree.json()["id_publications"]
 
@@ -144,7 +168,7 @@ async def test_modifier_le_format_est_controle_contre_les_reseaux(
     refus = await client.patch(
         f"{PUBLICATIONS}/{identifiant}",
         headers=redacteur,
-        json={"platform_codes": ["facebook", "linkedin"]},
+        json={"targets": cibles(comptes, "facebook", "linkedin")},
     )
     assert refus.status_code == 422
     assert "linkedin" in refus.json()["error"]["message"]

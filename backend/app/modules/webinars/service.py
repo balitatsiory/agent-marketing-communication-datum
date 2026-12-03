@@ -19,9 +19,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.pagination import Page, PageParams
 from app.core.storage import Stockage
+from app.modules.media.models import Media
 from app.modules.meeting_speakers import service as speakers_service
 from app.modules.meeting_speakers.schemas import SpeakerWebinar
 from app.modules.platforms import service as platforms_service
+from app.modules.publications.models_cibles import (
+    PublicationRecord,
+    PublicationStatus,
+    PublicationTarget,
+)
+from app.modules.social_accounts.models import SocialPost
 from app.modules.users.models import User
 from app.modules.webinars import queries
 from app.modules.webinars.constants import (
@@ -48,11 +55,14 @@ from app.modules.webinars.models import (
     Webinar,
     WebinarCategory,
     WebinarCategoryLink,
+    WebinarHistory,
     WebinarMeetingSpeaker,
     WebinarPublicationLink,
     WebinarPublicationType,
     WebinarRegistration,
     WebinarRegistrationPage,
+    WebinarResource,
+    WebinarResourceType,
     WebinarStatus,
     WebinarType,
 )
@@ -65,12 +75,16 @@ from app.modules.webinars.schemas import (
     MonthCount,
     PublicationLinkCreate,
     PublicationLinkRead,
+    RecordingRead,
     RefItem,
     RegistrationPageRead,
+    ResourceCreate,
+    ResourceRead,
     SortDirection,
     SortKey,
     WebinarCreate,
     WebinarDetailRead,
+    WebinarHistoryRead,
     WebinarListItem,
     WebinarReferenceRead,
     WebinarStatsRead,
@@ -145,9 +159,10 @@ async def get_reference(session: AsyncSession) -> WebinarReferenceRead:
     async def lire(
         modele: type[WebinarStatus | WebinarType | WebinarCategory | WebinarPublicationType],
     ) -> list[RefItem]:
-        lignes = await session.execute(
-            select(modele.code, modele.label).order_by(modele.sort_order, modele.label)
-        )
+        requete = select(modele.code, modele.label).order_by(modele.sort_order, modele.label)
+        if modele is WebinarType or modele is WebinarCategory:
+            requete = requete.where(modele.is_enabled)
+        lignes = await session.execute(requete)
         return [RefItem(code=code, label=label) for code, label in lignes.all()]
 
     return WebinarReferenceRead(
@@ -290,8 +305,12 @@ async def _liens_publications(session: AsyncSession, id_webinars: int) -> list[P
         reseau.id_social_platforms: reseau
         for reseau in await platforms_service.list_platforms(session)
     }
+    publications = await _publications_liees(
+        session, [lien.id_publications for lien, *_ in lignes if lien.id_publications]
+    )
     resultat = []
     for lien, type_publication, auteur in lignes:
+        titre, statut, adresse = publications.get(lien.id_publications or 0, (None, None, None))
         reseau = reseaux.get(lien.id_social_platforms) if lien.id_social_platforms else None
         resultat.append(
             PublicationLinkRead(
@@ -300,13 +319,150 @@ async def _liens_publications(session: AsyncSession, id_webinars: int) -> list[P
                 type_label=type_publication.label,
                 platform_code=reseau.code if reseau else None,
                 platform_label=reseau.label if reseau else None,
-                url=lien.url,
-                label=lien.label,
+                url=lien.url or adresse,
+                id_publications=lien.id_publications,
+                publication_status_label=statut,
+                label=lien.label or titre,
                 created_by_name=auteur.nom_affiche if auteur else None,
                 created_at=lien.created_at,
             )
         )
     return resultat
+
+
+async def _publications_liees(
+    session: AsyncSession, identifiants: list[int]
+) -> dict[int, tuple[str, str, str | None]]:
+    """Titre, statut et adresse sur le réseau (s'il est paru) des publications liées."""
+    if not identifiants:
+        return {}
+    lignes = await session.execute(
+        select(
+            PublicationRecord.id_publications,
+            PublicationRecord.title,
+            PublicationStatus.label,
+        )
+        .join(
+            PublicationStatus,
+            PublicationStatus.id_publication_statuses == PublicationRecord.id_publication_statuses,
+        )
+        .where(PublicationRecord.id_publications.in_(identifiants))
+    )
+    adresses = dict(
+        (
+            await session.execute(
+                select(PublicationTarget.id_publications, func.min(SocialPost.permalink))
+                .join(SocialPost, SocialPost.id_social_posts == PublicationTarget.id_social_posts)
+                .where(PublicationTarget.id_publications.in_(identifiants))
+                .group_by(PublicationTarget.id_publications)
+            )
+        ).all()
+    )
+    return {
+        identifiant: (titre, statut, adresses.get(identifiant))
+        for identifiant, titre, statut in lignes.all()
+    }
+
+
+async def _supports(
+    session: AsyncSession, stockage: Stockage, id_webinars: int
+) -> list[ResourceRead]:
+    lignes = await session.execute(
+        select(WebinarResource, WebinarResourceType, Media)
+        .join(
+            WebinarResourceType,
+            WebinarResourceType.id_webinar_resource_types
+            == WebinarResource.id_webinar_resource_types,
+        )
+        .outerjoin(Media, Media.id_media == WebinarResource.id_media)
+        .where(WebinarResource.id_webinars == id_webinars)
+        .order_by(WebinarResource.sort_order, WebinarResource.id_webinar_resources)
+    )
+    return [
+        ResourceRead(
+            id_webinar_resources=support.id_webinar_resources,
+            type_code=nature.code,
+            type_label=nature.label,
+            label=support.label,
+            url=(
+                stockage.url_publique(media.storage_key)
+                if media is not None
+                else support.external_resource_url or ""
+            ),
+            id_media=support.id_media,
+            file_name=media.display_name if media is not None else None,
+            sort_order=support.sort_order,
+        )
+        for support, nature, media in lignes.all()
+    ]
+
+
+async def add_resource(
+    session: AsyncSession, stockage: Stockage, id_webinars: int, donnees: ResourceCreate
+) -> list[ResourceRead]:
+    """Ajoute un support, à la suite des autres.
+
+    Raises:
+        NotFoundError, ApiError (nature inconnue, cible qui ne correspond pas, fichier inconnu
+        ou archivé), ConflictError (déjà ajouté).
+    """
+    await charger(session, id_webinars, verrouiller=True)
+    nature = (
+        await session.execute(
+            select(WebinarResourceType).where(WebinarResourceType.code == donnees.type_code)
+        )
+    ).scalar_one_or_none()
+    if nature is None:
+        raise ApiError("unknown_resource_type", "Nature de support inconnue.", 422)
+    if nature.is_media_required != (donnees.id_media is not None) or (
+        nature.is_external_url_required != (donnees.external_resource_url is not None)
+    ):
+        raise ApiError(
+            "validation_error",
+            "Un support de nature « fichier » porte un fichier, un « lien » porte une adresse.",
+            422,
+        )
+    if donnees.id_media is not None:
+        media = await session.get(Media, donnees.id_media)
+        if media is None or media.deleted_at is not None:
+            raise ApiError("unknown_media", "Ce fichier n'existe pas dans la Médiathèque.", 422)
+        meme_cible = WebinarResource.id_media == donnees.id_media
+    else:
+        meme_cible = WebinarResource.external_resource_url == donnees.external_resource_url
+    deja = await session.execute(
+        select(WebinarResource.id_webinar_resources).where(
+            WebinarResource.id_webinars == id_webinars, meme_cible
+        )
+    )
+    if deja.first() is not None:
+        raise ConflictError("Ce support est déjà ajouté à ce webinaire.")
+    dernier = await session.scalar(
+        select(func.max(WebinarResource.sort_order)).where(
+            WebinarResource.id_webinars == id_webinars
+        )
+    )
+    session.add(
+        WebinarResource(
+            id_webinars=id_webinars,
+            id_webinar_resource_types=nature.id_webinar_resource_types,
+            id_media=donnees.id_media,
+            external_resource_url=donnees.external_resource_url,
+            label=donnees.label or None,
+            sort_order=(dernier or 0) + 1,
+        )
+    )
+    await session.flush()
+    return await _supports(session, stockage, id_webinars)
+
+
+async def remove_resource(session: AsyncSession, id_webinars: int, id_resource: int) -> None:
+    """Retire le support. Le fichier reste dans la Médiathèque."""
+    await charger(session, id_webinars)
+    support = await session.get(WebinarResource, id_resource)
+    if support is None or support.id_webinars != id_webinars:
+        raise NotFoundError("Support introuvable.")
+    await session.delete(support)
+    await session.flush()
 
 
 async def _courbe_inscriptions(session: AsyncSession, id_webinars: int) -> list[DailyCount]:
@@ -391,6 +547,13 @@ async def get_webinar(
         created_by_name=auteur.nom_affiche if auteur else None,
         created_at=webinaire.created_at,
         updated_at=webinaire.updated_at,
+        history=await _journal(session, id_webinars),
+        resources=await _supports(session, stockage, id_webinars),
+        recording=(
+            RecordingRead.model_validate(webinaire.recording, from_attributes=True)
+            if webinaire.recording
+            else None
+        ),
     )
 
 
@@ -689,6 +852,7 @@ async def create_webinar(
         id_users_changed_by=par.id_users,
     )
     _verifier_inscription(webinaire)
+    webinaire.journal_par = par.id_users
     session.add(webinaire)
     await session.flush()
     await definir_categories(session, webinaire.id_webinars, donnees.category_codes)
@@ -733,6 +897,7 @@ async def update_webinar(
     champs = donnees.model_dump(exclude_unset=True)
     categories = champs.pop("category_codes", None)
     speaker_ids = champs.pop("speaker_ids", None)
+    motif = champs.pop("change_comment", None)
     # Ces colonnes ne sont pas nullables : un `null` envoyé veut dire « inchangé ».
     for nom in ("title", "link_mode", "registration_mode", "is_date_confirmed"):
         if champs.get(nom) is None:
@@ -758,6 +923,9 @@ async def update_webinar(
         # Une date saisie à la main vaut confirmation.
         webinaire.is_date_confirmed = champs["starts_at"] is not None
         webinaire.is_time_known = True
+    # Qui change, et pourquoi : lus par le journal quand le statut ou la date change.
+    webinaire.journal_par = par.id_users
+    webinaire.journal_commentaire = motif
     for nom, valeur in champs.items():
         setattr(webinaire, nom, valeur)
 
@@ -813,6 +981,66 @@ async def elements_manquants(
     return manquants
 
 
+async def cancel_webinar(
+    session: AsyncSession,
+    stockage: Stockage,
+    id_webinars: int,
+    commentaire: str | None,
+    par: User,
+) -> WebinarDetailRead:
+    """Annule un webinaire en brouillon ou programmé (WEB-1). Les formulaires IAGORA ferment.
+
+    La réunion Zoom, s'il y en a une, n'est pas supprimée ; les inscrits ne sont pas prévenus.
+
+    Raises:
+        NotFoundError, ConflictError (webinaire passé ou déjà annulé).
+    """
+    webinaire = await charger(session, id_webinars, verrouiller=True)
+    statut = await code_statut(session, webinaire)
+    if statut not in (STATUS_DRAFT, STATUS_SCHEDULED):
+        raise ConflictError("Seul un webinaire en préparation ou programmé peut être annulé.")
+    webinaire.journal_par = par.id_users
+    webinaire.journal_commentaire = commentaire or None
+    webinaire.id_webinar_statuses = await id_statut(session, STATUS_CANCELLED)
+    webinaire.id_users_changed_by = par.id_users
+    pages = await session.execute(
+        select(WebinarRegistrationPage).where(
+            WebinarRegistrationPage.id_webinars == id_webinars,
+            WebinarRegistrationPage.kind == PAGE_IAGORA_FORM,
+        )
+    )
+    for page in pages.scalars():
+        page.is_active = False
+    await session.flush()
+    logger.info("Webinaire %s annulé", id_webinars)
+    return await get_webinar(session, stockage, id_webinars, can_manage=True)
+
+
+async def _journal(session: AsyncSession, id_webinars: int) -> list[WebinarHistoryRead]:
+    """Statuts et reports, du plus ancien au plus récent."""
+    lignes = await session.execute(
+        select(WebinarHistory, WebinarStatus.code, WebinarStatus.label, User)
+        .join(
+            WebinarStatus,
+            WebinarStatus.id_webinar_statuses == WebinarHistory.id_webinar_statuses,
+        )
+        .outerjoin(User, User.id_users == WebinarHistory.id_users_changed_by)
+        .where(WebinarHistory.id_webinars == id_webinars)
+        .order_by(WebinarHistory.id_history_webinars)
+    )
+    return [
+        WebinarHistoryRead(
+            status_code=code,
+            status_label=label,
+            new_starts_at=ligne.new_starts_at,
+            created_at=ligne.created_at,
+            author_name=auteur.nom_affiche if auteur else None,
+            comment=ligne.commentaires_users,
+        )
+        for ligne, code, label, auteur in lignes.all()
+    ]
+
+
 async def archive_webinar(session: AsyncSession, id_webinars: int, par: User) -> None:
     """Archive la fiche et ferme ses formulaires. La réunion Zoom n'est pas touchée."""
     webinaire = await charger(session, id_webinars, verrouiller=True)
@@ -859,10 +1087,29 @@ async def _ajouter_lien(
         if donnees.platform_code not in reseaux:
             raise ApiError("unknown_platform", "Réseau inconnu.", 422)
         id_reseau = reseaux[donnees.platform_code].id_social_platforms
+    if donnees.id_publications is not None:
+        statut_publication = (
+            await session.execute(
+                select(PublicationStatus.code)
+                .join(
+                    PublicationRecord,
+                    PublicationRecord.id_publication_statuses
+                    == PublicationStatus.id_publication_statuses,
+                )
+                .where(PublicationRecord.id_publications == donnees.id_publications)
+            )
+        ).scalar_one_or_none()
+        if statut_publication is None:
+            raise ApiError("unknown_publication", "Publication inconnue.", 422)
+        if statut_publication in ("cancelled", "rejected", "removed"):
+            raise ConflictError("Une publication annulée ou refusée ne se lie pas.")
+        meme_cible = WebinarPublicationLink.id_publications == donnees.id_publications
+    else:
+        meme_cible = WebinarPublicationLink.url == donnees.url
     deja = await session.execute(
         select(WebinarPublicationLink.id_webinar_publication_links).where(
             WebinarPublicationLink.id_webinars == webinaire.id_webinars,
-            WebinarPublicationLink.url == donnees.url,
+            meme_cible,
         )
     )
     if deja.first() is not None:
@@ -873,6 +1120,7 @@ async def _ajouter_lien(
             id_webinar_publication_types=type_publication.id_webinar_publication_types,
             id_social_platforms=id_reseau,
             url=donnees.url,
+            id_publications=donnees.id_publications,
             label=donnees.label or None,
             id_users_created_by=par.id_users,
         )

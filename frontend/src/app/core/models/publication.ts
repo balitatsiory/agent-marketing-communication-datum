@@ -44,14 +44,14 @@ export interface PublicationEventLink {
   readonly type: MeetingPublicationType;
 }
 
-/** D'où vient une ligne : l'ancien circuit, le nouveau cycle, ou un post importé d'un réseau. */
-export type PublicationOrigin = 'workflow' | 'cycle' | 'platform';
+/** D'où vient une ligne : une publication IAGORA (cycle) ou un post importé d'un réseau. */
+export type PublicationOrigin = 'cycle' | 'platform';
 
 /** Une publication, du brouillon jusqu'à son envoi sur les réseaux. */
 export interface Publication {
   readonly id: number;
   readonly isPersisted?: boolean;
-  /** Absent : l'ancien circuit. */
+  /** Absent : une publication IAGORA. */
   readonly source?: PublicationOrigin;
   readonly title: string;
   /** Légende complète, telle qu'elle part sur les réseaux. */
@@ -165,12 +165,12 @@ export function statusModifier(status: PublicationStatus): string {
   }
 }
 
-/** Adresse de la fiche d'une publication : le nouveau cycle a la sienne. */
+/** Adresse de la fiche d'une publication ; un post importé n'a pas de fiche : la liste. */
 export function publicationLink(publication: {
   readonly id: number;
   readonly source?: PublicationOrigin;
 }): readonly (string | number)[] {
-  return publication.source === 'cycle'
-    ? ['/publications/cycle', publication.id]
-    : ['/publications', publication.id];
+  return publication.source === 'platform'
+    ? ['/publications']
+    : ['/publications/cycle', publication.id];
 }
