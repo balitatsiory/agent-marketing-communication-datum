@@ -49,12 +49,20 @@ export class PublicRegistration implements OnInit {
     return `${longSchedule(page)}${zone}${duree}`;
   });
 
+  protected readonly showErrors = signal(false);
+
+  protected readonly emailInvalid = computed(() => !/^\S+@\S+\.\S+$/.test(this.email().trim()));
+
+  protected readonly formBlockers = computed<readonly string[]>(() => {
+    const manque: string[] = [];
+    if (this.emailInvalid()) manque.push('une adresse e-mail valide');
+    if (!this.firstName().trim()) manque.push('votre prénom');
+    if (!this.lastName().trim()) manque.push('votre nom de famille');
+    return manque;
+  });
+
   protected readonly canSend = computed(
-    () =>
-      /^\S+@\S+\.\S+$/.test(this.email().trim()) &&
-      !!this.firstName().trim() &&
-      !!this.lastName().trim() &&
-      !this.sending(),
+    () => this.formBlockers().length === 0 && !this.sending(),
   );
 
   async ngOnInit(): Promise<void> {
@@ -68,7 +76,12 @@ export class PublicRegistration implements OnInit {
   }
 
   protected async register(): Promise<void> {
-    if (!this.canSend()) return;
+    if (this.sending()) return;
+    if (!this.canSend()) {
+      this.showErrors.set(true);
+      return;
+    }
+    this.showErrors.set(false);
     this.sending.set(true);
     this.error.set(null);
     try {

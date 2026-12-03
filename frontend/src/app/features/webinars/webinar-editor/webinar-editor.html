@@ -1,20 +1,55 @@
 <app-topbar [trail]="trail()">
   <a class="btn btn-ghost" routerLink="/webinaires">Annuler</a>
   @if (canManage()) {
-    <button class="btn" type="button" [disabled]="!canSave() || loading()" (click)="save()">
-      <app-icon name="files" size="sm" />
-      {{ isDraft() ? 'Enregistrer le brouillon' : 'Enregistrer' }}
-    </button>
-    @if (isDraft()) {
+    <div class="action-wrap">
       <button
-        class="btn btn-primary"
+        class="btn"
         type="button"
-        [disabled]="!!missing().length || needsZoomRight() || busy() || loading()"
-        (click)="isSummaryOpen.set(true)"
+        [disabled]="loading() || busy()"
+        [class.is-disabled]="!canSave() && !loading() && !busy()"
+        [attr.aria-disabled]="!canSave() || loading() || busy()"
+        [attr.aria-describedby]="!loading() && saveBlockers().length ? 'save-blockers-tip' : null"
+        (click)="save()"
       >
-        <app-icon name="check" size="sm" />
-        Valider
+        <app-icon name="files" size="sm" />
+        {{ isDraft() ? 'Enregistrer le brouillon' : 'Enregistrer' }}
       </button>
+      @if (!loading() && saveBlockers().length) {
+        <div class="action-tip" id="save-blockers-tip" role="tooltip">
+          <div class="action-tip-title">Impossible d'enregistrer</div>
+          <ul>
+            @for (reason of saveBlockers(); track reason) {
+              <li>Il manque {{ reason }}</li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+    @if (isDraft()) {
+      <div class="action-wrap">
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="loading() || busy()"
+          [class.is-disabled]="!canValidate() && !loading() && !busy()"
+          [attr.aria-disabled]="!canValidate() || loading() || busy()"
+          [attr.aria-describedby]="!loading() && validateBlockers().length ? 'validate-blockers-tip' : null"
+          (click)="openSummary()"
+        >
+          <app-icon name="check" size="sm" />
+          Valider
+        </button>
+        @if (!loading() && validateBlockers().length) {
+          <div class="action-tip" id="validate-blockers-tip" role="tooltip">
+            <div class="action-tip-title">Impossible de valider</div>
+            <ul>
+              @for (reason of validateBlockers(); track reason) {
+                <li>Il manque {{ reason }}</li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
     }
   }
 </app-topbar>
@@ -49,11 +84,23 @@
   } @else {
     <div class="form">
       <!-- ---------- 1 · informations ---------- -->
-      <fieldset class="sec" [disabled]="lockedByZoom()">
+      <fieldset class="sec" id="sec-info" [class.has-error]="titleError() !== null" [disabled]="lockedByZoom()">
         <legend class="sec-n"><b>1</b> Informations</legend>
         <div class="field">
           <label for="we-title">Titre · obligatoire</label>
-          <input class="input" id="we-title" maxlength="200" placeholder="Le RAG en pratique : quand ça marche, quand ça casse" [value]="title()" (input)="title.set($any($event.target).value)" />
+          <input
+            class="input"
+            id="we-title"
+            maxlength="200"
+            placeholder="Le RAG en pratique : quand ça marche, quand ça casse"
+            [class.is-invalid]="titleError() !== null"
+            [value]="title()"
+            (input)="title.set($any($event.target).value)"
+            (blur)="titleTouched.set(true)"
+          />
+          @if (titleError(); as err) {
+            <p class="field-error" role="alert"><app-icon name="warn" size="sm" />{{ err }}</p>
+          }
         </div>
         <div class="field">
           <label for="we-description">Description · facultative</label>
@@ -61,7 +108,7 @@
         </div>
       </fieldset>
 
-      <section class="sec">
+      <section class="sec" id="sec-categories" [class.has-error]="categoriesError() !== null">
         <div class="sec-head">
           <span class="lab">Catégories · au moins une pour valider</span>
           @if (canManage() && !isCreatingCategory()) {
@@ -78,6 +125,9 @@
             </button>
           }
         </div>
+        @if (categoriesError(); as err) {
+          <p class="field-error" role="alert"><app-icon name="warn" size="sm" />{{ err }}</p>
+        }
         @if (isCreatingCategory()) {
           <div class="cat-create reveal">
             <div class="row">
@@ -130,16 +180,16 @@
       </section>
 
       <!-- ---------- 2 · date et durée ---------- -->
-      <fieldset class="sec" [disabled]="lockedByZoom()">
+      <fieldset class="sec" id="sec-schedule" [class.has-error]="scheduleError() !== null" [disabled]="lockedByZoom()">
         <legend class="sec-n"><b>2</b> Date et durée</legend>
         <div class="row">
           <div class="field">
             <label for="we-date">Date</label>
-            <input class="input" id="we-date" type="date" [value]="date()" (input)="date.set($any($event.target).value)" />
+            <input class="input" id="we-date" type="date" [class.is-invalid]="scheduleError() !== null" [value]="date()" (input)="date.set($any($event.target).value)" />
           </div>
           <div class="field">
             <label for="we-time">Heure (GMT)</label>
-            <input class="input" id="we-time" type="time" [value]="time()" (input)="time.set($any($event.target).value)" />
+            <input class="input" id="we-time" type="time" [class.is-invalid]="scheduleError() !== null" [value]="time()" (input)="time.set($any($event.target).value)" />
           </div>
           @if (isDateChanged()) {
             <div class="field">
@@ -166,6 +216,9 @@
             </select>
           </div>
         </div>
+        @if (scheduleError(); as err) {
+          <p class="field-error" role="alert"><app-icon name="warn" size="sm" />{{ err }}</p>
+        }
         @if (localLabel(); as local) {
           <p class="cap">Chez vous : {{ local }}</p>
         }
@@ -191,7 +244,12 @@
       </fieldset>
 
       <!-- ---------- 3 · visioconférence ---------- -->
-      <fieldset class="sec" [disabled]="lockedByZoom()">
+      <fieldset
+        class="sec"
+        id="sec-visio"
+        [class.has-error]="joinUrlError() !== null || accountError() !== null || blockingPasscode()"
+        [disabled]="lockedByZoom()"
+      >
         <legend class="sec-n"><b>3</b> Visioconférence</legend>
         <div class="choices">
           <button class="choice" type="button" [disabled]="zoomUnavailable()" [class.is-on]="linkMode() === 'zoom_auto'" [attr.aria-pressed]="linkMode() === 'zoom_auto'" (click)="setLinkMode('zoom_auto')">
@@ -207,13 +265,26 @@
         @if (linkMode() === 'manual') {
           <div class="field reveal">
             <label for="we-join">Lien de visioconférence</label>
-            <input class="input" id="we-join" type="url" maxlength="1024" placeholder="https://…" [value]="joinUrl()" (input)="joinUrl.set($any($event.target).value)" />
+            <input
+              class="input"
+              id="we-join"
+              type="url"
+              maxlength="1024"
+              placeholder="https://…"
+              [class.is-invalid]="joinUrlError() !== null"
+              [value]="joinUrl()"
+              (input)="joinUrl.set($any($event.target).value)"
+              (blur)="joinUrlTouched.set(true)"
+            />
+            @if (joinUrlError(); as err) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />{{ err }}</p>
+            }
           </div>
         } @else {
           <div class="reveal sub-block">
             <div class="field">
               <label for="we-account">Compte Zoom</label>
-              <select class="select" id="we-account" (change)="accountId.set(+$any($event.target).value || null)">
+              <select class="select" id="we-account" [class.is-invalid]="accountError() !== null" (change)="accountId.set(+$any($event.target).value || null)">
                 @if (!accounts().length) {
                   <option value="">Aucun compte raccordé</option>
                 }
@@ -223,11 +294,14 @@
                   </option>
                 }
               </select>
+              @if (accountError(); as err) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />{{ err }}</p>
+              }
               @if (!accounts().length) {
                 <a class="link self-start" routerLink="/webinaires/comptes-zoom">Raccorder un compte Zoom</a>
               }
               @if (needsZoomRight()) {
-                <p class="cap err">Il vous manque le droit « Créer des réunions Zoom » : vous pouvez enregistrer le brouillon.</p>
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Il vous manque le droit « Créer des réunions Zoom » : vous pouvez enregistrer le brouillon.</p>
               }
             </div>
 
@@ -235,9 +309,17 @@
               <div class="row">
                 <div class="field">
                   <label for="we-passcode">Code secret (facultatif)</label>
-                  <input class="input" id="we-passcode" maxlength="10" autocomplete="off" [value]="settings().passcode ?? ''" (input)="setPasscode($any($event.target).value)" />
+                  <input
+                    class="input"
+                    id="we-passcode"
+                    maxlength="10"
+                    autocomplete="off"
+                    [class.is-invalid]="passcodeError()"
+                    [value]="settings().passcode ?? ''"
+                    (input)="setPasscode($any($event.target).value)"
+                  />
                   @if (passcodeError()) {
-                    <p class="cap err">10 caractères au plus : lettres, chiffres, &#64; - _ *</p>
+                    <p class="field-error" role="alert"><app-icon name="warn" size="sm" />10 caractères au plus : lettres, chiffres, &#64; - _ *</p>
                   }
                 </div>
                 <div class="field">
@@ -263,7 +345,7 @@
       </fieldset>
 
       <!-- ---------- 4 · inscription ---------- -->
-      <section class="sec">
+      <section class="sec" id="sec-registration" [class.has-error]="registrationUrlError() !== null">
         <span class="sec-n"><b>4</b> Page d’inscription</span>
         <div class="choices four">
           <button class="choice" type="button" [class.is-on]="registrationMode() === 'iagora_form'" [attr.aria-pressed]="registrationMode() === 'iagora_form'" (click)="registrationMode.set('iagora_form')">
@@ -315,7 +397,20 @@
             }
             <div class="field">
               <label for="we-registration">Adresse de la page</label>
-              <input class="input" id="we-registration" type="url" maxlength="1024" placeholder="https://datumacademy.com/fr/webinar/…" [value]="registrationUrl()" (input)="registrationUrl.set($any($event.target).value)" />
+              <input
+                class="input"
+                id="we-registration"
+                type="url"
+                maxlength="1024"
+                placeholder="https://datumacademy.com/fr/webinar/…"
+                [class.is-invalid]="registrationUrlError() !== null"
+                [value]="registrationUrl()"
+                (input)="registrationUrl.set($any($event.target).value)"
+                (blur)="registrationUrlTouched.set(true)"
+              />
+              @if (registrationUrlError(); as err) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />{{ err }}</p>
+              }
             </div>
           </div>
         }
@@ -359,8 +454,11 @@
         </section>
       }
 
-      @if (isDraft() && missing().length) {
-        <p class="cap">Pour valider, il manque : {{ missing().join(', ') }}.</p>
+      @if (isDraft() && validateBlockers().length) {
+        <div class="blockers-box" [class.is-alert]="showValidation()" role="status">
+          <app-icon name="warn" size="sm" />
+          <span>Pour valider, il manque : {{ validateBlockers().join(', ') }}.</span>
+        </div>
       }
     </div>
   }

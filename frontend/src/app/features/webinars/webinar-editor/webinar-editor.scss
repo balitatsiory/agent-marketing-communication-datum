@@ -192,6 +192,115 @@ legend.sec-n {
   align-self: flex-start;
 }
 
+/* ---------- infobulles d'actions désactivées & erreurs inline ---------- */
+
+.action-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.btn.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn.is-disabled:hover {
+  border-color: var(--border-2);
+  color: var(--ink-2);
+}
+.btn-primary.is-disabled:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.action-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 300px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.action-wrap:hover .action-tip,
+.action-wrap:focus-within .action-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+.action-tip-title {
+  font-weight: 700;
+  color: var(--err);
+  margin-bottom: 4px;
+}
+.action-tip ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sec.has-error {
+  border-color: var(--err);
+}
+
+.input.is-invalid,
+.select.is-invalid {
+  border-color: var(--err);
+}
+.input.is-invalid:focus,
+.select.is-invalid:focus {
+  border-color: var(--err);
+  box-shadow: 0 0 0 3px var(--err-soft);
+}
+
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--err);
+  margin: 4px 0 0;
+}
+.field-error app-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.blockers-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--wait);
+  background: var(--wait-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.blockers-box app-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.blockers-box.is-alert {
+  color: var(--err);
+  background: var(--err-soft);
+  border-color: var(--err);
+}
+
 .modal.small {
   max-width: 520px;
 }

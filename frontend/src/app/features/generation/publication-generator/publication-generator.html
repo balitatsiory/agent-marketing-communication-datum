@@ -359,15 +359,23 @@
 
         <div class="pane-foot">
           <span class="grow"></span>
-          <button
-            class="btn btn-primary btn-lg"
-            type="button"
-            [disabled]="targets().length === 0"
-            (click)="next()"
-          >
-            Continuer
-            <app-icon name="arrowRight" size="sm" />
-          </button>
+          <div class="action-wrap">
+            <button
+              class="btn btn-primary btn-lg"
+              type="button"
+              [disabled]="targets().length === 0"
+              (click)="next()"
+            >
+              Continuer
+              <app-icon name="arrowRight" size="sm" />
+            </button>
+            @if (targets().length === 0) {
+              <div class="action-tip action-tip-up" role="tooltip">
+                <div class="action-tip-title">Cible requise</div>
+                <span>Sélectionnez au moins un réseau pour continuer.</span>
+              </div>
+            }
+          </div>
         </div>
       </section>
     }
@@ -590,15 +598,23 @@
           @if (hasGeneratedTexts()) {
             <button class="btn btn-lg" type="button" (click)="goTo(3)">Voir les propositions</button>
           }
-          <button
-            class="btn btn-primary btn-lg"
-            type="button"
-            [disabled]="isGenerating() || subject().trim().length < 3"
-            (click)="generateTexts()"
-          >
-            <app-icon name="sparkle" size="sm" />
-            {{ isGenerating() ? 'Génération…' : hasGeneratedTexts() ? 'Générer un nouveau lot' : 'Générer les textes' }}
-          </button>
+          <div class="action-wrap">
+            <button
+              class="btn btn-primary btn-lg"
+              type="button"
+              [disabled]="isGenerating() || subject().trim().length < 3"
+              (click)="generateTexts()"
+            >
+              <app-icon name="sparkle" size="sm" />
+              {{ isGenerating() ? 'Génération…' : hasGeneratedTexts() ? 'Générer un nouveau lot' : 'Générer les textes' }}
+            </button>
+            @if (!isGenerating() && subject().trim().length < 3) {
+              <div class="action-tip action-tip-up" role="tooltip">
+                <div class="action-tip-title">Sujet trop court</div>
+                <span>Indiquez un sujet d'au moins 3 caractères.</span>
+              </div>
+            }
+          </div>
         </div>
       </section>
     }
@@ -1251,15 +1267,23 @@
         <div class="pane-foot">
           <button class="btn btn-lg" type="button" (click)="previous()">Retour</button>
           <span class="grow"></span>
-          <button
-            class="btn btn-primary btn-lg"
-            type="button"
-            [disabled]="isCreating() || missingTexts().length > 0"
-            (click)="createPublication()"
-          >
-            <app-icon name="check" size="sm" />
-            {{ isCreating() ? 'Création…' : 'Créer la publication' }}
-          </button>
+          <div class="action-wrap">
+            <button
+              class="btn btn-primary btn-lg"
+              type="button"
+              [disabled]="isCreating() || missingTexts().length > 0"
+              (click)="createPublication()"
+            >
+              <app-icon name="check" size="sm" />
+              {{ isCreating() ? 'Création…' : 'Créer la publication' }}
+            </button>
+            @if (!isCreating() && missingTexts().length > 0) {
+              <div class="action-tip action-tip-up" role="tooltip">
+                <div class="action-tip-title">Textes manquants</div>
+                <span>Choisissez ou saisissez une légende pour : {{ missingTexts().join(', ') }}.</span>
+              </div>
+            }
+          </div>
         </div>
       </section>
     }

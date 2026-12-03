@@ -571,15 +571,30 @@
 
       <div class="modal-foot">
         <button type="button" class="btn" (click)="showEditorModal.set(false)">Annuler</button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          [disabled]="busyAction() !== null || !formTitle().trim() || !formContent().trim()"
-          (click)="submitEditor()"
-        >
-          <app-icon name="check" size="sm" />
-          {{ busyAction() === 'save-prompt' ? 'Enregistrement…' : 'Enregistrer' }}
-        </button>
+        <div class="action-wrap">
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="busyAction() !== null || !formTitle().trim() || !formContent().trim()"
+            (click)="submitEditor()"
+          >
+            <app-icon name="check" size="sm" />
+            {{ busyAction() === 'save-prompt' ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+          @if (busyAction() === null && (!formTitle().trim() || !formContent().trim())) {
+            <div class="action-tip action-tip-up" role="tooltip">
+              <div class="action-tip-title">Champs requis</div>
+              <ul>
+                @if (!formTitle().trim()) {
+                  <li>Il manque un titre</li>
+                }
+                @if (!formContent().trim()) {
+                  <li>Il manque le contenu du prompt</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
       </div>
     </div>
   </div>

@@ -247,9 +247,13 @@
               class="input"
               type="text"
               placeholder="Datum Academy — contact"
+              [class.is-invalid]="showFormErrors() && !brouillon.label.trim()"
               [value]="brouillon.label"
               (input)="majBrouillon('label', $any($event.target).value)"
             />
+            @if (showFormErrors() && !brouillon.label.trim()) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez un nom de compte.</p>
+            }
           </div>
 
           <div class="duo">
@@ -259,9 +263,13 @@
                 id="host"
                 class="input"
                 type="text"
+                [class.is-invalid]="showFormErrors() && !brouillon.host.trim()"
                 [value]="brouillon.host"
                 (input)="majBrouillon('host', $any($event.target).value)"
               />
+              @if (showFormErrors() && !brouillon.host.trim()) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez le serveur SMTP.</p>
+              }
             </div>
             <div class="field">
               <label for="security">Chiffrement</label>
@@ -283,9 +291,13 @@
                 type="number"
                 min="1"
                 max="65535"
+                [class.is-invalid]="showFormErrors() && !(brouillon.port > 0)"
                 [value]="brouillon.port"
                 (input)="majBrouillon('port', $any($event.target).value)"
               />
+              @if (showFormErrors() && !(brouillon.port > 0)) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez un port valide.</p>
+              }
             </div>
           </div>
 
@@ -297,9 +309,13 @@
               type="text"
               autocomplete="off"
               placeholder="contact@datum-academy.fr"
+              [class.is-invalid]="showFormErrors() && !brouillon.username.trim()"
               [value]="brouillon.username"
               (input)="majBrouillon('username', $any($event.target).value)"
             />
+            @if (showFormErrors() && !brouillon.username.trim()) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez l'identifiant SMTP.</p>
+            }
             <p class="hint">Chez IONOS, c'est l'adresse complète de la boîte.</p>
           </div>
 
@@ -311,9 +327,13 @@
                 class="input"
                 type="password"
                 autocomplete="new-password"
+                [class.is-invalid]="showFormErrors() && brouillon.password.length < 6"
                 [value]="brouillon.password"
                 (input)="majBrouillon('password', $any($event.target).value)"
               />
+              @if (showFormErrors() && brouillon.password.length < 6) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Le mot de passe doit contenir au moins 6 caractères.</p>
+              }
               <p class="hint">
                 Chiffré avant écriture en base, et jamais renvoyé par l'API. Ce n'est pas le
                 mot de passe du compte client IONOS, mais celui de la boîte.
@@ -328,9 +348,13 @@
                 id="from_email"
                 class="input"
                 type="email"
+                [class.is-invalid]="showFormErrors() && !brouillon.from_email.trim()"
                 [value]="brouillon.from_email"
                 (input)="majBrouillon('from_email', $any($event.target).value)"
               />
+              @if (showFormErrors() && !brouillon.from_email.trim()) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez l'adresse d'expédition.</p>
+              }
             </div>
             <div class="field">
               <label for="from_name">Nom affiché</label>
@@ -382,14 +406,29 @@
           }
         </span>
         <button class="btn" type="button" (click)="fermerFormulaire()">Annuler</button>
-        <button
-          class="btn btn-primary"
-          type="button"
-          [disabled]="busy() || !formulaireValide()"
-          (click)="enregistrer()"
-        >
-          {{ busy() ? 'Enregistrement…' : 'Enregistrer' }}
-        </button>
+        <div class="action-wrap">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="busy()"
+            [class.is-disabled]="!formulaireValide() && !busy()"
+            [attr.aria-disabled]="!formulaireValide() || busy()"
+            [attr.aria-describedby]="!busy() && formBlockers().length ? 'sa-save-tip' : null"
+            (click)="enregistrer()"
+          >
+            {{ busy() ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+          @if (!busy() && formBlockers().length) {
+            <div class="action-tip action-tip-up" id="sa-save-tip" role="tooltip">
+              <div class="action-tip-title">Impossible d'enregistrer</div>
+              <ul>
+                @for (reason of formBlockers(); track reason) {
+                  <li>Il manque {{ reason }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
       </div>
     </div>
   </div>
@@ -424,14 +463,22 @@
       </div>
       <div class="modal-foot">
         <button class="btn" type="button" (click)="fermerMotDePasse()">Annuler</button>
-        <button
-          class="btn btn-primary"
-          type="button"
-          [disabled]="busy() || newPassword().length < 6"
-          (click)="enregistrerMotDePasse()"
-        >
-          {{ busy() ? 'Vérification…' : 'Enregistrer et tester' }}
-        </button>
+        <div class="action-wrap">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="busy() || newPassword().length < 6"
+            (click)="enregistrerMotDePasse()"
+          >
+            {{ busy() ? 'Vérification…' : 'Enregistrer et tester' }}
+          </button>
+          @if (!busy() && newPassword().length < 6) {
+            <div class="action-tip action-tip-up" role="tooltip">
+              <div class="action-tip-title">Mot de passe trop court</div>
+              <span>Saisissez au moins 6 caractères.</span>
+            </div>
+          }
+        </div>
       </div>
     </div>
   </div>
@@ -466,15 +513,23 @@
       </div>
       <div class="modal-foot">
         <button class="btn" type="button" (click)="fermerMessageDeTest()">Annuler</button>
-        <button
-          class="btn btn-primary"
-          type="button"
-          [disabled]="busy() || !testRecipient().includes('@')"
-          (click)="envoyerMessageDeTest()"
-        >
-          <app-icon name="send" size="sm" />
-          {{ busy() ? 'Envoi…' : 'Envoyer' }}
-        </button>
+        <div class="action-wrap">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="busy() || !testRecipient().includes('@')"
+            (click)="envoyerMessageDeTest()"
+          >
+            <app-icon name="send" size="sm" />
+            {{ busy() ? 'Envoi…' : 'Envoyer' }}
+          </button>
+          @if (!busy() && !testRecipient().includes('@')) {
+            <div class="action-tip action-tip-up" role="tooltip">
+              <div class="action-tip-title">Destinataire requis</div>
+              <span>Saisissez une adresse e-mail valide.</span>
+            </div>
+          }
+        </div>
       </div>
     </div>
   </div>

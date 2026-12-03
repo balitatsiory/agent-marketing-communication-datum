@@ -219,23 +219,36 @@ export class SenderAccounts {
     );
   }
 
-  protected readonly formulaireValide = computed(() => {
+  protected readonly showFormErrors = signal(false);
+
+  protected readonly formBlockers = computed<readonly string[]>(() => {
     const brouillon = this.draft();
-    if (brouillon === null) return false;
-    const communs =
-      brouillon.label.trim().length > 0 &&
-      brouillon.host.trim().length > 0 &&
-      brouillon.username.trim().length > 0 &&
-      brouillon.from_email.trim().length > 0 &&
-      brouillon.port > 0;
-    // À la création, le mot de passe est obligatoire ; à la modification, il
-    // n'est pas touché.
-    return this.editing() === null ? communs && brouillon.password.length >= 6 : communs;
+    if (brouillon === null) return [];
+    const manque: string[] = [];
+    if (!brouillon.label.trim()) manque.push('un nom de compte');
+    if (!brouillon.host.trim()) manque.push('un serveur SMTP');
+    if (!(brouillon.port > 0)) manque.push('un port valide');
+    if (!brouillon.username.trim()) manque.push('un identifiant SMTP');
+    if (this.editing() === null && brouillon.password.length < 6) {
+      manque.push('un mot de passe (6 caractères min.)');
+    }
+    if (!brouillon.from_email.trim()) manque.push("une adresse d'expédition");
+    return manque;
   });
 
+  protected readonly formulaireValide = computed(
+    () => this.draft() !== null && this.formBlockers().length === 0,
+  );
+
   protected async enregistrer(): Promise<void> {
+    if (this.busy()) return;
     const brouillon = this.draft();
-    if (brouillon === null || !this.formulaireValide()) return;
+    if (brouillon === null) return;
+    if (!this.formulaireValide()) {
+      this.showFormErrors.set(true);
+      return;
+    }
+    this.showFormErrors.set(false);
 
     this.busy.set(true);
     this.error.set(null);
