@@ -51,11 +51,14 @@ class Releve:
 def _du(dernier: SocialAccountSync | None, maintenant: datetime) -> bool:
     """Faut-il relever, connaissant le dernier passage de cette sorte sur ce compte ?"""
     debut_du_jour = maintenant.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    if dernier is None or dernier.started_at < debut_du_jour:
+    if dernier is None:
         return True
     if dernier.finished_at is None:  # interrompu, ou en cours depuis peu
         return dernier.started_at <= maintenant - service.DUREE_MAX_D_UN_PASSAGE
-    return dernier.retry_after is not None and dernier.retry_after <= maintenant
+    # Le délai avant un nouvel essai passe avant le changement de jour : minuit ne l'abrège pas.
+    if dernier.retry_after is not None:
+        return dernier.retry_after <= maintenant
+    return dernier.started_at < debut_du_jour
 
 
 async def _periode(session: AsyncSession, id_compte: int, aujourd_hui: date) -> int:
@@ -76,6 +79,26 @@ async def _periode(session: AsyncSession, id_compte: int, aujourd_hui: date) -> 
     if couvert is None:
         return _JOURS_MAXIMUM
     return min(_JOURS_MAXIMUM, max(_JOURS_RELUS, (aujourd_hui - couvert).days + 3))
+
+
+async def _dernier_passage(
+    session: AsyncSession, id_compte: int, sorte: str
+) -> SocialAccountSync | None:
+    return (
+        await session.execute(
+            select(SocialAccountSync)
+            .where(
+                SocialAccountSync.id_social_accounts == id_compte,
+                SocialAccountSync.sync_kind == sorte,
+            )
+            .order_by(
+                SocialAccountSync.started_at.desc(),
+                SocialAccountSync.id_social_account_syncs.desc(),
+            )
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
 
 
 async def releves_dus(session: AsyncSession, maintenant: datetime) -> list[Releve]:
@@ -104,21 +127,7 @@ async def releves_dus(session: AsyncSession, maintenant: datetime) -> list[Relev
     for id_compte, a_des_mesures in comptes:
         sortes = [SORTE_STATISTIQUES] if a_des_mesures else []
         for sorte in [*sortes, SORTE_PUBLICATIONS]:
-            dernier = (
-                await session.execute(
-                    select(SocialAccountSync)
-                    .where(
-                        SocialAccountSync.id_social_accounts == id_compte,
-                        SocialAccountSync.sync_kind == sorte,
-                    )
-                    .order_by(
-                        SocialAccountSync.started_at.desc(),
-                        SocialAccountSync.id_social_account_syncs.desc(),
-                    )
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            if not _du(dernier, maintenant):
+            if not _du(await _dernier_passage(session, id_compte, sorte), maintenant):
                 continue
             jours = (
                 await _periode(session, id_compte, maintenant.date())
@@ -144,10 +153,14 @@ async def _encore_actif(session: AsyncSession, id_compte: int) -> bool:
     return code == STATUT_ACTIF
 
 
-async def relever(session: AsyncSession, releve: Releve) -> bool:
-    """Un passage, au nom de personne. Faux si le compte n'est plus actif."""
+async def relever(session: AsyncSession, releve: Releve, maintenant: datetime) -> bool:
+    """Un passage, au nom de personne. Faux s'il n'a plus lieu d'être."""
     # Le passage précédent a pu découvrir que les clés ne répondent plus : on n'insiste pas.
     if not await _encore_actif(session, releve.id_social_accounts):
+        return False
+    # Depuis que la liste a été dressée, une personne a pu actualiser le compte à la main.
+    dernier = await _dernier_passage(session, releve.id_social_accounts, releve.sorte)
+    if not _du(dernier, maintenant):
         return False
     if releve.sorte == SORTE_STATISTIQUES:
         await service.synchroniser_statistiques_compte(
@@ -175,7 +188,7 @@ async def passer(
         # Une session par passage : l'échec de l'un ne bloque pas les autres.
         async with fabrique_sessions() as session:
             try:
-                faits += await relever(session, releve)
+                faits += await relever(session, releve, maintenant)
             except ApiError as err:
                 await session.rollback()
                 logger.warning(

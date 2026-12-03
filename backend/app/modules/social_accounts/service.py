@@ -641,6 +641,15 @@ async def _constat_encore_valable(
     return compte.deleted_at is None and jeton.superseded_at is None and jeton.revoked_at is None
 
 
+def _etat_du_compte(compte: SocialAccount) -> tuple[int, int | None]:
+    """Ce qu'un autre passage peut changer pendant un appel au réseau.
+
+    Un succès ne remet un compte d'aplomb que si cet état est resté le même : sinon un constat
+    plus récent que la question posée serait effacé, et son alerte soldée.
+    """
+    return compte.id_social_account_statuses_current, compte.id_social_account_error_causes_current
+
+
 async def _noter_echec(
     session: AsyncSession,
     passage: SocialAccountSync,
@@ -689,6 +698,7 @@ async def verifier_compte(
 
     jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
+    etat_avant = _etat_du_compte(compte)
     passage = await _ouvrir_passage(session, id_compte, "token_check", par)
 
     resultat = await _appeler(
@@ -710,7 +720,8 @@ async def verifier_compte(
         if valable:
             if not compte.profile_url and resultat.url_plateforme:
                 compte.profile_url = resultat.url_plateforme
-            await etats.remettre_en_service(session, compte, par)
+            if _etat_du_compte(compte) == etat_avant:
+                await etats.remettre_en_service(session, compte, par)
     else:
         cause = await etats.cause_par_code(session, resultat.cause_code or "unknown")
         if resultat.est_panne_passage:
@@ -873,6 +884,7 @@ async def synchroniser_statistiques_compte(
 
     jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
+    etat_avant = _etat_du_compte(compte)
     passage = await _ouvrir_passage(session, id_compte, "statistics", par)
 
     res = await _appeler(
@@ -914,7 +926,7 @@ async def synchroniser_statistiques_compte(
         passage.finished_at = fin
         passage.sync_outcome = "succeeded" if dates_tri else "empty"
         passage.covered_until_date = dates_tri[-1] if dates_tri else None
-        if valable:
+        if valable and _etat_du_compte(compte) == etat_avant:
             await _effacer_panne_reparee(session, compte)
     else:
         cause = await etats.cause_par_code(session, res.cause_code or "unknown")
@@ -1120,6 +1132,7 @@ async def synchroniser_posts_compte(
 
     jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
+    etat_avant = _etat_du_compte(compte)
     passage = await _ouvrir_passage(session, id_compte, "posts", par)
 
     res = await _appeler(
@@ -1205,7 +1218,7 @@ async def synchroniser_posts_compte(
     passage.finished_at = fin
     passage.sync_outcome = "succeeded" if res.posts else "empty"
     passage.covered_until_date = date.today()
-    if valable:
+    if valable and _etat_du_compte(compte) == etat_avant:
         await _effacer_panne_reparee(session, compte)
     await session.commit()
     posts_maj = await lister_posts_compte(session, id_compte)

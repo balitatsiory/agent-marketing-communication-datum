@@ -328,6 +328,41 @@ async def test_un_refus_met_le_compte_en_cause_seulement_si_ses_cles_le_sont(
     assert len(alertes) == (1 if etat == "to_reconnect" else 0)
 
 
+async def test_un_refus_tardif_ne_touche_pas_un_compte_reconnecte_entre_temps(
+    client: AsyncClient, equipe: Equipe, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    from app.modules.social_accounts.models import (
+        SocialAccount,
+        SocialAccountStatus,
+        SocialAccountToken,
+    )
+
+    pub = await programmee(client, equipe)
+    pid = pub["id_publications"]
+
+    class ReconnecteEntreTemps(FauxReseau):
+        async def publier(self, *args: Any) -> ResultatEnvoi:
+            ancienne = (
+                await session.execute(
+                    select(SocialAccountToken).where(
+                        SocialAccountToken.id_social_accounts == equipe.comptes["facebook"]
+                    )
+                )
+            ).scalar_one()
+            ancienne.superseded_at = datetime.now(UTC)
+            await session.flush()
+            return await super().publier(*args)
+
+    faux = ReconnecteEntreTemps(erreur=EnvoiError("refus", cause_code="token_expired"))
+
+    await envoyer(session, pid, {"facebook": faux}, stockage_de_test)
+
+    compte = await session.get(SocialAccount, equipe.comptes["facebook"], populate_existing=True)
+    assert compte is not None
+    statut = await session.get(SocialAccountStatus, compte.id_social_account_statuses_current)
+    assert statut is not None and statut.code == "active"
+
+
 async def test_le_connecteur_facebook_nomme_la_cause_du_refus() -> None:
     def repondre(_: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error": {"code": 190, "message": "expiré"}})

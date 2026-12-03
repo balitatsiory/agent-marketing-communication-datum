@@ -1,7 +1,7 @@
 # Réseaux et connecteurs : relevé quotidien et alerte de reconnexion
 
 Branche `claude/reseaux-connecteurs`, 03/12. Corrections RES-1 et RES-3 du chapitre 7 du plan.
-**Aucune migration, aucun changement d'écran.**
+**Une migration de données (`0034`), aucun changement d'écran.**
 
 ## Ce qui est fait
 
@@ -35,6 +35,25 @@ Branche `claude/reseaux-connecteurs`, 03/12. Corrections RES-1 et RES-3 du chapi
 | Résultat arrivé après une reconnexion ou un débranchement | Il écrasait le nouvel état | Ignoré |
 | `tests/modules/newsletter/test_lots.py` | 5 échecs selon le `.env` du poste | Réglages fixés par les tests |
 
+## Après la relecture de la PR 62
+
+Les 7 remarques de CodeRabbit sont traitées.
+
+| Remarque | Correction |
+|---|---|
+| Une base installée par les migrations débranche un compte dont l'autorisation est retirée, sans alerte | **Migration `0034`** : les causes de panne reprennent les sept valeurs de la conception du 27/10. Elle ne change rien à une base déjà conforme |
+| Instagram non relancé après une autorisation retirée | Réglé par la même migration |
+| Un refus d'envoi tardif touchait un compte reconnecté | Ignoré si la clé a été remplacée ou révoquée |
+| Une vérification réussie effaçait une panne constatée pendant l'appel | Le succès ne s'applique que si l'état du compte n'a pas changé |
+| Minuit abrégeait l'attente d'une heure | Le délai passe avant le changement de jour |
+| Le relevé pouvait refaire une actualisation manuelle faite pendant la tournée | Nouvelle vérification juste avant chaque appel |
+| Quota ou panne sur les mesures compté comme un succès | Le passage échoue et reprend une heure plus tard |
+
+La cause de l'écart des référentiels : la correction avait été écrite le 20/11 dans le commit `0875ebd`,
+sur une branche jamais fusionnée.
+
+**Après fusion : `alembic upgrade head`.**
+
 ## Pour l'essayer
 
 1. Vérifier un compte avec un jeton périmé : la fiche passe « à reconnecter » et la notification arrive.
@@ -52,6 +71,8 @@ Branche `claude/reseaux-connecteurs`, 03/12. Corrections RES-1 et RES-3 du chapi
 - Essai de bout en bout : vrai serveur, vraie boucle, faux Meta local, base jetable. Un compte sain
   relevé une fois ; un compte au jeton périmé passé « à reconnecter » avec une alerte, sans second
   appel.
+- Après la relecture : suite complète, 612 réussis, même échec connu ; migration `0034` essayée sur une copie de la
+  base de développement (aucune valeur changée) et sur les valeurs provisoires des migrations.
 - **Non essayé** : contre le vrai Meta ; les écrans n'ont pas été rejoués (aucun code d'écran modifié).
 
 ## Limites

@@ -7,7 +7,7 @@ webinaire. **Newsletters, premiers essais réels** : un envoi manuel à 2 adress
 désinscription ; la confirmation automatique n'est pas partie (webinaire sans durée). Les décisions D1 à D29 sont tranchées
 (chapitre 9). Les points marqués « proposé » restent des propositions de conception.
 **Réseaux et connecteurs (03/12)** : RES-1 et RES-3 appliquées sur la branche `claude/reseaux-connecteurs`, non
-fusionnée, sans nouvelle table ; voir `docs/plans/rapport-reseaux.md`.
+fusionnée, sans nouvelle table ; migration de données `0034` (causes de panne). Voir `docs/plans/rapport-reseaux.md`.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -758,7 +758,8 @@ compteurs), à conserver.
 
 ### 7.2 Corrigé
 
-RES-1 et RES-3 (03/12), sans migration. Corrigé au passage :
+RES-1 et RES-3 (03/12), sans nouvelle table. Migration `0034` : les causes de panne reprennent les valeurs de la
+conception (une base neuve portait des valeurs provisoires). Corrigé au passage :
 
 - un relevé sans les abonnés d'un jour passé effaçait ce chiffre des courbes : la dernière valeur de chaque mesure est lue ;
 - un refus à l'import des publications ne changeait pas l'état du compte ;
