@@ -173,19 +173,24 @@ export class NetworkList {
     });
   });
 
-  protected readonly formulaireValide = computed(() => {
+  protected readonly formBlockers = computed<readonly string[]>(() => {
     const f = this.formulaire();
     const reconnexion = this.compteAReconnecter() !== null;
+    const manque: string[] = [];
     if (!reconnexion) {
-      if (!f.platform_code.trim() || !f.account_display_name.trim() || !f.account_external_id.trim()) {
-        return false;
-      }
+      if (!f.platform_code.trim()) manque.push('une plateforme');
+      if (!f.account_display_name.trim()) manque.push('un nom de compte');
+      if (!f.account_external_id.trim()) manque.push('un identifiant externe');
     }
     if (f.credential_mode === 'inherited') {
-      return f.id_social_accounts_parent !== null;
+      if (f.id_social_accounts_parent === null) manque.push('un compte parent');
+    } else if (!f.access_token.trim()) {
+      manque.push("un jeton d'accès");
     }
-    return f.access_token.trim().length > 0;
+    return manque;
   });
+
+  protected readonly formulaireValide = computed(() => this.formBlockers().length === 0);
 
   constructor() {
     void this.recharger();

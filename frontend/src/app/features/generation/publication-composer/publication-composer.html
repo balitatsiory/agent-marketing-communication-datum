@@ -4,10 +4,29 @@
     <app-icon name="files" size="sm" />
     Enregistrer en brouillon
   </button>
-  <button class="btn btn-primary" type="button" [disabled]="!canSubmit()" (click)="openSummary()">
-    <app-icon name="send" size="sm" />
-    Envoyer
-  </button>
+  <div class="send-wrap">
+    <button
+      class="btn btn-primary"
+      type="button"
+      [class.is-disabled]="!canSubmit()"
+      [attr.aria-disabled]="!canSubmit()"
+      [attr.aria-describedby]="!canSubmit() ? 'send-blockers-tip' : null"
+      (click)="openSummary()"
+    >
+      <app-icon name="send" size="sm" />
+      Envoyer
+    </button>
+    @if (!canSubmit()) {
+      <div class="send-tip" id="send-blockers-tip" role="tooltip">
+        <div class="send-tip-title">Impossible d'envoyer</div>
+        <ul>
+          @for (reason of blockers(); track reason) {
+            <li>Il manque {{ reason }}</li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
 </app-topbar>
 
 <div class="page">
@@ -61,7 +80,7 @@
     <!-- ---------- colonne d'édition ---------- -->
     <div class="steps">
       <!-- 1 · format -->
-      <section class="step">
+      <section class="step" id="step-format" [class.has-error]="formatError() !== null">
         <div class="step-head">
           <span class="step-n"><b>1</b> Format</span>
           <span class="counter">une publication, un seul format</span>
@@ -84,6 +103,13 @@
           }
         </div>
 
+        @if (formatError(); as message) {
+          <p class="field-error" role="alert">
+            <app-icon name="warn" size="sm" />
+            {{ message }}
+          </p>
+        }
+
         @if (!format()) {
           <p class="fmt-note">
             Un Reel et une vidéo de fil portent le même fichier : seul votre choix les
@@ -98,7 +124,12 @@
       </section>
 
       <!-- 2 · réseaux -->
-      <section class="step" [class.is-locked]="!format()">
+      <section
+        class="step"
+        id="step-networks"
+        [class.is-locked]="!format()"
+        [class.has-error]="showValidation() && networksError() !== null"
+      >
         <div class="step-head">
           <span class="step-n"><b>2</b> Réseaux</span>
           @if (!format()) {
@@ -139,10 +170,22 @@
             </button>
           }
         </div>
+
+        @if (networksError(); as message) {
+          <p class="field-error" role="alert">
+            <app-icon name="warn" size="sm" />
+            {{ message }}
+          </p>
+        }
       </section>
 
       <!-- 3 · médias -->
-      <section class="step" [class.is-locked]="!format()">
+      <section
+        class="step"
+        id="step-media"
+        [class.is-locked]="!format()"
+        [class.has-error]="showValidation() && mediaError() !== null"
+      >
         <div class="step-head">
           <span class="step-n"><b>3</b> Médias</span>
           @if (activeBounds(); as limits) {
@@ -196,6 +239,13 @@
 
           @if (importError(); as error) {
             <p class="import-error">
+              <app-icon name="warn" size="sm" />
+              {{ error }}
+            </p>
+          }
+
+          @if (mediaError(); as error) {
+            <p class="field-error" role="alert">
               <app-icon name="warn" size="sm" />
               {{ error }}
             </p>
@@ -281,7 +331,12 @@
       </section>
 
       <!-- 4 · légendes -->
-      <section class="step" [class.is-locked]="selectedNetworks().size === 0">
+      <section
+        class="step"
+        id="step-captions"
+        [class.is-locked]="selectedNetworks().size === 0"
+        [class.has-error]="showValidation() && selectedNetworks().size > 0 && (hasEmptyCaption() || hasCaptionOverLimit())"
+      >
         <div class="step-head">
           <span class="step-n"><b>4</b> Légendes</span>
           @if (selectedNetworks().size) {
@@ -320,17 +375,25 @@
               <textarea
                 class="textarea"
                 rows="4"
+                [class.is-invalid]="isCaptionOverLimit(network.code) || ((showValidation() || isCaptionTouched(network.code)) && !captionFor(network.code).trim())"
                 [attr.placeholder]="'Légende pour ' + network.label + '…  #hashtags'"
                 [ngModel]="captionFor(network.code)"
                 (ngModelChange)="setCaption(network.code, $event)"
+                (blur)="markCaptionTouched(network.code)"
               ></textarea>
+              @if (captionError(network.code, network.label); as error) {
+                <p class="field-error" role="alert">
+                  <app-icon name="warn" size="sm" />
+                  {{ error }}
+                </p>
+              }
             </div>
           }
         }
       </section>
 
       <!-- 5 · programmation -->
-      <section class="step">
+      <section class="step" id="step-schedule" [class.has-error]="scheduleError() !== null">
         <div class="step-head"><span class="step-n"><b>5</b> Programmation</span></div>
 
           <div class="sched">
@@ -340,6 +403,7 @@
                 class="input"
                 id="scheduled-date"
                 type="date"
+                [class.is-invalid]="scheduleError() !== null"
                 [attr.min]="minDate"
                 [ngModel]="scheduledDate()"
                 (ngModelChange)="scheduledDate.set($event)"
@@ -351,11 +415,19 @@
                 class="input"
                 id="scheduled-time"
                 type="time"
+                [class.is-invalid]="scheduleError() !== null"
                 [ngModel]="scheduledTime()"
                 (ngModelChange)="scheduledTime.set($event)"
               />
             </div>
           </div>
+
+          @if (scheduleError(); as error) {
+            <p class="field-error" role="alert">
+              <app-icon name="warn" size="sm" />
+              {{ error }}
+            </p>
+          }
 
           <p class="tz">
             Fuseau&nbsp;: Antananarivo (UTC+3)@if (gmtSchedule(); as gmt) { — soit {{ gmt }} }
@@ -378,9 +450,10 @@
       </section>
 
       @if (blockers().length) {
-        <p class="fmt-note blockers">
-          Il manque encore {{ blockers().join(', ') }}.
-        </p>
+        <div class="blockers-box" [class.is-alert]="showValidation()" role="status">
+          <app-icon name="warn" size="sm" />
+          <span>Avant d'envoyer, il manque encore : {{ blockers().join(', ') }}.</span>
+        </div>
       }
     </div>
 

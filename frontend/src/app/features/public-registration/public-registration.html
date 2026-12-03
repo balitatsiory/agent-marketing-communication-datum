@@ -30,19 +30,28 @@
       } @else if (!fiche.is_open) {
         <p class="closed">Les inscriptions à ce webinaire sont closes.</p>
       } @else {
-        <form (submit)="$event.preventDefault(); register()">
+        <form (submit)="$event.preventDefault(); register()" novalidate>
           <div class="field">
             <label for="pr-email">Adresse e-mail</label>
-            <input class="input" id="pr-email" type="email" autocomplete="email" required maxlength="255" [value]="email()" (input)="email.set($any($event.target).value)" />
+            <input class="input" id="pr-email" type="email" autocomplete="email" required maxlength="255" [class.is-invalid]="showErrors() && emailInvalid()" [value]="email()" (input)="email.set($any($event.target).value)" />
+            @if (showErrors() && emailInvalid()) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez une adresse e-mail valide.</p>
+            }
           </div>
           <div class="names">
             <div class="field">
               <label for="pr-first">Prénom</label>
-              <input class="input" id="pr-first" autocomplete="given-name" required maxlength="120" [value]="firstName()" (input)="firstName.set($any($event.target).value)" />
+              <input class="input" id="pr-first" autocomplete="given-name" required maxlength="120" [class.is-invalid]="showErrors() && !firstName().trim()" [value]="firstName()" (input)="firstName.set($any($event.target).value)" />
+              @if (showErrors() && !firstName().trim()) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez votre prénom.</p>
+              }
             </div>
             <div class="field">
               <label for="pr-last">Nom de famille</label>
-              <input class="input" id="pr-last" autocomplete="family-name" required maxlength="120" [value]="lastName()" (input)="lastName.set($any($event.target).value)" />
+              <input class="input" id="pr-last" autocomplete="family-name" required maxlength="120" [class.is-invalid]="showErrors() && !lastName().trim()" [value]="lastName()" (input)="lastName.set($any($event.target).value)" />
+              @if (showErrors() && !lastName().trim()) {
+                <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez votre nom de famille.</p>
+              }
             </div>
           </div>
           <div class="trap" aria-hidden="true">
@@ -56,12 +65,31 @@
           @if (error(); as texte) {
             <p class="failure" role="alert">{{ texte }}</p>
           }
-          <button class="btn btn-primary btn-block btn-lg" type="submit" [disabled]="!canSend()">
-            @if (sending()) {
-              <span class="spinner" aria-hidden="true"></span>
+          <div class="action-wrap is-block">
+            <button
+              class="btn btn-primary btn-block btn-lg"
+              type="submit"
+              [disabled]="sending()"
+              [class.is-disabled]="!canSend() && !sending()"
+              [attr.aria-disabled]="!canSend()"
+              [attr.aria-describedby]="!sending() && formBlockers().length ? 'pr-send-tip' : null"
+            >
+              @if (sending()) {
+                <span class="spinner" aria-hidden="true"></span>
+              }
+              S’inscrire
+            </button>
+            @if (!sending() && formBlockers().length) {
+              <div class="action-tip action-tip-up" id="pr-send-tip" role="tooltip">
+                <div class="action-tip-title">Formulaire incomplet</div>
+                <ul>
+                  @for (reason of formBlockers(); track reason) {
+                    <li>Il manque {{ reason }}</li>
+                  }
+                </ul>
+              </div>
             }
-            S’inscrire
-          </button>
+          </div>
           <p class="cap">
             Ces informations servent à organiser le webinaire. Les actualités ne sont envoyées qu’avec
             votre accord.

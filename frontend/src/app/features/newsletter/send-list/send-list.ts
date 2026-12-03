@@ -396,9 +396,12 @@ export class SendList implements OnInit {
   // Nouvel envoi
   // -------------------------------------------------------------------------
 
+  protected readonly showComposerErrors = signal(false);
+
   protected ouvrirComposer(): void {
     if (this.busy()) return;
     this.report.set(null);
+    this.showComposerErrors.set(false);
     this.oublierAudience();
     this.composer.set({
       id_mail_templates: this.publishedTemplates()[0]?.id_mail_templates ?? null,
@@ -449,21 +452,34 @@ export class SendList implements OnInit {
     this.composer.update((etat) => (etat === null ? etat : { ...etat, recipients: lignes }));
   }
 
-  protected readonly envoiValide = computed(() => {
+  protected readonly sendBlockers = computed<readonly string[]>(() => {
     const etat = this.composer();
-    return (
-      etat !== null &&
-      etat.id_mail_templates !== null &&
-      this.parsedRecipients().length > 0 &&
-      this.emptyVariables().length === 0 &&
-      (!this.needsDefaultFirstName() || etat.default_first_name.trim() !== '') &&
-      !this.audienceLoading()
-    );
+    if (etat === null) return [];
+    const manque: string[] = [];
+    if (etat.id_mail_templates === null) manque.push('un modèle publié');
+    if (this.emptyVariables().length > 0) {
+      manque.push(...this.emptyVariableLabels());
+    }
+    if (this.parsedRecipients().length === 0) manque.push('au moins un destinataire valide');
+    if (this.needsDefaultFirstName() && etat.default_first_name.trim() === '') {
+      manque.push('un prénom par défaut');
+    }
+    if (this.audienceLoading()) manque.push('la fin du chargement des inscrits');
+    return manque;
   });
 
+  protected readonly envoiValide = computed(
+    () => this.composer() !== null && this.sendBlockers().length === 0,
+  );
+
   protected async envoyer(): Promise<void> {
+    if (this.busy()) return;
     const etat = this.composer();
-    if (etat === null || etat.id_mail_templates === null || !this.envoiValide()) return;
+    if (etat === null) return;
+    if (!this.envoiValide() || etat.id_mail_templates === null) {
+      this.showComposerErrors.set(true);
+      return;
+    }
 
     this.busy.set(true);
     this.error.set(null);

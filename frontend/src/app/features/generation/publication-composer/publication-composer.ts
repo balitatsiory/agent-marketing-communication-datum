@@ -212,6 +212,7 @@ export class PublicationComposer implements OnInit {
     this.media.set([]);
     this.selectedNetworks.set(new Set());
     this.captions.set({});
+    this.touchedCaptions.set(new Set());
     this.importError.set(null);
     this.format.set(next);
   }
@@ -444,6 +445,7 @@ export class PublicationComposer implements OnInit {
    * par l'IA est produite par plateforme.
    */
   protected readonly captions = signal<Readonly<Partial<Record<SocialNetworkCode, string>>>>({});
+  protected readonly touchedCaptions = signal<ReadonlySet<SocialNetworkCode>>(new Set());
 
   protected captionFor(code: SocialNetworkCode): string {
     return this.captions()[code] ?? '';
@@ -451,6 +453,33 @@ export class PublicationComposer implements OnInit {
 
   protected setCaption(code: SocialNetworkCode, text: string): void {
     this.captions.update((current) => ({ ...current, [code]: text }));
+  }
+
+  protected markCaptionTouched(code: SocialNetworkCode): void {
+    this.touchedCaptions.update((current) => {
+      if (current.has(code)) return current;
+      const next = new Set(current);
+      next.add(code);
+      return next;
+    });
+  }
+
+  protected isCaptionTouched(code: SocialNetworkCode): boolean {
+    return this.touchedCaptions().has(code);
+  }
+
+  /** Message d'erreur sur le champ de légende d'un réseau, ou `null` si tout est bon. */
+  protected captionError(code: SocialNetworkCode, label: string): string | null {
+    const text = this.captionFor(code);
+    const limit = this.captionLimit(code);
+    if (limit !== null && text.length > limit) {
+      const excess = text.length - limit;
+      return `La légende dépasse la limite de ${limit} caractères (${excess} en trop).`;
+    }
+    if (!text.trim()) {
+      return `Rédigez une légende pour ${label}.`;
+    }
+    return null;
   }
 
   /** Longueur maximale d'une légende sur ce réseau ; `null` : pas de limite connue. */
@@ -511,10 +540,47 @@ export class PublicationComposer implements OnInit {
   protected readonly minDate = localToday();
 
   protected readonly isSummaryOpen = signal(false);
+  protected readonly showValidation = signal(false);
   protected readonly successMessage = signal<string | null>(null);
   protected readonly draftMessage = signal<string | null>(null);
 
   protected readonly canSubmit = computed(() => this.blockers().length === 0);
+
+  /** Erreur affichée sur l'étape 1 (Format) après tentative d'envoi. */
+  protected readonly formatError = computed<string | null>(() =>
+    !this.format() && this.showValidation() ? 'Choisissez un format de publication.' : null,
+  );
+
+  /** Erreur affichée sur l'étape 2 (Réseaux) dès qu'un format est choisi sans réseau. */
+  protected readonly networksError = computed<string | null>(() => {
+    if (!this.format()) return null;
+    return this.selectedNetworks().size === 0 ? 'Sélectionnez au moins un réseau.' : null;
+  });
+
+  /** Erreur affichée sur l'étape 3 (Médias) quand il manque des fichiers requis. */
+  protected readonly mediaError = computed<string | null>(() => {
+    const bounds = this.activeBounds();
+    if (!bounds || bounds.minMediaCount <= 0) return null;
+    if (!this.canUploadMedia()) {
+      return 'Joindre un fichier demande le droit « create_publications ».';
+    }
+    if (this.mediaCount() < bounds.minMediaCount) {
+      const need = bounds.minMediaCount - this.mediaCount();
+      return bounds.minMediaCount === 1
+        ? 'Ajoutez au moins 1 média pour ce format.'
+        : `Ajoutez encore ${need} média${need > 1 ? 's' : ''} (${bounds.minMediaCount} minimum pour ce format).`;
+    }
+    return null;
+  });
+
+  /** Erreur affichée sur l'étape 5 (Programmation) si la date est incomplète ou passée. */
+  protected readonly scheduleError = computed<string | null>(() => {
+    if (this.isScheduleInFuture()) return null;
+    if (this.scheduledInstant() === null) {
+      return 'Indiquez une date et une heure de publication.';
+    }
+    return "La date et l'heure programmées doivent être dans le futur.";
+  });
 
   /** Ce qui manque encore, listé sous le bouton d'envoi. */
   protected readonly blockers = computed<readonly string[]>(() => {
@@ -581,9 +647,34 @@ export class PublicationComposer implements OnInit {
   });
 
   protected openSummary(): void {
-    if (!this.canSubmit()) return;
+    if (!this.canSubmit()) {
+      this.showValidation.set(true);
+      this.scrollToFirstBlocker();
+      return;
+    }
+    this.showValidation.set(false);
     this.successMessage.set(null);
     this.isSummaryOpen.set(true);
+  }
+
+  /** Fait défiler la page jusqu'à la première étape qui bloque l'envoi. */
+  private scrollToFirstBlocker(): void {
+    const bounds = this.activeBounds();
+    let targetId: string | null = null;
+    if (!bounds) {
+      targetId = 'step-format';
+    } else if (this.selectedNetworks().size === 0) {
+      targetId = 'step-networks';
+    } else if (bounds.minMediaCount > 0 && (!this.canUploadMedia() || this.mediaCount() < bounds.minMediaCount)) {
+      targetId = 'step-media';
+    } else if (this.hasEmptyCaption() || this.hasCaptionOverLimit()) {
+      targetId = 'step-captions';
+    } else if (!this.isScheduleInFuture()) {
+      targetId = 'step-schedule';
+    }
+    if (targetId) {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   protected closeSummary(): void {

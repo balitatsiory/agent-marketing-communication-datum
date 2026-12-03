@@ -602,16 +602,28 @@
       <footer class="modal-foot">
         <button class="btn" type="button" (click)="fermerModale()">Annuler</button>
         @if (modeRaccordement() === 'manual') {
-          <button
-            class="btn btn-primary"
-            type="button"
-            [disabled]="!formulaireValide() || enCours()"
-            (click)="soumettreRaccordement()"
-          >
-            {{
-              compteAReconnecter() ? 'Enregistrer le nouveau jeton' : 'Enregistrer le compte'
-            }}
-          </button>
+          <div class="action-wrap">
+            <button
+              class="btn btn-primary"
+              type="button"
+              [disabled]="!formulaireValide() || enCours()"
+              (click)="soumettreRaccordement()"
+            >
+              {{
+                compteAReconnecter() ? 'Enregistrer le nouveau jeton' : 'Enregistrer le compte'
+              }}
+            </button>
+            @if (!enCours() && formBlockers().length) {
+              <div class="action-tip action-tip-up" role="tooltip">
+                <div class="action-tip-title">Impossible d'enregistrer</div>
+                <ul>
+                  @for (reason of formBlockers(); track reason) {
+                    <li>Il manque {{ reason }}</li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
         }
       </footer>
     </div>
