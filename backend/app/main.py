@@ -95,9 +95,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tache = asyncio.create_task(
                 boucle(SessionFactory, settings.PUBLICATION_DISPATCH_INTERVAL_SECONDS, arret)
             )
+        tache_newsletters: asyncio.Task[None] | None = None
+        if settings.NEWSLETTER_AUTOMATIC_SENDING and settings.ENVIRONMENT != "test":
+            from app.modules.newsletter.automatisation import boucle as boucle_newsletters
+
+            tache_newsletters = asyncio.create_task(
+                boucle_newsletters(SessionFactory, settings.NEWSLETTER_INTERVAL_SECONDS, arret)
+            )
         try:
             yield
         finally:
+            arret.set()
+            if tache_newsletters is not None:
+                try:
+                    await asyncio.wait_for(tache_newsletters, timeout=DELAI_ARRET_ENVOI_SECONDES)
+                except TimeoutError:
+                    logger.warning("Un envoi de newsletter n'a pas fini à l'arrêt du serveur.")
+                except Exception:
+                    logger.exception("L'envoi des newsletters s'est arrêté en erreur.")
             if tache is not None:
                 # On laisse finir l'envoi en cours plutôt que de l'interrompre : un envoi
                 # coupé après l'acceptation par le réseau ne serait pas enregistré.

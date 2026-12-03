@@ -10,7 +10,7 @@ import { durationLabel, longSchedule } from '../webinars/webinar-format';
  * Formulaire public d'inscription — `/inscription/:slug`.
  *
  * Seule page de l'application ouverte sans session : adresse e-mail, prénom,
- * nom de famille, et l'accord pour les newsletters, jamais coché d'avance.
+ * nom de famille, et l'accord pour les actualités, jamais coché d'avance.
  */
 @Component({
   selector: 'app-public-registration',
@@ -34,6 +34,8 @@ export class PublicRegistration implements OnInit {
   protected readonly firstName = signal('');
   protected readonly lastName = signal('');
   protected readonly consent = signal(false);
+  /** Réactive les e-mails d'une adresse désabonnée. */
+  protected readonly resubscribe = signal(false);
   /** Champ leurre : invisible, il ne se remplit que par un robot. */
   protected readonly website = signal('');
 
@@ -91,6 +93,7 @@ export class PublicRegistration implements OnInit {
         last_name: this.lastName().trim(),
         has_newsletter_consent: this.consent(),
         website: this.website(),
+        resubscribe: this.resubscribe(),
       });
       this.done.set(reponse.message);
     } catch (erreur) {

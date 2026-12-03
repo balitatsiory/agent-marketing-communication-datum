@@ -293,3 +293,11 @@
   color: var(--muted);
   max-width: 52ch;
 }
+
+.reminders-row {
+  display: flex;
+  gap: 8px;
+}
+.reminders-row .input {
+  flex: 1;
+}

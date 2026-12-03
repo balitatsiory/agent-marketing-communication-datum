@@ -62,6 +62,10 @@
             <input type="checkbox" [checked]="consent()" (change)="consent.set($any($event.target).checked)" />
             J’accepte de recevoir les actualités de Datum Academy par e-mail.
           </label>
+          <label class="check">
+            <input type="checkbox" [checked]="resubscribe()" (change)="resubscribe.set($any($event.target).checked)" />
+            Je m’étais désabonné : envoyez-moi un lien pour recevoir à nouveau vos e-mails.
+          </label>
           @if (error(); as texte) {
             <p class="failure" role="alert">{{ texte }}</p>
           }
@@ -91,8 +95,8 @@
             }
           </div>
           <p class="cap">
-            Ces informations servent à organiser le webinaire. Les actualités ne sont envoyées qu’avec
-            votre accord.
+            En vous inscrivant, vous recevrez par e-mail les messages de ce webinaire : confirmation,
+            rappels, changements, compte rendu et rediffusion. Chacun permet de vous désabonner.
           </p>
         </form>
       }

@@ -81,9 +81,8 @@ class TestRendu:
                 corps, standard["subject"], standard["preheader"], VALEURS_EXEMPLE
             )
             restantes = re.findall(r"\{\{\s*([a-z0-9_]+)\s*\}\}", rendu)
-            # `lien_desinscription` vit dans le pied légal, resté en commentaire
-            # tant que ces courriels sont transactionnels.
-            assert restantes == ["lien_desinscription"], standard["fichier"]
+            assert restantes == [], standard["fichier"]
+            assert "Se d&eacute;sabonner" in rendu
             assert "Datum Academy" in rendu
             assert "logo-datum-blanc" in rendu
 

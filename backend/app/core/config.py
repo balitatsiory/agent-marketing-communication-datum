@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # --- interface web ---
     # Liste d'origines séparées par des virgules ; voir la propriété cors_origins.
     CORS_ORIGINS: str = ""
+    # Adresse de l'application telle qu'un destinataire d'e-mail l'ouvre : les liens de
+    # désinscription la reprennent. En production, ce doit être une adresse publique.
+    PUBLIC_APP_URL: str = "http://localhost:4200"
 
     # --- connecteurs Meta (facultatifs : servent à appeler /debug_token) ---
     META_APP_ID: str = ""
@@ -52,6 +55,15 @@ class Settings(BaseSettings):
     # approuvées dont l'heure est venue.
     PUBLICATION_SENDING_ENABLED: bool = False
     PUBLICATION_DISPATCH_INTERVAL_SECONDS: int = 60
+
+    # --- newsletters ---
+    # Désactivé par défaut : sans cela, ni envoi programmé, ni rappel, ni nouvel essai, ni
+    # confirmation d'inscription. Un envoi demandé à la main part toujours.
+    NEWSLETTER_AUTOMATIC_SENDING: bool = False
+    NEWSLETTER_INTERVAL_SECONDS: int = 60
+    # Simulation : les messages sont écrits dans un dossier au lieu de partir.
+    NEWSLETTER_SIMULATION: bool = False
+    NEWSLETTER_SIMULATION_DIR: str = "var/courriels"
 
     # --- connecteur Zoom ---
     # Les identifiants des comptes vivent en base, chiffrés. Ces deux adresses

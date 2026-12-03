@@ -16,6 +16,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     SmallInteger,
@@ -29,7 +30,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.modules.newsletter.constants import TEMPLATE_STATUSES
 
 
 class MailCategory(Base):
@@ -102,14 +102,10 @@ class NewsletterSendStatus(Base):
 
 
 class MailTemplate(Base):
-    """Un modèle de courriel : son objet et son corps, insérés dans la coquille commune."""
+    """Un modèle : son nom et sa catégorie. Le texte vit dans ses versions (N1)."""
 
     __tablename__ = "mail_templates"
     __table_args__ = (
-        CheckConstraint(
-            "status IN ('" + "', '".join(TEMPLATE_STATUSES) + "')",
-            name="status",
-        ),
         Index(
             "uq_mail_templates_name",
             "name",
@@ -135,32 +131,6 @@ class MailTemplate(Base):
         comment="Categorie du modele. Les envois en heritent.",
     )
     name: Mapped[str] = mapped_column(String(160), comment="Nom du modele dans la liste.")
-    subject: Mapped[str] = mapped_column(
-        String(200), comment="Objet du message, variables comprises."
-    )
-    preheader: Mapped[str | None] = mapped_column(
-        String(255), comment="Premiere ligne visible dans la liste de la boite de reception."
-    )
-    body_html: Mapped[str] = mapped_column(
-        Text,
-        comment=(
-            "Corps du message, insere dans la coquille commune (banniere et "
-            "signature). Les variables s'y ecrivent entre doubles accolades."
-        ),
-    )
-    variables_json: Mapped[list[str] | None] = mapped_column(
-        JSONB, comment="Variables attendues par le modele, sans les accolades."
-    )
-    status: Mapped[str] = mapped_column(
-        String(20),
-        server_default="draft",
-        comment="draft (non proposable a l'envoi) | published.",
-    )
-    version_label: Mapped[str] = mapped_column(
-        String(20),
-        server_default="v1",
-        comment="Version courante, recopiee sur chaque envoi produit.",
-    )
     is_standard: Mapped[bool] = mapped_column(
         Boolean,
         server_default=func.false(),
@@ -189,12 +159,18 @@ class MailTemplate(Base):
 
 
 class MailTemplateVersion(Base):
-    """Une version enregistrée d'un modèle. Historique en ajout seul."""
+    """Une version d'un modèle. Elle ne se modifie pas : seule sa mise en service change."""
 
     __tablename__ = "mail_template_versions"
     __table_args__ = (
         UniqueConstraint(
-            "id_mail_templates", "label", name="uq_mail_template_versions_id_mail_templates"
+            "id_mail_templates", "version_number", name="uq_mail_template_versions_numero"
+        ),
+        Index(
+            "uq_mail_template_versions_en_service",
+            "id_mail_templates",
+            unique=True,
+            postgresql_where=text("is_in_service"),
         ),
         {
             "comment": (
@@ -215,12 +191,14 @@ class MailTemplateVersion(Base):
         ),
         comment="Modele concerne. Ses versions disparaissent avec lui.",
     )
-    label: Mapped[str] = mapped_column(String(20), comment="Nom de la version (v1, v2...).")
-    subject: Mapped[str] = mapped_column(String(200), comment="Objet, tel qu'a cette date.")
-    preheader: Mapped[str | None] = mapped_column(
-        String(255), comment="Pre-entete, tel qu'a cette date."
+    version_number: Mapped[int] = mapped_column(
+        SmallInteger, comment="Numero de la version, a partir de 1."
     )
-    body_html: Mapped[str] = mapped_column(Text, comment="Corps, tel qu'a cette date.")
+    is_in_service: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=func.false(),
+        comment="Version envoyee. Une seule par modele.",
+    )
     change_note: Mapped[str | None] = mapped_column(
         Text, comment="Ce que cette version a change, saisi par l'auteur."
     )
@@ -233,6 +211,77 @@ class MailTemplateVersion(Base):
     )
 
 
+class MailTemplateVersionText(Base):
+    """Le texte d'une version dans une langue. En ajout seul."""
+
+    __tablename__ = "mail_template_version_texts"
+    __table_args__ = (
+        UniqueConstraint(
+            "id_mail_template_versions",
+            "id_languages",
+            name="uq_mail_template_version_texts_version_langue",
+        ),
+        {"comment": "Texte d'une version de modele, par langue. En ajout seul."},
+    )
+
+    id_mail_template_version_texts: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_mail_template_versions: Mapped[int] = mapped_column(
+        ForeignKey(
+            "mail_template_versions.id_mail_template_versions",
+            name="fk_mail_template_version_texts_version",
+        ),
+        comment="Version.",
+    )
+    id_languages: Mapped[int] = mapped_column(
+        ForeignKey("languages.id_languages", name="fk_mail_template_version_texts_language"),
+        comment="Langue du texte.",
+    )
+    subject: Mapped[str] = mapped_column(String(200), comment="Objet du message.")
+    preheader: Mapped[str | None] = mapped_column(String(255), comment="Pre-entete.")
+    body_html: Mapped[str] = mapped_column(Text, comment="Corps, sans la coquille.")
+
+
+class NewsletterReminderSchedule(Base):
+    """Un délai de rappel porté par un modèle de rappel (N2, D28)."""
+
+    __tablename__ = "newsletter_reminder_schedules"
+    __table_args__ = (
+        UniqueConstraint(
+            "id_mail_templates",
+            "minutes_before_send",
+            name="uq_newsletter_reminder_schedules_delai",
+        ),
+        CheckConstraint("minutes_before_send > 0", name="delai"),
+        {"comment": "Delais de rappel avant la seance, par modele de rappel."},
+    )
+
+    id_newsletter_reminder_schedules: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_mail_templates: Mapped[int] = mapped_column(
+        ForeignKey(
+            "mail_templates.id_mail_templates", name="fk_newsletter_reminder_schedules_template"
+        ),
+        comment="Modele de rappel.",
+    )
+    minutes_before_send: Mapped[int] = mapped_column(
+        Integer, comment="Minutes avant le debut de la seance."
+    )
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Delai actif."
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), comment="Date de creation (UTC)."
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        comment="Date de derniere modification (UTC).",
+    )
+
+
 class NewsletterSend(Base):
     """Un envoi : le message parti, le compte qui l'a expédié, ses cumuls."""
 
@@ -240,6 +289,13 @@ class NewsletterSend(Base):
     __table_args__ = (
         CheckConstraint("delivered_count <= recipient_count", name="delivered_count"),
         Index("ix_newsletter_sends_id_email_accounts", "id_email_accounts"),
+        Index("ix_newsletter_sends_webinaire", "id_webinars"),
+        Index(
+            "uq_newsletter_sends_confirmation",
+            "id_webinars",
+            unique=True,
+            postgresql_where=text("is_registration_confirmation"),
+        ),
         {
             "comment": (
                 "Un envoi de newsletter : le message parti, le compte qui l'a expedie "
@@ -284,6 +340,49 @@ class NewsletterSend(Base):
     )
     event_title: Mapped[str | None] = mapped_column(
         String(200), comment="Evenement auquel l'envoi se rattache."
+    )
+    id_webinars: Mapped[int | None] = mapped_column(
+        ForeignKey("webinars.id_webinars", name="fk_newsletter_sends_webinar"),
+        comment="Webinaire concerne. Vide pour un envoi libre (D11).",
+    )
+    id_mail_template_versions: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "mail_template_versions.id_mail_template_versions",
+            name="fk_newsletter_sends_version",
+        ),
+        comment="Version employee, prise a l'envoi (figee pour une confirmation).",
+    )
+    id_publications: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "publications.id_publications",
+            name="fk_newsletter_sends_publication",
+            ondelete="SET NULL",
+        ),
+        comment="Publication jointe a un compte rendu ou une rediffusion (facultative).",
+    )
+    id_newsletter_reminder_schedules: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "newsletter_reminder_schedules.id_newsletter_reminder_schedules",
+            name="fk_newsletter_sends_reminder",
+            ondelete="SET NULL",
+        ),
+        comment="Delai suivi par un rappel automatique.",
+    )
+    is_manual: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Declenche par une personne."
+    )
+    is_registration_confirmation: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=func.false(),
+        comment="Lot ouvert des confirmations d'inscription d'un webinaire.",
+    )
+    is_webinar_audience: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=func.false(),
+        comment="Destinataires pris parmi les inscrits au moment de l'envoi.",
+    )
+    variables_json: Mapped[dict[str, str] | None] = mapped_column(
+        JSONB, comment="Valeurs saisies, gardees pour un envoi programme."
     )
     template_name_denormalized: Mapped[str] = mapped_column(
         String(160),
@@ -371,6 +470,91 @@ class NewsletterSendRecipient(Base):
     sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="Moment de la tentative pour cette adresse (UTC)."
     )
+    id_webinar_registrations: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "webinar_registrations.id_webinar_registrations",
+            name="fk_newsletter_send_recipients_registration",
+            ondelete="SET NULL",
+        ),
+        comment="Inscription visee. Vide pour une adresse saisie.",
+    )
+    attempts: Mapped[int] = mapped_column(
+        SmallInteger, server_default=text("0"), comment="Nombre d'essais."
+    )
+    is_rejected: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=func.false(),
+        comment="Abandonne apres le dernier essai.",
+    )
+    retry_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Prochain essai automatique (UTC)."
+    )
+    sending_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Depart en cours : aucun autre envoi de ce message avant cette date.",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), comment="Date de creation (UTC)."
     )
+
+
+class NewsletterUnsubscription(Base):
+    """Une adresse qui ne reçoit plus rien (N0). Elle est gardée en empreinte."""
+
+    __tablename__ = "newsletter_unsubscriptions"
+    __table_args__ = (
+        UniqueConstraint("email_fingerprint", name="uq_newsletter_unsubscriptions_empreinte"),
+        {"comment": "Adresses qui ne recoivent plus aucun message, en empreinte."},
+    )
+
+    id_newsletter_unsubscriptions: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    email_fingerprint: Mapped[str] = mapped_column(
+        String(64), comment="Empreinte a cle de l'adresse. L'adresse n'est pas gardee."
+    )
+    unsubscribed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), comment="Derniere desinscription (UTC)."
+    )
+    resubscribed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Reabonnement demande (UTC). Vide : l'adresse est desabonnee.",
+    )
+    resubscribe_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Dernier lien de reabonnement envoye (UTC)."
+    )
+
+
+class NewsletterSendHistory(Base):
+    """Journal d'un envoi : une ligne par changement de statut. En ajout seul."""
+
+    __tablename__ = "history_newsletter_sends"
+    __table_args__ = (
+        Index("ix_history_newsletter_sends_envoi", "id_newsletter_sends"),
+        {"comment": "Journal des envois : une ligne par changement de statut. En ajout seul."},
+    )
+
+    id_history_newsletter_sends: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_newsletter_sends: Mapped[int] = mapped_column(
+        ForeignKey(
+            "newsletter_sends.id_newsletter_sends", name="fk_history_newsletter_sends_send"
+        ),
+        comment="Envoi.",
+    )
+    id_newsletter_send_statuses: Mapped[int] = mapped_column(
+        ForeignKey(
+            "newsletter_send_statuses.id_newsletter_send_statuses",
+            name="fk_history_newsletter_sends_status",
+        ),
+        comment="Statut obtenu.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), comment="Date du changement (UTC)."
+    )
+    id_users_changed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id_users", name="fk_history_newsletter_sends_user"),
+        comment="Auteur. Vide : le serveur.",
+    )
+    commentaires_users: Mapped[str | None] = mapped_column(Text, comment="Motif ou precision.")

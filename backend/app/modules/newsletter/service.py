@@ -1,4 +1,6 @@
-"""Règles métier du module Newsletter : modèles de mail et envois.
+"""Modèles de mail (versions et langues) et lecture des envois.
+
+La création et le départ des envois sont dans `envois.py`.
 
 Deux principes tiennent ce fichier :
 
@@ -11,14 +13,14 @@ Deux principes tiennent ce fichier :
 """
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from email.headerregistry import Address
-from email.message import EmailMessage
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.pagination import Page, PageParams
@@ -26,11 +28,15 @@ from app.modules.email_accounts import service as comptes_envoi
 from app.modules.email_accounts.schemas import EmailAccountRead
 from app.modules.newsletter import renderer
 from app.modules.newsletter.constants import (
-    DESTINATAIRES_MAX,
+    CATEGORY_REMINDER,
     MODELES_STANDARDS,
+    SEND_STATUS_CANCELLED,
     SEND_STATUS_FAILED,
+    SEND_STATUS_IN_PROGRESS,
     SEND_STATUS_PARTIAL,
+    SEND_STATUS_SCHEDULED,
     SEND_STATUS_SENT,
+    TEMPLATE_STATUS_DRAFT,
     TEMPLATE_STATUS_PUBLISHED,
     VALEURS_EXEMPLE,
     VARIABLE_PRENOM,
@@ -40,7 +46,10 @@ from app.modules.newsletter.models import (
     MailCategory,
     MailTemplate,
     MailTemplateVersion,
+    MailTemplateVersionText,
+    NewsletterReminderSchedule,
     NewsletterSend,
+    NewsletterSendHistory,
     NewsletterSendRecipient,
     NewsletterSendStatus,
 )
@@ -52,13 +61,14 @@ from app.modules.newsletter.schemas import (
     MailTemplateRead,
     MailTemplateUpdate,
     MailTemplateVersionRead,
-    NewsletterSendCreate,
     NewsletterSendDetailRead,
+    NewsletterSendHistoryRead,
     NewsletterSendRead,
     NewsletterSendRecipientRead,
     NewsletterStatsRead,
     SendStatusRead,
 )
+from app.modules.referentials.models import Language
 from app.modules.users.models import User
 from app.modules.webinars.models import Webinar
 
@@ -109,14 +119,90 @@ async def _statut_par_code(session: AsyncSession, code: str) -> NewsletterSendSt
 # Modèles de mail
 # ---------------------------------------------------------------------------
 
+LANGUE_PAR_DEFAUT = "fr"
+# D28 : la veille et une heure avant.
+RAPPELS_PAR_DEFAUT = (1440, 60)
 
-def variables_a_renseigner(modele: MailTemplate) -> list[str]:
-    """Variables à renseigner pour envoyer ce modèle.
+
+@dataclass
+class Version:
+    """Une version d'un modèle et ses textes, par code de langue."""
+
+    ligne: MailTemplateVersion
+    textes: dict[str, MailTemplateVersionText]
+
+    @property
+    def numero(self) -> int:
+        return self.ligne.version_number
+
+    def texte(self, langue: str | None = None) -> MailTemplateVersionText:
+        """Le texte dans la langue demandée, sinon en français (toujours présent)."""
+        return self.textes.get(langue or LANGUE_PAR_DEFAUT) or self.textes[LANGUE_PAR_DEFAUT]
+
+
+async def versions_de(
+    session: AsyncSession, identifiants: list[int], utiles: bool = False
+) -> dict[int, list[Version]]:
+    """Les versions de ces modèles, de la première à la dernière.
+
+    Args:
+        utiles: seulement la dernière et celle en service, ce qu'affiche une liste. L'historique
+            complet ne se charge que pour qui le demande.
+    """
+    if not identifiants:
+        return {}
+    requete = (
+        select(MailTemplateVersion, MailTemplateVersionText, Language.code)
+        .join(
+            MailTemplateVersionText,
+            MailTemplateVersionText.id_mail_template_versions
+            == MailTemplateVersion.id_mail_template_versions,
+        )
+        .join(Language, Language.id_languages == MailTemplateVersionText.id_languages)
+        .where(MailTemplateVersion.id_mail_templates.in_(identifiants))
+        .order_by(MailTemplateVersion.version_number)
+        .execution_options(populate_existing=True)
+    )
+    if utiles:
+        requete = requete.where(
+            MailTemplateVersion.is_in_service.is_(True)
+            | (MailTemplateVersion.version_number == _dernier_numero())
+        )
+    lignes = (await session.execute(requete)).all()
+    par_version: dict[int, Version] = {}
+    resultat: dict[int, list[Version]] = {}
+    for ligne, texte, langue in lignes:
+        version = par_version.get(ligne.id_mail_template_versions)
+        if version is None:
+            version = Version(ligne, {})
+            par_version[ligne.id_mail_template_versions] = version
+            resultat.setdefault(ligne.id_mail_templates, []).append(version)
+        version.textes[langue] = texte
+    return resultat
+
+
+def _dernier_numero() -> Any:
+    """Le numéro de la dernière version du modèle de la ligne courante."""
+    autre = aliased(MailTemplateVersion)
+    return (
+        select(func.max(autre.version_number))
+        .where(autre.id_mail_templates == MailTemplateVersion.id_mail_templates)
+        .correlate(MailTemplateVersion)
+        .scalar_subquery()
+    )
+
+
+def en_service(versions: list[Version]) -> Version | None:
+    return next((v for v in versions if v.ligne.is_in_service), None)
+
+
+def variables_a_renseigner(texte: MailTemplateVersionText) -> list[str]:
+    """Variables à renseigner pour envoyer ce texte.
 
     Celles de l'objet, du pré-entête et du corps, sans celles que l'application fournit
     (la coquille) ni le prénom, qui vient du nom de chaque destinataire.
     """
-    cites = renderer.variables_de(modele.subject, modele.preheader or "", modele.body_html)
+    cites = renderer.variables_de(texte.subject, texte.preheader or "", texte.body_html)
     return [n for n in cites if n not in VARIABLES_COQUILLE and n != VARIABLE_PRENOM]
 
 
@@ -190,21 +276,42 @@ async def variables_depuis_webinaire(session: AsyncSession, id_webinars: int) ->
 
 
 def _modele_to_read(
-    modele: MailTemplate, categorie: MailCategory, auteur: User | None, usages: int
+    modele: MailTemplate,
+    categorie: MailCategory,
+    auteur: User | None,
+    usages: int,
+    versions: list[Version],
+    rappels: list[int],
+    langue: str = LANGUE_PAR_DEFAUT,
 ) -> MailTemplateRead:
+    derniere = versions[-1]
+    service = en_service(versions)
+    reference = service or derniere
+    texte = derniere.texte(langue)
     return MailTemplateRead(
         id_mail_templates=modele.id_mail_templates,
         category_code=categorie.code,
         category_label=categorie.label,
         category_note=categorie.note,
         name=modele.name,
-        subject=modele.subject,
-        preheader=modele.preheader,
-        body_html=modele.body_html,
-        variables=list(modele.variables_json or []),
-        variables_to_fill=variables_a_renseigner(modele),
-        status=modele.status,  # type: ignore[arg-type]
-        version_label=modele.version_label,
+        subject=texte.subject,
+        preheader=texte.preheader,
+        body_html=texte.body_html,
+        variables=renderer.variables_de(texte.subject, texte.body_html),
+        variables_to_fill=variables_a_renseigner(reference.texte()),
+        uses_first_name=VARIABLE_PRENOM
+        in renderer.variables_de(
+            reference.texte().subject,
+            reference.texte().preheader or "",
+            reference.texte().body_html,
+        ),
+        status="published" if service else "draft",
+        version_label=f"v{reference.numero}",
+        latest_version=derniere.numero,
+        in_service_version=service.numero if service else None,
+        language=langue if langue in derniere.textes else LANGUE_PAR_DEFAUT,
+        languages=sorted(derniere.textes),
+        reminder_minutes=rappels,
         is_standard=modele.is_standard,
         usage_count=usages,
         created_by_name=auteur.nom_affiche if auteur is not None else None,
@@ -225,7 +332,22 @@ async def _usages_par_modele(session: AsyncSession) -> dict[int, int]:
     return {int(id_modele): int(nombre) for id_modele, nombre in lignes if id_modele is not None}
 
 
-async def _charger_modele(
+async def _rappels_par_modele(session: AsyncSession) -> dict[int, list[int]]:
+    lignes = await session.execute(
+        select(
+            NewsletterReminderSchedule.id_mail_templates,
+            NewsletterReminderSchedule.minutes_before_send,
+        )
+        .where(NewsletterReminderSchedule.is_enabled.is_(True))
+        .order_by(NewsletterReminderSchedule.minutes_before_send.desc())
+    )
+    resultat: dict[int, list[int]] = {}
+    for identifiant, minutes in lignes.all():
+        resultat.setdefault(identifiant, []).append(minutes)
+    return resultat
+
+
+async def charger_modele(
     session: AsyncSession, id_mail_templates: int
 ) -> tuple[MailTemplate, MailCategory, User | None]:
     ligne = (
@@ -245,6 +367,25 @@ async def _charger_modele(
     return modele, categorie, auteur
 
 
+async def _fiche_modele(
+    session: AsyncSession, id_mail_templates: int, langue: str = LANGUE_PAR_DEFAUT
+) -> MailTemplateRead:
+    modele, categorie, auteur = await charger_modele(session, id_mail_templates)
+    await session.refresh(modele)
+    usages = await _usages_par_modele(session)
+    versions = await versions_de(session, [id_mail_templates], utiles=True)
+    rappels = await _rappels_par_modele(session)
+    return _modele_to_read(
+        modele,
+        categorie,
+        auteur,
+        usages.get(id_mail_templates, 0),
+        versions[id_mail_templates],
+        rappels.get(id_mail_templates, []),
+        langue,
+    )
+
+
 async def lister_modeles(
     session: AsyncSession,
     params: PageParams,
@@ -257,12 +398,36 @@ async def lister_modeles(
     if category_code:
         conditions.append(MailCategory.code == category_code)
     if status:
-        conditions.append(MailTemplate.status == status)
+        en_service_existe = exists().where(
+            MailTemplateVersion.id_mail_templates == MailTemplate.id_mail_templates,
+            MailTemplateVersion.is_in_service.is_(True),
+        )
+        if status == TEMPLATE_STATUS_PUBLISHED:
+            conditions.append(en_service_existe)
+        elif status == TEMPLATE_STATUS_DRAFT:
+            conditions.append(~en_service_existe)
+        else:
+            conditions.append(false())
     if recherche:
         motif = f"%{recherche.strip().lower()}%"
-        conditions.append(
-            func.lower(MailTemplate.name).like(motif) | func.lower(MailTemplate.subject).like(motif)
+        # Le sujet affiché dans la liste : dernière version, en français.
+        objet = exists(
+            select(MailTemplateVersion.id_mail_template_versions)
+            .join(
+                MailTemplateVersionText,
+                MailTemplateVersionText.id_mail_template_versions
+                == MailTemplateVersion.id_mail_template_versions,
+            )
+            .join(Language, Language.id_languages == MailTemplateVersionText.id_languages)
+            .where(
+                MailTemplateVersion.id_mail_templates == MailTemplate.id_mail_templates,
+                MailTemplateVersion.version_number == _dernier_numero(),
+                Language.code == LANGUE_PAR_DEFAUT,
+                func.lower(MailTemplateVersionText.subject).like(motif),
+            )
+            .correlate(MailTemplate)
         )
+        conditions.append(func.lower(MailTemplate.name).like(motif) | objet)
 
     base = (
         select(MailTemplate, MailCategory, User)
@@ -287,17 +452,28 @@ async def lister_modeles(
         )
     ).all()
     usages = await _usages_par_modele(session)
+    versions = await versions_de(
+        session, [m.id_mail_templates for m, _, _ in lignes], utiles=True
+    )
+    rappels = await _rappels_par_modele(session)
     items = [
-        _modele_to_read(modele, categorie, auteur, usages.get(modele.id_mail_templates, 0))
+        _modele_to_read(
+            modele,
+            categorie,
+            auteur,
+            usages.get(modele.id_mail_templates, 0),
+            versions[modele.id_mail_templates],
+            rappels.get(modele.id_mail_templates, []),
+        )
         for modele, categorie, auteur in lignes
     ]
     return Page.build(items, int(total), params)
 
 
-async def obtenir_modele(session: AsyncSession, id_mail_templates: int) -> MailTemplateRead:
-    modele, categorie, auteur = await _charger_modele(session, id_mail_templates)
-    usages = await _usages_par_modele(session)
-    return _modele_to_read(modele, categorie, auteur, usages.get(id_mail_templates, 0))
+async def obtenir_modele(
+    session: AsyncSession, id_mail_templates: int, langue: str = LANGUE_PAR_DEFAUT
+) -> MailTemplateRead:
+    return await _fiche_modele(session, id_mail_templates, langue)
 
 
 async def _refuser_nom_pris(session: AsyncSession, nom: str, sauf: int | None = None) -> None:
@@ -310,10 +486,83 @@ async def _refuser_nom_pris(session: AsyncSession, nom: str, sauf: int | None = 
         raise ConflictError(f"Un modèle porte déjà le nom « {nom} ».")
 
 
+async def _langues(session: AsyncSession, toutes: bool = False) -> dict[str, int]:
+    requete = select(Language.code, Language.id_languages)
+    if not toutes:
+        requete = requete.where(Language.is_enabled.is_(True))
+    lignes = await session.execute(requete)
+    return dict(lignes.all())
+
+
+async def _ajouter_version(
+    session: AsyncSession,
+    id_mail_templates: int,
+    numero: int,
+    textes: dict[str, tuple[str, str | None, str]],
+    note: str | None,
+    par: User,
+) -> MailTemplateVersion:
+    """Dépose une nouvelle version, hors service. Elle ne se modifiera plus."""
+    version = MailTemplateVersion(
+        id_mail_templates=id_mail_templates,
+        version_number=numero,
+        is_in_service=False,
+        change_note=note,
+        id_users_created_by=par.id_users,
+    )
+    session.add(version)
+    await session.flush()
+    # Toutes les langues : une langue désactivée garde ses textes d'une version à l'autre.
+    langues = await _langues(session, toutes=True)
+    for code, (objet, preheader, corps) in textes.items():
+        session.add(
+            MailTemplateVersionText(
+                id_mail_template_versions=version.id_mail_template_versions,
+                id_languages=langues[code],
+                subject=objet,
+                preheader=preheader,
+                body_html=corps,
+            )
+        )
+    await session.flush()
+    return version
+
+
+async def _verrouiller_modele(session: AsyncSession, id_mail_templates: int) -> None:
+    """Une écriture à la fois par modèle : numéros de version et mise en service."""
+    await session.execute(
+        select(MailTemplate.id_mail_templates)
+        .where(MailTemplate.id_mail_templates == id_mail_templates)
+        .with_for_update(key_share=True)
+    )
+
+
+async def _mettre_en_service(
+    session: AsyncSession, id_mail_templates: int, numero: int | None
+) -> None:
+    """Met la version `numero` en service, ou aucune."""
+    lignes = (
+        await session.execute(
+            select(MailTemplateVersion).where(
+                MailTemplateVersion.id_mail_templates == id_mail_templates
+            )
+        )
+    ).scalars().all()
+    # On retire d'abord : l'index n'accepte qu'une version en service à la fois.
+    for ligne in lignes:
+        if ligne.is_in_service and ligne.version_number != numero:
+            ligne.is_in_service = False
+    await session.flush()
+    for ligne in lignes:
+        if ligne.version_number == numero:
+            ligne.is_in_service = True
+    await session.flush()
+
+
 async def creer_modele(
     session: AsyncSession, donnees: MailTemplateCreate, par: User
 ) -> MailTemplateRead:
-    """Enregistre un modèle et sa première version."""
+    """Enregistre un modèle et sa première version, en français."""
     categorie = await _categorie_par_code(session, donnees.category_code)
     nom = donnees.name.strip()
     await _refuser_nom_pris(session, nom)
@@ -321,98 +570,145 @@ async def creer_modele(
     modele = MailTemplate(
         id_mail_categories=categorie.id_mail_categories,
         name=nom,
-        subject=donnees.subject.strip(),
-        preheader=(donnees.preheader or "").strip() or None,
-        body_html=donnees.body_html,
-        variables_json=renderer.variables_de(donnees.subject, donnees.body_html),
-        status=donnees.status,
-        version_label="v1",
         id_users_created_by=par.id_users,
         id_users_changed_by=par.id_users,
     )
     session.add(modele)
     await session.flush()
-    _ajouter_version(session, modele, "Création du modèle.", par)
-    await session.commit()
-    await session.refresh(modele)
-    logger.info("Modèle de mail %s créé", modele.id_mail_templates)
-    return _modele_to_read(modele, categorie, par, 0)
-
-
-def _ajouter_version(
-    session: AsyncSession, modele: MailTemplate, note: str | None, par: User
-) -> None:
-    """Dépose l'état COURANT du modèle dans l'historique.
-
-    L'historique est en ajout seul : une version déposée ne se corrige pas,
-    elle se remplace par la suivante.
-    """
-    session.add(
-        MailTemplateVersion(
-            id_mail_templates=modele.id_mail_templates,
-            label=modele.version_label,
-            subject=modele.subject,
-            preheader=modele.preheader,
-            body_html=modele.body_html,
-            change_note=note,
-            id_users_created_by=par.id_users,
-        )
+    texte = (donnees.subject.strip(), (donnees.preheader or "").strip() or None, donnees.body_html)
+    await _ajouter_version(
+        session, modele.id_mail_templates, 1, {LANGUE_PAR_DEFAUT: texte}, "Création du modèle.", par
     )
-
-
-def _version_suivante(courante: str) -> str:
-    """v1 → v2. Une étiquette illisible repart de v2 plutôt que d'échouer."""
-    if courante.startswith("v") and courante[1:].isdigit():
-        return f"v{int(courante[1:]) + 1}"
-    return "v2"
+    if donnees.status == TEMPLATE_STATUS_PUBLISHED:
+        await _mettre_en_service(session, modele.id_mail_templates, 1)
+    if categorie.code == CATEGORY_REMINDER:
+        await _poser_rappels(session, modele.id_mail_templates, list(RAPPELS_PAR_DEFAUT))
+    await session.commit()
+    logger.info("Modèle de mail %s créé", modele.id_mail_templates)
+    return await _fiche_modele(session, modele.id_mail_templates)
 
 
 async def modifier_modele(
     session: AsyncSession, id_mail_templates: int, donnees: MailTemplateUpdate, par: User
 ) -> MailTemplateRead:
-    """Modifie un modèle. L'état précédent part dans l'historique des versions."""
-    modele, categorie, auteur = await _charger_modele(session, id_mail_templates)
-    champs = donnees.model_dump(exclude_unset=True)
+    """Modifie un modèle.
 
-    contenu_change = bool({"subject", "preheader", "body_html"} & champs.keys())
+    Un changement de texte crée une version **hors service** : ce qui part ne change qu'à la
+    mise en service. `status` « published » met la dernière version en service, « draft » n'en
+    laisse aucune.
+    """
+    await _verrouiller_modele(session, id_mail_templates)
+    modele, categorie, _ = await charger_modele(session, id_mail_templates)
+    champs = donnees.model_dump(exclude_unset=True)
+    langue = donnees.language_code
 
     if champs.get("category_code"):
         categorie = await _categorie_par_code(session, str(champs["category_code"]))
         modele.id_mail_categories = categorie.id_mail_categories
     if champs.get("name"):
         modele.name = str(champs["name"]).strip()
-    if champs.get("subject"):
-        modele.subject = str(champs["subject"]).strip()
-    if "preheader" in champs:
-        modele.preheader = (str(champs["preheader"] or "")).strip() or None
-    if champs.get("body_html"):
-        modele.body_html = str(champs["body_html"])
-    if champs.get("status"):
-        modele.status = str(champs["status"])
-
-    modele.variables_json = renderer.variables_de(modele.subject, modele.body_html)
+        with session.no_autoflush:
+            await _refuser_nom_pris(session, modele.name, sauf=id_mail_templates)
     modele.id_users_changed_by = par.id_users
 
-    # Une version porte l'etat qu'elle a RENDU VIVANT : on incremente d'abord,
-    # puis on enregistre le nouveau contenu sous la nouvelle etiquette. Deposer
-    # l'etat precedent donnerait deux lignes « v1 », que l'unicite refuse.
-    if contenu_change:
-        modele.version_label = _version_suivante(modele.version_label)
-        _ajouter_version(session, modele, donnees.change_note, par)
+    derniere = (await versions_de(session, [id_mail_templates]))[id_mail_templates][-1]
+    numero = derniere.numero
+    if {"subject", "preheader", "body_html"} & champs.keys():
+        if langue not in await _langues(session):
+            raise ApiError("language_unknown", f"Langue inconnue : « {langue} ».", 422)
+        ancien = derniere.textes.get(langue)
+        if ancien is None and not (champs.get("subject") and champs.get("body_html")):
+            raise ApiError(
+                "translation_incomplete",
+                "Une nouvelle langue demande au moins l'objet et le corps.",
+                422,
+            )
+        objet = str(champs.get("subject") or (ancien.subject if ancien else "")).strip()
+        preheader = (
+            (str(champs["preheader"] or "")).strip() or None
+            if "preheader" in champs
+            else (ancien.preheader if ancien else None)
+        )
+        corps = str(champs.get("body_html") or (ancien.body_html if ancien else ""))
+        if ancien is None or (objet, preheader, corps) != (
+            ancien.subject,
+            ancien.preheader,
+            ancien.body_html,
+        ):
+            textes = {
+                code: (t.subject, t.preheader, t.body_html) for code, t in derniere.textes.items()
+            }
+            textes[langue] = (objet, preheader, corps)
+            numero += 1
+            await _ajouter_version(
+                session, id_mail_templates, numero, textes, donnees.change_note, par
+            )
 
-    with session.no_autoflush:
-        await _refuser_nom_pris(session, modele.name, sauf=id_mail_templates)
+    if champs.get("status") == TEMPLATE_STATUS_PUBLISHED:
+        await _mettre_en_service(session, id_mail_templates, numero)
+    elif champs.get("status"):
+        await _mettre_en_service(session, id_mail_templates, None)
 
     await session.commit()
-    await session.refresh(modele)
-    usages = await _usages_par_modele(session)
     logger.info("Modèle de mail %s modifié", id_mail_templates)
-    return _modele_to_read(modele, categorie, auteur, usages.get(id_mail_templates, 0))
+    return await _fiche_modele(session, id_mail_templates, langue)
+
+
+async def activer_version(
+    session: AsyncSession, id_mail_templates: int, numero: int, par: User
+) -> MailTemplateRead:
+    """Met une version en service, la dernière ou une plus ancienne."""
+    await _verrouiller_modele(session, id_mail_templates)
+    modele, _, _ = await charger_modele(session, id_mail_templates)
+    versions = (await versions_de(session, [id_mail_templates]))[id_mail_templates]
+    if numero not in [v.numero for v in versions]:
+        raise NotFoundError("Version introuvable.")
+    modele.id_users_changed_by = par.id_users
+    await _mettre_en_service(session, id_mail_templates, numero)
+    await session.commit()
+    return await _fiche_modele(session, id_mail_templates)
+
+
+async def _poser_rappels(
+    session: AsyncSession, id_mail_templates: int, minutes: list[int]
+) -> None:
+    """Active exactement ces délais ; les autres sont désactivés, pas supprimés."""
+    existants = {
+        ligne.minutes_before_send: ligne
+        for ligne in (
+            await session.execute(
+                select(NewsletterReminderSchedule).where(
+                    NewsletterReminderSchedule.id_mail_templates == id_mail_templates
+                )
+            )
+        ).scalars()
+    }
+    for delai, ligne in existants.items():
+        ligne.is_enabled = delai in minutes
+    for delai in sorted(set(minutes)):
+        if delai not in existants:
+            session.add(
+                NewsletterReminderSchedule(
+                    id_mail_templates=id_mail_templates, minutes_before_send=delai
+                )
+            )
+    await session.flush()
+
+
+async def definir_rappels(
+    session: AsyncSession, id_mail_templates: int, minutes: list[int]
+) -> MailTemplateRead:
+    _, categorie, _ = await charger_modele(session, id_mail_templates)
+    if categorie.code != CATEGORY_REMINDER:
+        raise ConflictError("Seul un modèle de rappel porte des délais.")
+    await _poser_rappels(session, id_mail_templates, minutes)
+    await session.commit()
+    return await _fiche_modele(session, id_mail_templates)
 
 
 async def archiver_modele(session: AsyncSession, id_mail_templates: int, par: User) -> None:
     """Archive le modèle. Les envois produits continuent d'y renvoyer."""
-    modele, _, _ = await _charger_modele(session, id_mail_templates)
+    modele, _, _ = await charger_modele(session, id_mail_templates)
     modele.deleted_at = datetime.now(UTC)
     modele.id_users_changed_by = par.id_users
     await session.commit()
@@ -423,30 +719,31 @@ async def lister_versions(
     session: AsyncSession, id_mail_templates: int
 ) -> list[MailTemplateVersionRead]:
     """Historique des versions, la plus récente en tête."""
-    await _charger_modele(session, id_mail_templates)
-    lignes = (
-        await session.execute(
-            select(MailTemplateVersion, User)
-            .outerjoin(User, User.id_users == MailTemplateVersion.id_users_created_by)
-            .where(MailTemplateVersion.id_mail_templates == id_mail_templates)
-            # L'identifiant départage : `now()` vaut l'heure de la TRANSACTION,
-            # donc deux versions écrites d'affilée portent la même date.
-            .order_by(
-                MailTemplateVersion.created_at.desc(),
-                MailTemplateVersion.id_mail_template_versions.desc(),
+    await charger_modele(session, id_mail_templates)
+    versions = (await versions_de(session, [id_mail_templates]))[id_mail_templates]
+    auteurs = {
+        utilisateur.id_users: utilisateur.nom_affiche
+        for utilisateur in (
+            await session.execute(
+                select(User).where(
+                    User.id_users.in_([v.ligne.id_users_created_by for v in versions])
+                )
             )
-        )
-    ).all()
+        ).scalars()
+    }
     return [
         MailTemplateVersionRead(
-            id_mail_template_versions=version.id_mail_template_versions,
-            label=version.label,
-            subject=version.subject,
-            change_note=version.change_note,
-            author_name=auteur.nom_affiche if auteur is not None else None,
-            created_at=version.created_at,
+            id_mail_template_versions=v.ligne.id_mail_template_versions,
+            version_number=v.numero,
+            label=f"v{v.numero}",
+            is_in_service=v.ligne.is_in_service,
+            languages=sorted(v.textes),
+            subject=v.texte().subject,
+            change_note=v.ligne.change_note,
+            author_name=auteurs.get(v.ligne.id_users_created_by or 0),
+            created_at=v.ligne.created_at,
         )
-        for version, auteur in lignes
+        for v in reversed(versions)
     ]
 
 
@@ -456,7 +753,7 @@ async def installer_les_standards(session: AsyncSession, par: User) -> list[Mail
     Idempotent : un modèle standard déjà présent n'est ni recréé ni réécrit —
     il a pu être modifié depuis, et l'écraser perdrait ce travail.
     """
-    crees: list[MailTemplateRead] = []
+    crees: list[int] = []
     for standard in MODELES_STANDARDS:
         existe = (
             await session.execute(
@@ -469,28 +766,36 @@ async def installer_les_standards(session: AsyncSession, par: User) -> list[Mail
             continue
 
         categorie = await _categorie_par_code(session, standard["category"])
-        corps = renderer.corps_standard(standard["fichier"])
         modele = MailTemplate(
             id_mail_categories=categorie.id_mail_categories,
             name=standard["name"],
-            subject=standard["subject"],
-            preheader=standard["preheader"],
-            body_html=corps,
-            variables_json=renderer.variables_de(standard["subject"], corps),
-            status=TEMPLATE_STATUS_PUBLISHED,
-            version_label="v1",
             is_standard=True,
             id_users_created_by=par.id_users,
             id_users_changed_by=par.id_users,
         )
         session.add(modele)
         await session.flush()
-        _ajouter_version(session, modele, "Modèle standard installé.", par)
-        crees.append(_modele_to_read(modele, categorie, par, 0))
+        texte = (
+            standard["subject"],
+            standard["preheader"],
+            renderer.corps_standard(standard["fichier"]),
+        )
+        await _ajouter_version(
+            session,
+            modele.id_mail_templates,
+            1,
+            {LANGUE_PAR_DEFAUT: texte},
+            "Modèle standard installé.",
+            par,
+        )
+        await _mettre_en_service(session, modele.id_mail_templates, 1)
+        if categorie.code == CATEGORY_REMINDER:
+            await _poser_rappels(session, modele.id_mail_templates, list(RAPPELS_PAR_DEFAUT))
+        crees.append(modele.id_mail_templates)
 
     await session.commit()
     logger.info("Modèles standards : %s installé(s)", len(crees))
-    return crees
+    return [await _fiche_modele(session, identifiant) for identifiant in crees]
 
 
 def _valeurs_completees(variables: dict[str, str]) -> dict[str, str]:
@@ -499,16 +804,27 @@ def _valeurs_completees(variables: dict[str, str]) -> dict[str, str]:
 
 
 async def apercu_modele(
-    session: AsyncSession, id_mail_templates: int, variables: dict[str, str]
+    session: AsyncSession,
+    id_mail_templates: int,
+    variables: dict[str, str],
+    version: int | None = None,
+    langue: str | None = None,
 ) -> MailTemplatePreviewRead:
     """Le message tel qu'il partira, variables substituées."""
-    modele, _, _ = await _charger_modele(session, id_mail_templates)
+    await charger_modele(session, id_mail_templates)
+    versions = (await versions_de(session, [id_mail_templates]))[id_mail_templates]
+    choisie = versions[-1] if version is None else next(
+        (v for v in versions if v.numero == version), None
+    )
+    if choisie is None:
+        raise NotFoundError("Version introuvable.")
+    texte = choisie.texte(langue)
     valeurs = _valeurs_completees(variables)
-    attendues = renderer.variables_de(modele.subject, modele.body_html)
-    html_rendu = renderer.rendre_html(modele.body_html, modele.subject, modele.preheader, valeurs)
+    attendues = renderer.variables_de(texte.subject, texte.body_html)
+    html_rendu = renderer.rendre_html(texte.body_html, texte.subject, texte.preheader, valeurs)
     return MailTemplatePreviewRead(
-        subject=renderer.substituer(modele.subject, valeurs),
-        preheader=renderer.substituer(modele.preheader or modele.subject, valeurs),
+        subject=renderer.substituer(texte.subject, valeurs),
+        preheader=renderer.substituer(texte.preheader or texte.subject, valeurs),
         html=html_rendu,
         text=renderer.rendre_texte(html_rendu),
         variables=attendues,
@@ -557,6 +873,10 @@ def _envoi_to_read(
         sent_at=envoi.sent_at,
         created_by_name=auteur.nom_affiche if auteur is not None else None,
         created_at=envoi.created_at,
+        id_webinars=envoi.id_webinars,
+        is_manual=envoi.is_manual,
+        is_registration_confirmation=envoi.is_registration_confirmation,
+        is_webinar_audience=envoi.is_webinar_audience,
     )
 
 
@@ -647,7 +967,37 @@ async def lister_envois(
     return Page.build(items, int(total), params)
 
 
+async def _empreinte_envoi(session: AsyncSession, id_newsletter_sends: int) -> Any:
+    return (
+        await session.execute(
+            select(
+                NewsletterSend.id_newsletter_send_statuses,
+                NewsletterSend.updated_at,
+                func.count(NewsletterSendHistory.id_history_newsletter_sends),
+            )
+            .outerjoin(
+                NewsletterSendHistory,
+                NewsletterSendHistory.id_newsletter_sends == NewsletterSend.id_newsletter_sends,
+            )
+            .where(NewsletterSend.id_newsletter_sends == id_newsletter_sends)
+            .group_by(NewsletterSend.id_newsletter_sends)
+        )
+    ).first()
+
+
 async def obtenir_envoi(
+    session: AsyncSession, id_newsletter_sends: int
+) -> NewsletterSendDetailRead:
+    """La fiche d'un envoi, relue si le serveur l'a changée pendant la lecture."""
+    for _ in range(3):
+        avant = await _empreinte_envoi(session, id_newsletter_sends)
+        fiche = await _lire_envoi(session, id_newsletter_sends)
+        if await _empreinte_envoi(session, id_newsletter_sends) == avant:
+            break
+    return fiche
+
+
+async def _lire_envoi(
     session: AsyncSession, id_newsletter_sends: int
 ) -> NewsletterSendDetailRead:
     """Un envoi et le sort de chacun de ses destinataires."""
@@ -656,6 +1006,7 @@ async def obtenir_envoi(
             _jointures(select(NewsletterSend, MailCategory, NewsletterSendStatus, User))
             .outerjoin(User, User.id_users == NewsletterSend.id_users_created_by)
             .where(NewsletterSend.id_newsletter_sends == id_newsletter_sends)
+            .execution_options(populate_existing=True)
         )
     ).first()
     if ligne is None:
@@ -675,12 +1026,43 @@ async def obtenir_envoi(
 
     comptes = await _comptes_par_id(session)
     fiche = _envoi_to_read(envoi, categorie, statut, auteur, comptes.get(envoi.id_email_accounts))
+    lignes_destinataires = [
+        NewsletterSendRecipientRead.model_validate(destinataire) for destinataire in destinataires
+    ]
+    journal = await session.execute(
+        select(NewsletterSendHistory, NewsletterSendStatus, User)
+        .join(
+            NewsletterSendStatus,
+            NewsletterSendStatus.id_newsletter_send_statuses
+            == NewsletterSendHistory.id_newsletter_send_statuses,
+        )
+        .outerjoin(User, User.id_users == NewsletterSendHistory.id_users_changed_by)
+        .where(NewsletterSendHistory.id_newsletter_sends == id_newsletter_sends)
+        .order_by(NewsletterSendHistory.id_history_newsletter_sends)
+    )
+    maintenant = datetime.now(UTC)
+    en_echec = any(
+        r.sent_at
+        and not r.is_delivered
+        and not (r.sending_until and r.sending_until > maintenant)
+        for r in lignes_destinataires
+    )
     return NewsletterSendDetailRead(
         **fiche.model_dump(),
-        recipients=[
-            NewsletterSendRecipientRead.model_validate(destinataire)
-            for destinataire in destinataires
+        recipients=lignes_destinataires,
+        history=[
+            NewsletterSendHistoryRead(
+                status_code=etat.code,
+                status_label=etat.label,
+                created_at=ligne_journal.created_at,
+                author_name=personne.nom_affiche if personne else None,
+                comment=ligne_journal.commentaires_users,
+            )
+            for ligne_journal, etat, personne in journal.all()
         ],
+        can_cancel=statut.code in (SEND_STATUS_SCHEDULED, SEND_STATUS_IN_PROGRESS)
+        and not envoi.is_registration_confirmation,
+        can_retry=en_echec and statut.code != SEND_STATUS_CANCELLED,
     )
 
 
@@ -774,216 +1156,3 @@ async def statistiques(
         ],
         computed_at=datetime.now(UTC),
     )
-
-
-def _message_pour(
-    compte: EmailAccountRead,
-    sujet: str,
-    html_rendu: str,
-    texte: str,
-    destinataire: NewsletterSendRecipient,
-) -> EmailMessage:
-    """Compose le message d'un destinataire : texte d'abord, HTML en second.
-
-    L'ordre compte : un client qui ne sait pas lire le HTML affiche la première
-    partie. La version texte n'est donc pas un ornement, c'est le repli.
-    """
-    message = EmailMessage()
-    message["Subject"] = sujet
-    message["From"] = (
-        Address(display_name=compte.from_name, addr_spec=compte.from_email)
-        if compte.from_name
-        else Address(addr_spec=compte.from_email)
-    )
-    message["To"] = (
-        Address(display_name=destinataire.display_name, addr_spec=destinataire.email)
-        if destinataire.display_name
-        else Address(addr_spec=destinataire.email)
-    )
-    if compte.reply_to_email:
-        message["Reply-To"] = Address(addr_spec=compte.reply_to_email)
-    message.set_content(texte)
-    message.add_alternative(html_rendu, subtype="html")
-    return message
-
-
-async def creer_envoi(
-    session: AsyncSession, donnees: NewsletterSendCreate, par: User
-) -> NewsletterSendDetailRead:
-    """Envoie un modèle publié à une liste de destinataires.
-
-    L'envoi part MESSAGE PAR MESSAGE, avec le prénom de chacun : une liste en
-    copie cachée afficherait le même « Bonjour » à tout le monde et exposerait
-    les adresses les unes aux autres.
-    """
-    modele, categorie, _ = await _charger_modele(session, donnees.id_mail_templates)
-    if modele.status != TEMPLATE_STATUS_PUBLISHED:
-        raise ApiError(
-            "mail_template_not_published",
-            "Ce modèle est un brouillon : publiez-le avant de l'envoyer.",
-            409,
-        )
-    if len(donnees.recipients) > DESTINATAIRES_MAX:
-        raise ApiError(
-            "too_many_recipients",
-            f"Un envoi est limité à {DESTINATAIRES_MAX} destinataires pour l'instant.",
-            422,
-        )
-
-    # NL-1 : un envoi exige de vraies valeurs. Aucune valeur d'exemple n'entre dans un message
-    # réel : ce qui n'est ni saisi ni fourni par le webinaire bloque l'envoi, avant tout
-    # enregistrement.
-    derivees = (
-        await variables_depuis_webinaire(session, donnees.id_webinars)
-        if donnees.id_webinars is not None
-        else {}
-    )
-    saisies = {nom: valeur.strip() for nom, valeur in donnees.variables.items() if valeur.strip()}
-    valeurs = {**derivees, **saisies}
-    manquantes = [n for n in variables_a_renseigner(modele) if n not in valeurs]
-    if manquantes:
-        raise ApiError(
-            "missing_variables",
-            "Il manque des valeurs pour ce message : "
-            + ", ".join(manquantes)
-            + ". Saisissez-les, ou choisissez le webinaire qui les fournit.",
-            422,
-        )
-    cites = renderer.variables_de(modele.subject, modele.preheader or "", modele.body_html)
-    if VARIABLE_PRENOM in cites and VARIABLE_PRENOM not in valeurs:
-        sans_nom = list(
-            dict.fromkeys(
-                str(r.email).strip().lower()
-                for r in donnees.recipients
-                if not (r.display_name or "").strip()
-            )
-        )
-        if sans_nom:
-            exemples = ", ".join(sans_nom[:5]) + (" …" if len(sans_nom) > 5 else "")
-            raise ApiError(
-                "missing_recipient_name",
-                f"Le message s'adresse à chacun par son prénom : renseignez le nom de {exemples}, "
-                "ou saisissez un prénom par défaut.",
-                422,
-            )
-
-    compte = await _compte_expediteur(session, donnees.id_email_accounts)
-    statut_initial = await _statut_par_code(session, SEND_STATUS_FAILED)
-
-    envoi = NewsletterSend(
-        id_mail_templates=modele.id_mail_templates,
-        id_mail_categories=categorie.id_mail_categories,
-        id_email_accounts=compte.id_email_accounts,
-        id_newsletter_send_statuses=statut_initial.id_newsletter_send_statuses,
-        subject=renderer.substituer(modele.subject, valeurs),
-        event_title=(donnees.event_title or "").strip() or None,
-        template_name_denormalized=modele.name,
-        template_version_denormalized=modele.version_label,
-        recipient_count=len(donnees.recipients),
-        id_users_created_by=par.id_users,
-    )
-    session.add(envoi)
-    await session.flush()
-
-    lignes: list[NewsletterSendRecipient] = []
-    vues: set[str] = set()
-    for brut in donnees.recipients:
-        adresse = str(brut.email).strip().lower()
-        if adresse in vues:
-            continue
-        vues.add(adresse)
-        ligne = NewsletterSendRecipient(
-            id_newsletter_sends=envoi.id_newsletter_sends,
-            email=adresse,
-            display_name=(brut.display_name or "").strip() or None,
-        )
-        session.add(ligne)
-        lignes.append(ligne)
-    envoi.recipient_count = len(lignes)
-    await session.flush()
-
-    messages = []
-    for ligne in lignes:
-        propres = dict(valeurs)
-        if ligne.display_name:
-            # Le prénom est le premier mot du nom saisi : « Mialy Rakoto » dit
-            # « Bonjour Mialy », pas « Bonjour Mialy Rakoto ».
-            propres["prenom"] = ligne.display_name.split()[0]
-        html_rendu = renderer.rendre_html(
-            modele.body_html, modele.subject, modele.preheader, propres
-        )
-        # Les commentaires HTML ne s'affichent pas : ce qu'ils citent ne compte pas.
-        restantes = renderer.variables_de(
-            renderer.substituer(modele.subject, propres),
-            renderer.MOTIF_COMMENTAIRE.sub("", html_rendu),
-        )
-        if restantes:
-            # Filet de sécurité : un « {{variable}} » ne part jamais dans un vrai message.
-            raise ApiError(
-                "unresolved_variables",
-                "Le message contient encore des variables sans valeur : "
-                + ", ".join(restantes)
-                + ".",
-                422,
-            )
-        messages.append(
-            _message_pour(
-                compte,
-                renderer.substituer(modele.subject, propres),
-                html_rendu,
-                renderer.rendre_texte(html_rendu),
-                ligne,
-            )
-        )
-
-    resultats = await comptes_envoi.envoyer_messages(session, compte.id_email_accounts, messages)
-
-    maintenant = datetime.now(UTC)
-    remis = 0
-    premier_refus: str | None = None
-    for ligne, resultat in zip(lignes, resultats, strict=True):
-        ligne.is_delivered = resultat.ok
-        ligne.error_message = None if resultat.ok else resultat.message
-        ligne.sent_at = maintenant
-        if resultat.ok:
-            remis += 1
-        elif premier_refus is None:
-            premier_refus = resultat.message
-
-    envoi.delivered_count = remis
-    envoi.sent_at = maintenant
-    envoi.failure_note = premier_refus
-    code = (
-        SEND_STATUS_SENT
-        if remis == len(lignes) and remis > 0
-        else SEND_STATUS_PARTIAL
-        if remis > 0
-        else SEND_STATUS_FAILED
-    )
-    statut = await _statut_par_code(session, code)
-    envoi.id_newsletter_send_statuses = statut.id_newsletter_send_statuses
-
-    await session.commit()
-    logger.info(
-        "Envoi %s : %s message(s) sur %s accepté(s)",
-        envoi.id_newsletter_sends,
-        remis,
-        len(lignes),
-    )
-    return await obtenir_envoi(session, envoi.id_newsletter_sends)
-
-
-async def _compte_expediteur(
-    session: AsyncSession, id_email_accounts: int | None
-) -> EmailAccountRead:
-    """Le compte demandé, ou le compte d'envoi actif à défaut."""
-    if id_email_accounts is not None:
-        return await comptes_envoi.obtenir_compte(session, id_email_accounts)
-    compte = await comptes_envoi.trouver_compte_par_defaut(session)
-    if compte is None:
-        raise ApiError(
-            "email_account_missing",
-            "Aucun compte d'envoi actif : configurez-en un avant d'envoyer.",
-            409,
-        )
-    return compte

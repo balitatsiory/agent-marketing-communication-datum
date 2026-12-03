@@ -455,7 +455,7 @@ class NewsletterAudienceRead(BaseModel):
     id_webinars: int
     title: str
     items: list[NewsletterAudienceItem]
-    excluded_without_consent: int
+    excluded_unsubscribed: int
 
 
 class PublicPageRead(BaseModel):
@@ -473,6 +473,10 @@ class PublicPageRead(BaseModel):
 class PublicRegistrationCreate(RegistrationCreate):
     # Champ leurre, invisible dans le formulaire : seul un robot le remplit.
     website: str | None = Field(default=None, max_length=200)
+    resubscribe: bool = Field(
+        default=False,
+        description="Demande un lien de réabonnement, envoyé à l'adresse (D23).",
+    )
 
 
 class PublicRegistrationRead(BaseModel):

@@ -70,6 +70,27 @@
     </div>
   }
 
+  @if (settings(); as reglage) {
+    @if (reglage.simulation) {
+      <div class="banner">
+        <app-icon name="warn" size="sm" />
+        <span>
+          Mode simulation : rien ne part. Les messages sont écrits dans
+          <span class="num">{{ reglage.simulation_folder }}</span>.
+        </span>
+      </div>
+    }
+    @if (!reglage.automatic_sending) {
+      <div class="banner">
+        <app-icon name="warn" size="sm" />
+        <span>
+          L’envoi automatique est désactivé sur le serveur : les envois programmés, les rappels et
+          les confirmations d’inscription ne partiront pas tant qu’il ne l’est pas.
+        </span>
+      </div>
+    }
+  }
+
   @if (accounts().length === 0 && !loading()) {
     <div class="banner banner-error">
       <app-icon name="warn" size="sm" />
@@ -218,7 +239,11 @@
                   <tr (click)="ouvrir(envoi)">
                     <td>
                       <span class="subj">{{ envoi.subject }}</span>
-                      <span class="evt">{{ envoi.event_title || envoi.category_label }}</span>
+                      <span class="evt">
+                        {{ envoi.event_title || envoi.category_label }}
+                        @if (envoi.is_registration_confirmation) { · confirmations d’inscription }
+                        @else if (!envoi.is_manual) { · automatique }
+                      </span>
                     </td>
                     <td>
                       <span class="tpl">{{ envoi.template_name }}</span>
@@ -246,7 +271,7 @@
                       }
                     </td>
                     <td class="num when">
-                      {{ (envoi.sent_at ?? envoi.created_at) | date: 'dd/MM/yy HH:mm' : 'UTC' : 'fr' }}
+                      {{ (envoi.sent_at ?? envoi.scheduled_at ?? envoi.created_at) | date: 'dd/MM/yy HH:mm' : 'UTC' : 'fr' }}
                     </td>
                     <td>
                       <span class="status" [class]="statutModifier(envoi.status_code)">
@@ -300,7 +325,9 @@
           <p class="sd-sub">
             {{ envoi.template_name }} {{ envoi.template_version }} · {{ envoi.account_label }}
             ({{ envoi.account_from_email }}) ·
-            {{ (envoi.sent_at ?? envoi.created_at) | date: 'dd/MM/yyyy à HH:mm' : 'UTC' : 'fr' }}
+            @if (envoi.status_code === 'scheduled') { programmé le }
+            {{ (envoi.sent_at ?? envoi.scheduled_at ?? envoi.created_at) | date: 'dd/MM/yyyy à HH:mm' : 'UTC' : 'fr' }}
+            (UTC)
           </p>
         </div>
         <button class="btn btn-icon btn-ghost" type="button" (click)="fermer()" aria-label="Fermer">
@@ -339,6 +366,7 @@
               <tr>
                 <th>Destinataire</th>
                 <th>Résultat</th>
+                <th class="num">Essais</th>
                 <th>Motif du refus</th>
               </tr>
             </thead>
@@ -352,20 +380,73 @@
                     }
                   </td>
                   <td>
-                    <span class="status" [class]="ligne.is_delivered ? 'status-published' : 'status-failed'">
-                      {{ ligne.is_delivered ? 'Accepté' : 'Refusé' }}
+                    <span class="status" [class]="classeDestinataire(ligne)">
+                      {{ etatDestinataire(ligne) }}
                     </span>
                   </td>
+                  <td class="num">{{ ligne.attempts }}</td>
                   <td class="motif">{{ ligne.error_message || '—' }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4">
+                    @if (envoi.is_webinar_audience) {
+                      Les destinataires seront pris parmi les inscrits au moment de l’envoi.
+                    } @else {
+                      Aucun destinataire.
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+
+        @if (envoi.history.length) {
+          <div class="journal">
+            <span class="label">Historique (UTC)</span>
+            <ul>
+              @for (etape of envoi.history; track $index) {
+                <li>
+                  <span class="cap num">{{ etape.created_at | date: 'dd/MM HH:mm' : 'UTC' : 'fr' }}</span>
+                  <b>{{ etape.status_label }}</b>
+                  <span class="cap">· {{ etape.author_name ?? 'serveur' }}</span>
+                  @if (etape.comment) { <span>« {{ etape.comment }} »</span> }
+                </li>
+              }
+            </ul>
+          </div>
+        }
       </div>
 
       <div class="modal-foot">
-        @if (canSend()) {
+        @if (canSend() && cancelling()) {
+          <input
+            class="input grow"
+            type="text"
+            maxlength="500"
+            placeholder="Motif de l’annulation (facultatif)"
+            aria-label="Motif de l’annulation"
+            [value]="cancelReason()"
+            (input)="cancelReason.set($any($event.target).value)"
+          />
+          <button class="btn" type="button" (click)="cancelling.set(false)">Revenir</button>
+          <button class="btn btn-danger" type="button" [disabled]="busy()" (click)="annulerEnvoi()">
+            Annuler l’envoi
+          </button>
+        } @else if (canSend()) {
+          @if (envoi.can_cancel) {
+            <button class="btn btn-danger" type="button" (click)="cancelling.set(true)">
+              Annuler l’envoi
+            </button>
+          }
+          @if (envoi.can_retry) {
+            <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="relancer()">
+              Relancer les échecs
+            </button>
+          }
+        }
+        @if (canSend() && !cancelling() && envoi.recipients.length) {
           <button class="btn" type="button" (click)="ouvrirComposer(); reprendreLesDestinataires()">
             <app-icon name="send" size="sm" />
             Renvoyer à ces destinataires
@@ -449,13 +530,13 @@
 
           @if (canReadAudience()) {
             <div class="field">
-              <label for="env_webinaire">Reprendre les inscrits d'un webinaire</label>
+              <label for="env_webinaire">Webinaire concerné</label>
               <select
                 id="env_webinaire"
                 class="select"
                 (change)="chargerInscrits($any($event.target).value)"
               >
-                <option value="">Choisir un webinaire…</option>
+                <option value="">Aucun</option>
                 @for (fiche of webinars(); track fiche.id_webinars) {
                   <option
                     [value]="fiche.id_webinars"
@@ -467,6 +548,16 @@
               </select>
               @if (audienceNote(); as note) {
                 <p class="hint" role="status">{{ note }}</p>
+              }
+              @if (etat.id_webinars !== null) {
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    [checked]="etat.webinar_audience"
+                    (change)="majOption('webinar_audience', $any($event.target).checked)"
+                  />
+                  Envoyer à tous les inscrits, pris au moment de l’envoi
+                </label>
               }
             </div>
           }
@@ -503,6 +594,7 @@
             </fieldset>
           }
 
+          @if (!etat.webinar_audience) {
           <div class="field">
             <label for="env_dest">Destinataires</label>
             <textarea
@@ -536,6 +628,34 @@
               }}
               retenu{{ parsedRecipients().length > 1 ? 's' : '' }}.
             </p>
+            @if (invalidLines().length) {
+              <p class="field-error" role="alert">
+                <app-icon name="warn" size="sm" />
+                Adresse(s) non valide(s) : {{ invalidLines().join(', ') }}
+              </p>
+            }
+          </div>
+          }
+
+          <div class="field">
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="etat.is_scheduled"
+                (change)="majOption('is_scheduled', $any($event.target).checked)"
+              />
+              Programmer l’envoi
+            </label>
+            @if (etat.is_scheduled) {
+              <input
+                class="input"
+                type="datetime-local"
+                aria-label="Date et heure de l’envoi (heure de ce poste)"
+                [value]="etat.scheduled_at"
+                (input)="majComposer('scheduled_at', $any($event.target).value)"
+              />
+              <p class="hint">Heure de ce poste. Il partira si l’envoi automatique est activé.</p>
+            }
           </div>
 
           @if (needsDefaultFirstName()) {
@@ -573,7 +693,11 @@
           @if (sendBlockers().length > 0) {
             Il manque : {{ sendBlockers().join(', ') }}.
           } @else {
-            Les messages partent tout de suite, un par destinataire.
+            @if (etat.is_scheduled) {
+              Les messages partiront à la date choisie, un par destinataire.
+            } @else {
+              Les messages partent tout de suite, un par destinataire.
+            }
           }
         </span>
         <button class="btn" type="button" (click)="fermerComposer()">Annuler</button>
@@ -588,7 +712,7 @@
             (click)="envoyer()"
           >
             <app-icon name="send" size="sm" />
-            {{ busy() ? 'Envoi…' : 'Envoyer' }}
+            {{ busy() ? 'Envoi…' : etat.is_scheduled ? 'Programmer' : 'Envoyer' }}
           </button>
           @if (!busy() && sendBlockers().length) {
             <div class="action-tip action-tip-up" id="nl-send-tip" role="tooltip">

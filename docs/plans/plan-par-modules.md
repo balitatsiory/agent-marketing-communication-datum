@@ -1,12 +1,28 @@
 # Plan par modules
 
-**Mise à jour du 03/12.** Sont fusionnés dans `main` : les corrections des modules IA, génération et publications
-(PR 44 à 51), les lots P1 à P4 (PR 53 à 55), les corrections de la PR 56 et le chapitre Notifications (PR 57). La base de
-`main` est à la migration `0022`. **Les lots P5, P6, P7, W1 à W4 et les corrections WEB-1, WEB-2 et WEB-5 sont écrits et
-testés sur la branche `claude/p5-p7-webinaires` (migrations `0023` à `0029`), non fusionnés** ; détail :
-[le rapport](rapport-publications-p5-p7-webinaires.md). Les décisions D1 à D20 sont tranchées (chapitre 9) ; D21 (règles
-du refus) a été appliquée telle que proposée et **reste à confirmer**. Les autres points marqués « proposé » restent des
-propositions de conception. ✅ marque une correction, un lot ou une décision appliquée ou validée.
+**Mise à jour du 03/12.** Tout ce qui est marqué ✅ est dans `main`, jusqu'aux PR 59 (lots P5, P6, P7, W1 à W4 ;
+migrations `0023` à `0029`) et 60 (aperçu des médias sur la liste et visionneuse sur la fiche), puis deux corrections
+faites directement sur `main` : programmation du générateur à 10 minutes au moins, et panneau de demande de correction
+qui s'écrasait. La base de développement est à `0029`. Le refus d'une publication, le rattachement à un webinaire et
+l'annulation d'un webinaire ont été **essayés à l'écran le 03/12 : corrects**. Les décisions D1 à D21 sont tranchées
+(chapitre 9) ; D22 à D29 (Newsletters) sont tranchées. Les points marqués « proposé » restent des propositions de conception.
+✅ marque une correction, un lot ou une décision appliquée ou validée.
+Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
+
+## Prochaines étapes
+
+**Les Newsletters (lots N0 à N3 et NL-2 à NL-7) sont faits** le 03/12 sur la branche `claude/newsletters`, non
+fusionnée ; détail : [le rapport](rapport-newsletters.md).
+
+| Rang | Quoi | Ce qu'il faut de vous |
+|---|---|---|
+| 1 | Newsletters : relire, fusionner, `alembic upgrade head`, essayer en mode simulation | La relecture |
+| 2 | Newsletters : mise en service | Une adresse publique (`PUBLIC_APP_URL`) ; la limite IONOS ; un essai Zoom réel |
+
+Mis de côté, à reprendre ensuite : corrections courtes (TDB-2, IA-3, AUT-1, SOC-2, les deux remarques de CodeRabbit sur la
+visionneuse) ; migration `0004` qui empêche d'installer une base vide ; messagerie (branche
+`messagerie_unifiee_messages`, non fusionnée) ; écrans des webinaires (WEB-3, WEB-6, WEB-7) ; premier envoi réel sur
+Facebook ; Notifications, Prompts (I1 à I3), connecteurs (C1).
 
 ## Sources
 
@@ -66,7 +82,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Trente-deux corrections sont appliquées (✅) : quatre le 01/12, vingt-cinq le 02/12, trois le 03/12. Les
+« Reste à faire ». Trente-neuf corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, neuf le 03/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -74,9 +90,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 16 | 15 |
-| 3 · Confort | Finition et nettoyage | 17 | 5 | 12 |
-| **Total** | | **59** | **32** | **27** |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 20 | 11 |
+| 3 · Confort | Finition et nettoyage | 17 | 8 | 9 |
+| **Total** | | **59** | **39** | **20** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -118,7 +134,7 @@ Terminé quand la migration monte et descend sur une copie de la base, avec ses 
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| SOC-1 ✅ | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | ✅ Appliquée le 02/12 (branche `claude/socle-formats-generation-types`, non fusionnée) |
+| SOC-1 ✅ | 2 · Importante | `/publications/nouvelle`, `/publications/generer_v2` | Les formats et leurs limites sont écrits dans le code : les lire depuis `formats` et `social_platform_formats` | ✅ Appliquée le 02/12 (branche `claude/socle-formats-generation-types`) |
 | SOC-2 | 3 · Confort | Menu « Gestion outils tierces » | Le lien `/admin/outils-tierces` n'a pas de page : créer l'écran de `tools_platforms`, ou retirer le lien | Lien : maintenant ; écran : après S1 |
 
 ### 1.2 Corrigé
@@ -130,7 +146,7 @@ SOC-1 ✅ (migration `0020`, branche `claude/socle-formats-generation-types`, em
 |---|---|
 | SOC-1 ✅ | `formats` (sept formats, bornes de médias, natures acceptées, rapport d'image) et `social_platform_formats` (formats par réseau, durée d'une story) viennent de la base ; la limite de légende de chaque réseau est dans `social_platforms.max_description_length`. `GET /referentials/formats` les sert ; le composeur et le générateur n'ont plus de liste écrite ; le serveur refuse (422) un format inconnu, désactivé ou qu'un réseau n'accepte pas. `format_code` des publications et des demandes de génération est une clé étrangère vers `formats.code` |
 
-Fait hors liste, dans la migration `0017` (PR 44, non fusionnée) : les tables `languages` (Français, Anglais) et `publication_types` (cinq types), qui font partie du lot S1.
+Fait hors liste, dans la migration `0017` (PR 44) : les tables `languages` (Français, Anglais) et `publication_types` (cinq types), qui font partie du lot S1.
 
 ### 1.3 Reste à faire
 
@@ -205,22 +221,22 @@ Rattachement proposé : `publication_description`, `message_reply` et `rag_synth
 ### 2.6 Corrections
 
 IA-1, IA-2, IA-5 et IA-6 sont appliquées (✅) sur la branche `claude/corrections-prompts-ia`
-(PR 44 ouverte, non fusionnée) : voir [le rapport](rapport-corrections-IA.md). Les constats de 2.1 décrivent l'état d'avant. La
+(PR 44) : voir [le rapport](rapport-corrections-IA.md). Les constats de 2.1 décrivent l'état d'avant. La
 migration `0017` crée déjà `languages` et `publication_types` : le lot S1 n'a plus à le faire,
 et I1 reprendra les colonnes ajoutées à `ai_prompts`.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| IA-1 ✅ | 1 · Critique | `/admin/prompts/templates`, génération | Cinq variables des gabarits actifs partent telles quelles au modèle : ne plus envoyer de marqueur non rempli | ✅ Appliquée le 01/12 (PR 44, non fusionnée) |
-| IA-2 ✅ | 2 · Importante | `/admin/prompts/system`, `/admin/prompts/templates` | « Modifier » écrase le texte : créer une nouvelle version et garder l'ancienne | ✅ Appliquée le 01/12 (PR 44, non fusionnée) |
+| IA-1 ✅ | 1 · Critique | `/admin/prompts/templates`, génération | Cinq variables des gabarits actifs partent telles quelles au modèle : ne plus envoyer de marqueur non rempli | ✅ Appliquée le 01/12 (PR 44) |
+| IA-2 ✅ | 2 · Importante | `/admin/prompts/system`, `/admin/prompts/templates` | « Modifier » écrase le texte : créer une nouvelle version et garder l'ancienne | ✅ Appliquée le 01/12 (PR 44) |
 | IA-3 | 2 · Importante | Menu « Modèles IA » (`/modeles-ia`) | Il ouvre un écran à données fictives, sans contrôle de droit : pointer vers `/modeles-ia_v2` et retirer l'ancien | Maintenant |
 | IA-4 | 2 · Importante | `/admin/prompts/templates` | Ajouter la liste des variables permises et refuser les inconnues | Après I3 |
-| IA-5 ✅ | 2 · Importante | `/admin/prompts/system`, `/admin/prompts/templates` | Ajouter la langue par version, le prompt système lié au gabarit, le type de publication et le modèle par défaut | ✅ Appliquée le 01/12 sur `ai_prompts` (PR 44, non fusionnée) |
-| IA-6 ✅ | 3 · Confort | `/admin/prompts/system`, `/admin/prompts/templates` | Signaler les tâches dont la génération ne lit pas les prompts | ✅ Appliquée le 01/12 (PR 44, non fusionnée) |
+| IA-5 ✅ | 2 · Importante | `/admin/prompts/system`, `/admin/prompts/templates` | Ajouter la langue par version, le prompt système lié au gabarit, le type de publication et le modèle par défaut | ✅ Appliquée le 01/12 sur `ai_prompts` (PR 44) |
+| IA-6 ✅ | 3 · Confort | `/admin/prompts/system`, `/admin/prompts/templates` | Signaler les tâches dont la génération ne lit pas les prompts | ✅ Appliquée le 01/12 (PR 44) |
 
 ### 2.7 Corrigé
 
-Quatre corrections sur six, sur la branche `claude/corrections-prompts-ia` (PR 44 ouverte, non fusionnée). Détail : [le rapport](rapport-corrections-IA.md).
+Quatre corrections sur six, sur la branche `claude/corrections-prompts-ia` (PR 44). Détail : [le rapport](rapport-corrections-IA.md).
 
 | N° | Ce qui a été fait |
 |---|---|
@@ -315,16 +331,16 @@ Le bouton « Créer la publication » crée une publication du nouveau cycle (GE
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| GEN-1 ✅ | 1 · Critique | Menu « Générer une publication » | Il ouvre l'ancien écran à données fictives (`/publications/generer`) : pointer vers `/publications/generer_v2` et retirer l'ancien | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-1 ✅ | 1 · Critique | Menu « Générer une publication » | Il ouvre l'ancien écran à données fictives (`/publications/generer`) : pointer vers `/publications/generer_v2` et retirer l'ancien | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
 | GEN-2 ✅ | 1 · Critique | `/publications/generer_v2`, récapitulatif | « Créer la publication » annonce qu'elle est prête mais ne crée rien : la créer réellement, ou désactiver le bouton | ✅ Appliquée le 02/12 sur l'API actuelle : la publication est créée ; le lien définitif est fait (P3b : elle est créée sur le nouveau cycle) |
-| GEN-3 ✅ | 2 · Importante | API `/generation/texts`, `/generation/visual` | Exiger le droit `create_publications` (décision D5) | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-4 ✅ | 2 · Importante | `/publications/generer_v2`, visuel | Si R2 ne répond pas, le visuel n'est pas enregistré et l'écran ne le signale pas | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-5 ✅ | 2 · Importante | `/publications/generer_v2`, brief | L'option « base de connaissances » est sans effet : la désactiver et le dire | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-6 ✅ | 2 · Importante | `/publications/generer_v2` | Conserver les briefs, les propositions et les coûts ; permettre de reprendre une demande | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-7 ✅ | 2 · Importante | `/publications/generer_v2`, brief | Ajouter le type de publication, le webinaire lié et les informations d'événement | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-3 ✅ | 2 · Importante | API `/generation/texts`, `/generation/visual` | Exiger le droit `create_publications` (décision D5) | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
+| GEN-4 ✅ | 2 · Importante | `/publications/generer_v2`, visuel | Si R2 ne répond pas, le visuel n'est pas enregistré et l'écran ne le signale pas | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
+| GEN-5 ✅ | 2 · Importante | `/publications/generer_v2`, brief | L'option « base de connaissances » est sans effet : la désactiver et le dire | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
+| GEN-6 ✅ | 2 · Importante | `/publications/generer_v2` | Conserver les briefs, les propositions et les coûts ; permettre de reprendre une demande | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
+| GEN-7 ✅ | 2 · Importante | `/publications/generer_v2`, brief | Ajouter le type de publication, le webinaire lié et les informations d'événement | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
 | GEN-8 ✅ | 3 · Confort | `/publications/generer_v2`, visuel | Proposer trois visuels puis les retouches ; permettre une sélection commune aux réseaux | ✅ Appliquée le 02/12 (1 à 3 variantes, retouches en arbre, texte repris pour tous les réseaux) |
-| GEN-9 ✅ | 3 · Confort | `/publications/generer_v2`, brief | Lire les tons, angles et langues depuis la base | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-10 ✅ | 3 · Confort | Génération de visuels | Enregistrer la largeur et la hauteur dans `media` | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
+| GEN-9 ✅ | 3 · Confort | `/publications/generer_v2`, brief | Lire les tons, angles et langues depuis la base | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
+| GEN-10 ✅ | 3 · Confort | Génération de visuels | Enregistrer la largeur et la hauteur dans `media` | ✅ Appliquée le 02/12 (branche `claude/generation-historique`) |
 
 ### 3.7 Corrigé
 
@@ -365,14 +381,13 @@ Ce qui n'a pas été fait du lot G, volontairement :
   demande en garde le type ; seul « publication » a un écran. `formats` est faite (SOC-1).
 - **G2** : `generation_run_rag_sources` (aucune base de connaissances : attend le dépôt de documents, RAG-1) ; les essais
   citent les versions de prompts par `ai_prompts`, en attendant I1 et I2.
-- **Création de la publication** : le visuel est gardé dans `media_items` (JSON) ; le lien définitif vers
-  les médias et leurs variantes par réseau attendent P3.
+- **Création de la publication** : le lien définitif vers les médias est fait (P3b, `publication_media`) ; les
+  variantes par réseau restent à faire (MED-1).
 - **Base de connaissances** : option grisée tant que le dépôt des documents n'est pas conçu (RAG-1).
 - **Routes sans état** `/openrouter/generation/texts` et `/visual` : protégées mais plus utilisées par
   l'écran ; à retirer quand plus aucun script ne les appelle.
 - **Variantes** : les trois visuels partent l'un après l'autre, pas en parallèle.
-- **Hors module** : les routes d'écriture de Publications contrôlent désormais les droits (PUB-1 ✅,
-  branche `claude/publications-corrections`).
+- **Hors module** : les routes d'écriture de Publications contrôlent désormais les droits (PUB-1 ✅).
 
 ## 4. Publications
 
@@ -451,7 +466,7 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 | W3 ✅ | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création (migration `0027`) | Une publication est rattachée à un webinaire avec son rôle |
 | P4 ✅ (envoi) | Connecteur et planificateur sur les comptes visés ; Facebook d'abord (connecteur existant) | Un compte dû part, son résultat est journalisé, la publication passe à publiée, partiellement publiée ou en échec. **Un post réel sur une page de test reste à faire** |
 | P5 ✅ | Retrait de `publication_workflows` et de son journal (migration `0023`) | Plus aucune référence |
-| P6 ✅ | Refus d'une publication (D19, règles D21 **à confirmer**) : statut et événement « refusée », service, route, bouton sur la fiche, liste, notification (migration `0025`) | Un relecteur refuse avec un motif, l'auteur est prévenu, la publication ne repart pas |
+| P6 ✅ | Refus d'une publication (D19, règles D21) : statut et événement « refusée », service, route, bouton sur la fiche, liste, notification (migration `0025`) | Un relecteur refuse avec un motif, l'auteur est prévenu, la publication ne repart pas |
 | P7 ✅ | `review_publications` réunit valider, refuser, publier et demander une correction (D18, migration `0024`) | Plus aucune référence à `publish_publications` ; qui relit programme, reprogramme, relance, annule et importe |
 
 Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
@@ -462,8 +477,8 @@ vérifier ailleurs avant P5.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| PUB-1 ✅ | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : droits exigés sur chaque route d'écriture, boutons masqués selon `allowed_actions` |
-| PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
+| PUB-1 ✅ | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`) : droits exigés sur chaque route d'écriture, boutons masqués selon `allowed_actions` |
+| PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
 | PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) est fait (P3a) |
 | PUB-4 ✅ | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | ✅ Appliquée le 02/12 : plus aucun message « publiée » sans envoi ; l'écran dit ce qui s'est passé (envoi activé ou non) |
 | PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; lien définitif fait par W3 le 03/12 |
@@ -566,11 +581,11 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Dépôt des médias** : D12 ✅ appliquée. Un auteur qui n'a que `create_publications` peut joindre un fichier ; les
   écrans (création, détail) et `POST /media` acceptent `manage_media` ou `create_publications`.
 - **Options** : `/publications/options` demande `create_publications`.
-- **Retrait par cible** et **légende modifiable par cible** : faits côté API en P2 (annulation avant envoi) ; les écrans attendent P3, le retrait après envoi attend P4.
+- **Retrait par cible** et **légende modifiable par cible** : faits côté API en P2 (annulation avant envoi) ; les écrans sont faits (P3a), le retrait après envoi reste à faire.
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P7 : faits (P5 à P7 non fusionnés) ; il reste un essai sur une page Facebook réelle et le retrait après envoi.
+Lots P1 à P7 : faits et dans `main` ; il reste un essai sur une page Facebook réelle et le retrait après envoi.
 
 ## 5. Webinaires
 
@@ -598,22 +613,22 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 |---|---|---|---|---|
 | WEB-1 ✅ | 2 · Importante | `/webinaires`, fiche | Ajouter « Annuler le webinaire » : le statut existe, aucune action ne le pose | ✅ Appliquée le 03/12 : brouillon ou programmé, motif facultatif au journal ; la réunion Zoom n'est pas supprimée, les inscrits ne sont pas prévenus |
 | WEB-2 ✅ | 2 · Importante | `/webinaires/:id/modifier`, fiche | Journaliser les reports et changements de statut, et les afficher | ✅ Appliquée le 03/12 : journal en ajout seul, motif du report, historique sur la fiche |
-| WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Ajouter la présence et le désabonnement | Après W1 |
+| WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Ajouter la présence et le désabonnement | Maintenant (W1 fait) |
 | WEB-4 | 2 · Importante | `/inscription/:slug` | IAGORA n'envoie ni confirmation ni rappel : vérifier ce que le site DATUM envoie déjà avant de l'ajouter | Après N2 |
 | WEB-5 ✅ | 2 · Importante | Fiche, onglet publications | Choisir une publication existante au lieu de saisir une adresse | ✅ Appliquée le 03/12 : choix dans la liste (PR 56), lien par identifiant depuis W3 |
-| WEB-6 | 3 · Confort | Fiche, détail | Ajouter les supports (fichier ou lien) et le compte rendu | Après W2 |
-| WEB-7 | 3 · Confort | `/webinaires`, statistiques | Conserver des relevés datés | Après W4 |
-| WEB-8 | 3 · Confort | Menu « Webinaires (démo) » | Retirer `/webinaires_prototype` et ses formulaires | Maintenant |
+| WEB-6 | 3 · Confort | Fiche, détail | Ajouter les supports (fichier ou lien) et le compte rendu | Maintenant (W2 fait) |
+| WEB-7 | 3 · Confort | `/webinaires`, statistiques | Conserver des relevés datés | Maintenant (W4 fait) |
+| WEB-8 ✅ | 3 · Confort | Menu « Webinaires (démo) » | Retirer `/webinaires_prototype` et ses formulaires | ✅ Appliquée le 02/12 (commit `fbac5c6`, constatée le 03/12) |
 
 ### 5.2 Corrigé
 
-WEB-1, WEB-2 et WEB-5 (03/12, branche `claude/p5-p7-webinaires`, non fusionnée), avec les lots W1 à W4.
+WEB-1, WEB-2 et WEB-5 (03/12, PR 59), avec les lots W1 à W4 ; WEB-8 (02/12).
 
 Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les webinaires, photos et description), PR 39, 40 et 43.
 
 ### 5.3 Reste à faire
 
-Corrections : 5 restantes sur 8.
+Corrections : 4 restantes sur 8.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
@@ -621,14 +636,43 @@ Corrections : 5 restantes sur 8.
 | WEB-4 | 2 · Importante | `/inscription/:slug` | Après N2 |
 | WEB-6 | 3 · Confort | Fiche, détail | Maintenant (supports : API prête ; compte rendu : aucune saisie ni lecture Zoom) |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Maintenant (API prête) |
-| WEB-8 | 3 · Confort | Menu « Webinaires (démo) » | Maintenant |
 
 Lots W1 à W4 : faits. Les droits Zoom de lecture des participants (`meeting:read:list_past_participants:admin`) ne sont pas
 exigés à la vérification d'un compte : sans eux, le relevé garde les inscrits et signale le refus.
 
 ## 6. Newsletters
 
-Proposé : **étendre les tables actuelles** sans les renommer.
+**Lots N0 à N3 faits le 03/12** (branche `claude/newsletters`, non fusionnée). Les décisions D22 à D29 (chapitre 9) sont tranchées.
+Sources : le document « IAGORA — Module Newsletters (n°11) » (12/11, 9 tables, règles R1 à R15) et le modèle de données.
+
+### 6.0 Avant les lots (constaté le 03/12)
+
+| Sujet | État |
+|---|---|
+| Modèles | 5 modèles standards, brouillon ou publié ; modifier un modèle publié change aussitôt ce qui partira. Les versions gardent l'état précédent. Une seule langue |
+| Envoi | Immédiat, pendant la requête, 200 destinataires au plus. Ni programmation, ni rappel, ni annulation, ni relance |
+| Destinataires | Une liste d'adresses. « Charger les inscrits » ne prend que ceux qui ont consenti ; l'envoi ne garde ni le webinaire ni l'inscription |
+| Désinscription | **Aucune** : le pied « Se désabonner » est en commentaire ; `unsubscribed_at` existe sur les inscriptions mais rien ne le lit ni ne l'écrit |
+| Confirmation d'inscription | IAGORA n'envoie rien quand quelqu'un s'inscrit |
+| Données | 5 modèles, 5 versions, 1 envoi, 1 destinataire ; 2 comptes SMTP |
+
+Choix de l'écran « Nouveau webinaire » et ce qu'ils donnent aujourd'hui (analyse du 03/12, d'après le code ; le
+comportement réel de Zoom reste à vérifier avec un compte) :
+
+| Visioconférence | Inscription | IAGORA connaît l'inscrit | Qui confirme aujourd'hui |
+|---|---|---|---|
+| Réunion Zoom | Créer un formulaire | Tout de suite, et le transmet à Zoom | Zoom, si la case « Zoom envoie la confirmation » est cochée (par défaut) |
+| Réunion Zoom | Page Zoom | Après « synchroniser les inscrits », à la main | Zoom, selon la même case |
+| Réunion Zoom | Ajouter une page (externe) | Non, sauf saisie à la main | La page externe, s'il y en a une qui le fait |
+| Lien fourni | Créer un formulaire | Tout de suite | **Personne** |
+| Lien fourni | Ajouter une page | Non, sauf saisie à la main | La page externe |
+| L'une ou l'autre | Aucune | Pas d'inscrit | Personne |
+
+Conséquences pour les rappels : pour « Page Zoom », reprendre les inscrits de Zoom avant chaque envoi ; pour « Ajouter
+une page », IAGORA ne peut écrire qu'aux inscrits saisis à la main. La case « Zoom envoie la confirmation » est affichée
+même quand l'inscription est externe ou absente, où elle n'a aucun effet.
+
+**Étendre les tables actuelles** sans les renommer (D22).
 
 | Conception | En base | Lot | Ajouts |
 |---|---|---|---|
@@ -645,17 +689,32 @@ Proposé : **étendre les tables actuelles** sans les renommer.
 Dans la conception, un lot concerne toujours un webinaire et ses inscrits. La base permet un envoi
 sans webinaire, à des destinataires identifiés par leur adresse : autorisé, `id_webinars` facultatif (D11 ✅). Reprise : 5 modèles, 5 versions, 1 envoi.
 
+Lots proposés, dans l'ordre. `N0` est ajouté pour traiter la désinscription tout de suite, sur les tables actuelles.
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| N0 ✅ | Désinscription (NL-2) : lien signé dans chaque e-mail, page publique, réabonnement par le formulaire, table d'empreintes (D23, D24), exclusion à l'envoi, adresses saisies contrôlées ; textes de consentement ajustés (D25) ; retrait des prototypes (NL-7) (migration `0030`) | Une personne désabonnée ne reçoit plus rien |
+| N1 ✅ | Modèles : versions numérotées avec mise en service, texte par langue (français obligatoire), statuts « en cours » et « annulé », journal en ajout seul (NL-6) (migration `0031`) | Modifier un modèle ne change rien tant que la version n'est pas mise en service |
+| N2 ✅ | Envois : rattachés au webinaire, programmés, rappels (D28), annulation ; envoi en arrière-plan, désactivé par défaut ; **mode simulation** qui écrit les messages dans un dossier au lieu de les envoyer (NL-3, NL-4) (migration `0032`) | Un rappel part à son heure et s'annule avant ; l'essai se fait sans rien envoyer |
+| N3 ✅ | Destinataires : inscription liée, essais comptés, relance des seuls échecs, confirmation d'inscription selon D27 (NL-5) ; lien d'accès personnel de l'inscrit à la place du lien commun de la réunion (migration `0033`) | Seuls les échecs repartent |
+
+Suivi de la conception sans nouvelle décision : une version ne se modifie pas (on en crée une) ; une seule est en service
+par modèle ; les variables se déduisent du texte ; le statut d'un envoi se calcule depuis ses destinataires.
+
+À fournir : **une adresse publique de l'application** (le lien de désinscription d'un e-mail ne peut pas viser votre poste ;
+le réglage `PUBLIC_APP_URL` vaut `http://localhost:4200` par défaut) et **la limite d'envoi horaire du compte IONOS**.
+
 ### 6.1 Corrections
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NL-1 ✅ | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : valeurs saisies ou tirées du webinaire ; un envoi sans valeur est refusé |
-| NL-2 | 2 · Importante | E-mails et envois | Le pied « Se désabonner » est en commentaire (prévu pour les e-mails non transactionnels), aucune désinscription n'est gérée et les adresses saisies à la main ne sont pas contrôlées | N1 à N3 |
-| NL-3 | 2 · Importante | `/newsletter/envois` | Rattacher l'envoi à un webinaire en base, pas seulement à un texte | Après N2 |
-| NL-4 | 2 · Importante | `/newsletter/envois` | Ajouter l'envoi programmé et les rappels : aujourd'hui tout part immédiatement | Après N2 |
-| NL-5 | 2 · Importante | `/newsletter/envois`, détail | Relancer les seuls destinataires en échec et compter les essais | Après N3 |
-| NL-6 | 3 · Confort | `/newsletter/modeles` | Ajouter les textes par langue et la version « en service » | Après N1 |
-| NL-7 | 3 · Confort | Prototypes | Retirer `/newsletter/envois_prototype` (au menu) et `/newsletter/modeles_prototype` | Maintenant |
+| NL-1 ✅ | 1 · Critique | `/newsletter/envois`, nouvel envoi | L'écran ne saisit aucune variable et le serveur les remplace par des **valeurs d'exemple** (titre, date, heure, liens fictifs), qui partent dans les vrais e-mails : les saisir ou les tirer du webinaire, et bloquer s'il en manque | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`) : valeurs saisies ou tirées du webinaire ; un envoi sans valeur est refusé |
+| NL-2 ✅ | 2 · Importante | E-mails et envois | Le pied « Se désabonner » est en commentaire (prévu pour les e-mails non transactionnels), aucune désinscription n'est gérée et les adresses saisies à la main ne sont pas contrôlées | ✅ Appliquée le 03/12 : désinscription par adresse (empreinte), lien dans chaque message, page publique, désabonnés écartés, adresses saisies contrôlées |
+| NL-3 ✅ | 2 · Importante | `/newsletter/envois` | Rattacher l'envoi à un webinaire en base, pas seulement à un texte | ✅ Appliquée le 03/12 : l'envoi garde le webinaire ; destinataires pris parmi les inscrits au moment de l'envoi |
+| NL-4 ✅ | 2 · Importante | `/newsletter/envois` | Ajouter l'envoi programmé et les rappels : aujourd'hui tout part immédiatement | ✅ Appliquée le 03/12 : envoi programmé, rappels, annulation ; désactivé par défaut |
+| NL-5 ✅ | 2 · Importante | `/newsletter/envois`, détail | Relancer les seuls destinataires en échec et compter les essais | ✅ Appliquée le 03/12 : relance des seuls échecs, essais comptés |
+| NL-6 ✅ | 3 · Confort | `/newsletter/modeles` | Ajouter les textes par langue et la version « en service » | ✅ Appliquée le 03/12 : versions mises en service, texte français et anglais |
+| NL-7 ✅ | 3 · Confort | Prototypes | Retirer `/newsletter/envois_prototype` (au menu) et `/newsletter/modeles_prototype` | ✅ Appliquée le 03/12 : les deux prototypes et leurs données sont supprimés |
 
 ### 6.2 Corrigé
 
@@ -668,18 +727,15 @@ NL-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
 
 ### 6.3 Reste à faire
 
-Corrections : 6 restantes sur 7.
+Corrections : 0 restante sur 7. Lots N0 à N3 : faits. NL-2 à NL-7 : branche `claude/newsletters`.
 
-| N° | Priorité | Page | Possible |
-|---|---|---|---|
-| NL-2 | 2 · Importante | E-mails et envois | N1 à N3 |
-| NL-3 | 2 · Importante | `/newsletter/envois` | Après N2 |
-| NL-4 | 2 · Importante | `/newsletter/envois` | Après N2 |
-| NL-5 | 2 · Importante | `/newsletter/envois`, détail | Après N3 |
-| NL-6 | 3 · Confort | `/newsletter/modeles` | Après N1 |
-| NL-7 | 3 · Confort | Prototypes | Maintenant |
-
-Lots N1 à N3 : rien n'est commencé.
+- **Mise en service** : une adresse publique (`PUBLIC_APP_URL`), la limite horaire IONOS, un essai avec un vrai compte Zoom.
+- **Durée du webinaire** : le modèle de confirmation l'emploie ; sans durée, la confirmation n'est pas envoyée (le motif
+  s'affiche, puis « Relancer les échecs »).
+- **Lien d'accès** : le lien personnel n'existe que pour un inscrit transmis à Zoom ; sinon c'est le lien de la réunion,
+  alors que le modèle de confirmation parle d'un « lien personnel ».
+- **Publication jointe** (D26) : la colonne et l'API existent, l'écran ne la propose pas.
+- **Plusieurs modèles de confirmation** en service : le dernier modifié est employé.
 
 ## 7. Réseaux et connecteurs
 
@@ -751,20 +807,20 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| CAL-1 ✅ | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : publications et webinaires viennent de l'API |
-| CAL-2 ✅ | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : le bouton ouvre la publication |
+| CAL-1 ✅ | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`) : publications et webinaires viennent de l'API |
+| CAL-2 ✅ | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`) : le bouton ouvre la publication |
 
 ### 8.5 Corrections : messagerie
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| MSG-1 | 2 · Importante | `/messages` | Écran à données fictives, boutons sans action et aucune API alors que les tables existent : signaler la démo, puis créer le module | Maintenant |
+| MSG-1 | 2 · Importante | `/messages` | Écran à données fictives, boutons sans action et aucune API alors que les tables existent : signaler la démo, puis créer le module | Maintenant : une API et un écran existent sur la branche `messagerie_unifiee_messages` |
 
 ### 8.6 Corrections : tableau de bord et menu
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| TDB-1 ✅ | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`, non fusionnée) : blocs branchés sur l'API, blocs sans donnée retirés |
+| TDB-1 ✅ | 1 · Critique | `/tableau-de-bord` | Publications, webinaires, messages, envois et réseaux sont fictifs : brancher les API ou masquer les blocs | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`) : blocs branchés sur l'API, blocs sans donnée retirés |
 | TDB-2 | 2 · Importante | Menu latéral | Les compteurs sont écrits en dur (publications, calendrier, messages, réseaux, modèles IA, utilisateurs) : les calculer ou les retirer | Maintenant |
 
 ### 8.7 Corrections : activité, paramètres, connaissances, webhooks
@@ -807,7 +863,7 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 
 ## 9. Décisions
 
-Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) a été appliquée avec P6 et **reste à confirmer**.
+Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) a été validée le 03/12 après essai. D22 à D29 (Newsletters) ont été tranchées le 03/12.
 
 | N° | Question | Décision |
 |---|---|---|
@@ -831,7 +887,15 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D18 ✅ | Droits des audiences | `review_publications` réunit **valider, refuser, publier et demander une correction** (`publish_publications` disparaît, lot P7). Il désigne les destinataires de `validators` (sauf l'auteur, prévenu seulement s'il est seul et a `validate_own_publications`), `communication_team` et `administrators`. Les huit alertes techniques (compte à reconnecter, Zoom injoignable, modèle IA indisponible, quota IA atteint, échecs réseau répétés, version d'API en fin de vie, données manquantes, échec d'indexation) vont à tout le monde |
 | D19 ✅ | Types propres à notre cycle | Ajouter `PUBLICATION_A_CORRIGER`, `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE` **et garder `PUBLICATION_REFUSEE`** : 43 types. Le refus est à créer dans Publications (lot P6) |
 | D20 ✅ | Notifications et journal d'activité (`user_events`) | Séparés |
-| D21 ⏳ | Refus d'une publication (suite de D19) | **Appliquée telle que proposée avec P6, à confirmer** : depuis « en attente de validation », par qui peut approuver, motif obligatoire, **définitif** (statut « refusée » ; ses comptes sont annulés ; l'auteur en crée une nouvelle). « Demander une correction » reste la voie pour une publication à retravailler |
+| D21 ✅ | Refus d'une publication (suite de D19) | Depuis « en attente de validation », par qui peut approuver, motif obligatoire, **définitif** (statut « refusée » ; ses comptes sont annulés ; l'auteur en crée une nouvelle). « Demander une correction » reste la voie pour une publication à retravailler. ✅ Appliquée avec P6, essayée à l'écran et validée le 03/12 |
+| D22 ✅ | Newsletters : noms des tables | Garder `mail_*` et `newsletter_sends`, les étendre (réponse du 03/12) |
+| D23 ✅ | Portée d'une désinscription | **Par adresse**, pour tous les webinaires et tous les messages ; le formulaire d'inscription permet de se réabonner explicitement (réponse du 03/12) |
+| D24 ✅ | Désinscription d'une adresse saisie à la main (D11) | Une table des adresses désabonnées, en empreinte, consultée à chaque envoi (réponse du 03/12 ; s'écarte de la règle R8) |
+| D25 ✅ | Qui reçoit quoi | **Tous les types** (confirmation, rappels, changements, compte rendu, rediffusion) à **tous les inscrits non désabonnés** ; le consentement « actualités » n'est plus exigé pour les messages d'un webinaire. Les textes du formulaire et de l'écran doivent le dire (réponse du 03/12) |
+| D26 ✅ | Publication pour un compte rendu ou une rediffusion | Facultative (réponse du 03/12) |
+| D27 ✅ | Confirmation d'inscription automatique | IAGORA confirme **quand il connaît l'inscrit et que Zoom ne confirme pas** : lien fourni avec formulaire IAGORA, ou réunion Zoom dont la case « Zoom envoie la confirmation » est décochée, ou inscrit refusé par Zoom. Jamais pour « Page Zoom », « Ajouter une page » ni « Aucune » (chapitre 6.0 ; validé le 03/12). Comportement réel de Zoom à vérifier avec un compte |
+| D28 ✅ | Délais de rappel | Déclarés par modèle de rappel : la veille (1 440 minutes) et une heure avant (60). Un rappel dont l'heure est déjà passée n'est pas envoyé. Un mode simulation permettra de les essayer (réponse du 03/12) |
+| D29 ✅ | Service d'envoi | Garder les comptes d'envoi SMTP (`id_email_accounts`) ; pas de `tools_platforms` (réponse du 03/12) |
 
 ## 10. Notifications (module 04)
 
@@ -912,7 +976,7 @@ NOT-2 et NOT-3 ne sont pas encore comptées dans les 59 corrections.
 
 ### 10.7 Reste à valider
 
-D15 à D20 sont tranchées (chapitre 9). Restent : la revue des tables colonne par colonne avant NT1 ; la confirmation de D21 (règles du refus, appliquées avec P6) ; la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres environnements (point 8).
+D15 à D20 sont tranchées (chapitre 9). Restent : la revue des tables colonne par colonne avant NT1 ; la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres environnements (point 8).
 
 ### 10.8 Reste à faire
 
@@ -1027,15 +1091,15 @@ Tout : aucun lot n'est commencé. Prochaine étape : la revue des colonnes, puis
 
 | Table cible | Statut dans la conception | En base | Lot |
 |---|---|---|---|
-| `newsletter_reminder_schedules` | Validé | absente | N2 |
+| `newsletter_reminder_schedules` | Validé | même nom | N2 ✅ |
 | `newsletter_template_categories` | Validé | `mail_categories` | Gardé tel quel |
-| `newsletter_batch_statuses` | Validé | `newsletter_send_statuses` | N1 |
-| `newsletter_templates` | Validé | `mail_templates` | N1 |
-| `newsletter_template_versions` | Validé | `mail_template_versions` | N1 |
-| `newsletter_template_version_texts` | Validé | absente | N1 |
-| `newsletter_batches` | Validé | `newsletter_sends` | N2 |
-| `newsletter_batch_recipients` | Validé | `newsletter_send_recipients` | N3 |
-| `history_newsletter_batches` | Validé | absente | N1 |
+| `newsletter_batch_statuses` | Validé | `newsletter_send_statuses` | N1 ✅ |
+| `newsletter_templates` | Validé | `mail_templates` | N1 ✅ |
+| `newsletter_template_versions` | Validé | `mail_template_versions` | N1 ✅ |
+| `newsletter_template_version_texts` | Validé | `mail_template_version_texts` | N1 ✅ |
+| `newsletter_batches` | Validé | `newsletter_sends` | N2 ✅ |
+| `newsletter_batch_recipients` | Validé | `newsletter_send_recipients` | N3 ✅ |
+| `history_newsletter_batches` | Validé | `history_newsletter_sends` | N1 ✅ |
 
 ### Notifications (module 04, hors des 82)
 

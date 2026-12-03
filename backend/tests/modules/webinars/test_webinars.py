@@ -395,8 +395,9 @@ async def test_public_registration_records_once_and_feeds_newsletter_audience(
     public = await client.get(
         f"/api/v1/webinars/{fiche['id_webinars']}/newsletter-audience", headers=entete
     )
-    assert public.json()["items"] == [{"email": "aina@example.com", "display_name": "Aina"}]
-    assert public.json()["excluded_without_consent"] == 1
+    # D25 : tous les inscrits, avec ou sans accord « actualités », sauf les désabonnés.
+    assert [p["email"] for p in public.json()["items"]] == ["aina@example.com", "b@example.com"]
+    assert public.json()["excluded_unsubscribed"] == 0
 
 
 async def test_public_registration_zoom_refusal_keeps_the_registration(

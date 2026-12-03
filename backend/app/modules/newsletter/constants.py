@@ -20,10 +20,27 @@ SEND_STATUS_SENT = "sent"
 SEND_STATUS_SCHEDULED = "scheduled"
 SEND_STATUS_PARTIAL = "partial"
 SEND_STATUS_FAILED = "failed"
+SEND_STATUS_IN_PROGRESS = "in_progress"
+SEND_STATUS_CANCELLED = "cancelled"
+
+# Essais d'un destinataire, puis délais (minutes) avant le suivant.
+ESSAIS_MAX = 3
+DELAIS_NOUVEL_ESSAI = (5, 30)
+# Un rappel dont l'heure est passée de plus que cela n'est plus envoyé (D28).
+RETARD_RAPPEL_MAX_MINUTES = 30
 
 # Variables de la coquille : elles sont les mêmes pour tous les modèles, et
 # c'est l'application qui les fournit — jamais l'utilisateur, modèle par modèle.
-VARIABLES_COQUILLE = ("objet", "preheader", "baseline", "equipe", "adresse_postale", "contenu")
+VARIABLES_COQUILLE = (
+    "objet",
+    "preheader",
+    "baseline",
+    "equipe",
+    "adresse_postale",
+    "contenu",
+    # Propre à chaque destinataire, posée par l'application (N0).
+    "lien_desinscription",
+)
 
 # Valeurs par défaut de la coquille. Elles valent pour tous les envois tant que
 # la fiche de l'organisation n'existe pas en base.
@@ -55,6 +72,7 @@ VALEURS_EXEMPLE: dict[str, str] = {
     "ancienne_date": "mardi 9 décembre 2026 à 10 h 00",
     "points_cles": "Cadrer le besoin, choisir ses indicateurs, outiller sans se sur-équiper.",
     "duree_disponibilite": "pendant 90 jours",
+    "lien_desinscription": "https://datumacademy.com/desabonnement/exemple",
 }
 
 # Les modèles standards, installés à la demande depuis l'écran Modèles de mail.
