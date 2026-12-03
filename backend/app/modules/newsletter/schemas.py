@@ -76,6 +76,13 @@ class MailTemplateRead(BaseModel):
     preheader: str | None
     body_html: str
     variables: list[str]
+    variables_to_fill: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Variables à renseigner pour envoyer ce modèle : celles du texte, sans les variables "
+            "de la coquille ni le prénom de chaque destinataire."
+        ),
+    )
     status: TemplateStatus
     version_label: str
     is_standard: bool
@@ -140,8 +147,18 @@ class NewsletterSendCreate(BaseModel):
         default=None, description="Compte expéditeur. Vide = le compte d'envoi actif."
     )
     event_title: str | None = Field(default=None, max_length=200)
+    id_webinars: int | None = Field(
+        default=None,
+        description="Webinaire dont on tire titre, date, heure, durée et liens (modifiables).",
+    )
     recipients: list[NewsletterRecipientCreate] = Field(..., min_length=1)
-    variables: dict[str, str] = Field(default_factory=dict)
+    variables: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Valeurs du message. Elles l'emportent sur celles du webinaire. `prenom` sert de "
+            "valeur par défaut aux destinataires sans nom."
+        ),
+    )
 
 
 class NewsletterSendRecipientRead(BaseModel):
@@ -190,6 +207,12 @@ class NewsletterSendDetailRead(NewsletterSendRead):
 
     recipients: list[NewsletterSendRecipientRead]
     html: str | None = None
+
+
+class WebinarVariablesRead(BaseModel):
+    """Valeurs de message que le webinaire fournit : celles qu'il connaît, pas les autres."""
+
+    variables: dict[str, str]
 
 
 class CompteRead(BaseModel):

@@ -26,6 +26,24 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 
+/** Libellés des variables d'un message, tels qu'on les demande à l'écran. */
+const LIBELLES_VARIABLES: Readonly<Record<string, string>> = {
+  titre_webinaire: 'Titre du webinaire',
+  date: 'Date',
+  heure: 'Heure',
+  fuseau: 'Fuseau horaire',
+  duree: 'Durée',
+  echeance: "Échéance (ex. : demain, dans une heure)",
+  lien_acces: "Lien d'accès",
+  lien_rediffusion: 'Lien de la rediffusion',
+  lien_ressources: 'Lien des supports',
+  nature_du_changement: 'Nature du changement',
+  detail_du_changement: 'Détail du changement',
+  ancienne_date: 'Ancienne date',
+  points_cles: 'Points clés',
+  duree_disponibilite: 'Durée de disponibilité',
+};
+
 /** Un destinataire saisi : « Nom <adresse> » ou une adresse seule. */
 interface Destinataire {
   readonly email: string;
@@ -107,6 +125,12 @@ export class SendList implements OnInit {
     id_email_accounts: number | null;
     event_title: string;
     recipients: string;
+    /** Webinaire d'où viennent les valeurs préremplies. */
+    id_webinars: number | null;
+    /** Valeurs du message, par variable : rien n'est inventé, un champ vide bloque l'envoi. */
+    variables: Record<string, string>;
+    /** Prénom des destinataires saisis sans nom. */
+    default_first_name: string;
   } | null>(null);
 
   /* ---------- destinataires repris d'un webinaire ---------- */
@@ -138,6 +162,43 @@ export class SendList implements OnInit {
   protected readonly parsedRecipients = computed(() =>
     lireDestinataires(this.composer()?.recipients ?? ''),
   );
+
+  protected readonly selectedTemplate = computed(() => {
+    const id = this.composer()?.id_mail_templates ?? null;
+    return this.templates().find((modele) => modele.id_mail_templates === id) ?? null;
+  });
+
+  /** Variables à renseigner pour le modèle choisi. */
+  protected readonly variablesToFill = computed(
+    () => this.selectedTemplate()?.variables_to_fill ?? [],
+  );
+
+  /** Le message s'adresse-t-il à chacun par son prénom ? */
+  protected readonly usesFirstName = computed(
+    () => this.selectedTemplate()?.variables.includes('prenom') ?? false,
+  );
+
+  protected readonly unnamedRecipients = computed(() =>
+    this.parsedRecipients().filter((destinataire) => destinataire.display_name === null),
+  );
+
+  /** Variables encore vides : elles empêchent l'envoi, jamais une valeur d'exemple. */
+  protected readonly emptyVariables = computed(() => {
+    const valeurs = this.composer()?.variables ?? {};
+    return this.variablesToFill().filter((nom) => !(valeurs[nom] ?? '').trim());
+  });
+
+  protected readonly emptyVariableLabels = computed(() =>
+    this.emptyVariables().map((nom) => this.libelleVariable(nom)),
+  );
+
+  protected readonly needsDefaultFirstName = computed(
+    () => this.usesFirstName() && this.unnamedRecipients().length > 0,
+  );
+
+  protected libelleVariable(nom: string): string {
+    return LIBELLES_VARIABLES[nom] ?? nom;
+  }
 
   protected readonly hasActiveFilters = computed(
     () =>
@@ -175,13 +236,23 @@ export class SendList implements OnInit {
     try {
       const audience = await this.webinarsApi.audience(id);
       if (numero !== this.audienceRequest) return;
+      // Titre, date, heure, durée et liens du webinaire préremplissent les valeurs du message.
+      const fournies = this.canSend() ? (await this.api.webinarVariables(id)).variables : {};
+      if (numero !== this.audienceRequest) return;
       const lignes = audience.items
         .map((p) => (p.display_name ? `${p.display_name} <${p.email}>` : p.email))
         .join('\n');
       this.composer.update((etat) =>
         etat === null
           ? etat
-          : { ...etat, recipients: lignes, event_title: audience.title.slice(0, 200) },
+          : {
+              ...etat,
+              recipients: lignes,
+              event_title: audience.title.slice(0, 200),
+              id_webinars: id,
+              // Les valeurs du webinaire remplacent celles du précédent ; les autres restent.
+              variables: { ...etat.variables, ...fournies },
+            },
       );
       this.audienceNote.set(
         `${audience.items.length} inscrit(s) avec accord repris` +
@@ -334,6 +405,9 @@ export class SendList implements OnInit {
       id_email_accounts: this.accountFilter() ?? this.activeAccount()?.id_email_accounts ?? null,
       event_title: '',
       recipients: '',
+      id_webinars: null,
+      variables: {},
+      default_first_name: '',
     });
   }
 
@@ -343,7 +417,16 @@ export class SendList implements OnInit {
     this.composer.set(null);
   }
 
-  protected majComposer(champ: 'event_title' | 'recipients', valeur: string): void {
+  protected majVariable(nom: string, valeur: string): void {
+    this.composer.update((etat) =>
+      etat === null ? etat : { ...etat, variables: { ...etat.variables, [nom]: valeur } },
+    );
+  }
+
+  protected majComposer(
+    champ: 'event_title' | 'recipients' | 'default_first_name',
+    valeur: string,
+  ): void {
     this.composer.update((etat) => (etat === null ? etat : { ...etat, [champ]: valeur }));
   }
 
@@ -372,6 +455,8 @@ export class SendList implements OnInit {
       etat !== null &&
       etat.id_mail_templates !== null &&
       this.parsedRecipients().length > 0 &&
+      this.emptyVariables().length === 0 &&
+      (!this.needsDefaultFirstName() || etat.default_first_name.trim() !== '') &&
       !this.audienceLoading()
     );
   });
@@ -388,7 +473,13 @@ export class SendList implements OnInit {
         id_mail_templates: etat.id_mail_templates,
         id_email_accounts: etat.id_email_accounts,
         event_title: etat.event_title.trim() || null,
+        id_webinars: etat.id_webinars,
         recipients: this.parsedRecipients(),
+        variables: {
+          ...etat.variables,
+          // Le prénom par défaut ne sert qu'aux destinataires sans nom.
+          ...(etat.default_first_name.trim() ? { prenom: etat.default_first_name.trim() } : {}),
+        },
       });
       this.composer.set(null);
       this.report.set({

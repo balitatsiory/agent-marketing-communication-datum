@@ -32,7 +32,7 @@ import {
   OpenRouterApi,
   PublicationGenerationContextDto,
 } from '../../../core/api/openrouter.api';
-import { FORMAT_BOUNDS } from '../../../core/data/platform-formats.data';
+import { FormatsStore } from '../../../core/services/formats-store';
 import {
   MediaReferenceNature,
   MediaReferenceView,
@@ -136,14 +136,19 @@ export class PublicationGenerator {
   private readonly api = inject(GenerationApi);
   private readonly mediaApi = inject(MediaApi);
   private readonly openRouterApi = inject(OpenRouterApi);
+  private readonly formatsStore = inject(FormatsStore);
 
   /** Identifiant de la demande, lu dans l'adresse. */
   readonly id = input<string>();
 
   protected readonly steps = STEPS;
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
-  protected readonly formatBounds = FORMAT_BOUNDS;
-  protected readonly formats = Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[];
+  /** Formats proposés : ceux de la base, dans son ordre. */
+  protected readonly formats = this.formatsStore.formatCodes;
+
+  protected hintOf(format: PublicationFormat): string {
+    return this.formatsStore.hintOf(format);
+  }
   protected readonly quickPrompts = RETOUCH_QUICK_PROMPTS;
   protected readonly effortOptions = REASONING_EFFORT_OPTIONS;
   protected readonly variantChoices = [1, 2, 3] as const;
@@ -414,6 +419,7 @@ export class PublicationGenerator {
   );
 
   constructor() {
+    void this.formatsStore.load();
     inject(DestroyRef).onDestroy(() => void this.flush());
     effect(() => {
       const raw = this.id();

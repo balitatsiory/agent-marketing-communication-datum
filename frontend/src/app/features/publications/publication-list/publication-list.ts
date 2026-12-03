@@ -91,6 +91,9 @@ export class PublicationList implements OnInit, OnDestroy {
   private readonly router = inject(Router);
 
   protected readonly networks = SOCIAL_NETWORKS;
+  /** Créer et importer demandent leur droit : sans lui, le bouton n'est pas proposé. */
+  protected readonly canCreate = computed(() => this.session.has('create_publications'));
+  protected readonly canImport = computed(() => this.session.has('publish_publications'));
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;
   protected readonly sortLabels = SORT_LABELS;

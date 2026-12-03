@@ -26,11 +26,84 @@ export interface PublicationEventDto {
   readonly created_at: string;
 }
 
+/**
+ * Un média d'une publication. À l'envoi, seul `id_media` compte : le fichier doit d'abord
+ * être déposé dans la Médiathèque. Le serveur relit le reste (nom, genre, taille).
+ */
 export interface PublicationMediaItemDto {
-  readonly name: string;
-  readonly kind: string;
+  /** Absent sur un ancien brouillon, d'avant la Médiathèque : voir `legacy` côté édition. */
+  readonly id_media?: number;
+  readonly name?: string;
+  readonly kind?: string;
   readonly size_label?: string;
   readonly duration_label?: string | null;
+  readonly width?: number | null;
+  readonly height?: number | null;
+  readonly duration_seconds?: number | null;
+}
+
+export type DeliveryStatus =
+  | 'pending'
+  | 'sending'
+  | 'published'
+  | 'failed'
+  | 'unknown'
+  | 'cancelled';
+
+/** Résultat de l'envoi sur un réseau. */
+export interface PublicationDeliveryDto {
+  readonly platform_code: string;
+  readonly status_code: DeliveryStatus;
+  readonly external_post_id: string | null;
+  readonly permalink: string | null;
+  readonly error_message: string | null;
+  readonly attempts: number;
+  readonly last_attempt_at: string | null;
+  readonly published_at: string | null;
+}
+
+/** Gestes que le serveur permet à l'utilisateur connecté, pour cette publication. */
+export type PublicationAction =
+  | 'comment'
+  | 'edit'
+  | 'submit'
+  | 'reschedule'
+  | 'request_changes'
+  | 'approve'
+  | 'publish_now'
+  | 'retry'
+  | 'withdraw';
+
+export interface AccountOptionDto {
+  readonly id_social_accounts: number;
+  readonly name: string;
+}
+
+export interface PlatformOptionDto {
+  readonly code: string;
+  readonly label: string;
+  readonly accounts: readonly AccountOptionDto[];
+}
+
+export interface WebinarOptionDto {
+  readonly id_webinars: number;
+  readonly title: string;
+  readonly status_code: 'draft' | 'scheduled' | 'past' | 'cancelled';
+  readonly starts_at: string | null;
+}
+
+export interface WebinarRoleOptionDto {
+  readonly code: string;
+  readonly label: string;
+}
+
+/** Ce que l'écran de rédaction propose : réseaux raccordés, webinaires, rôles. */
+export interface PublicationOptionsDto {
+  /** Faux : approuver ne fait rien partir vers les réseaux. */
+  readonly sending_enabled: boolean;
+  readonly platforms: readonly PlatformOptionDto[];
+  readonly webinars: readonly WebinarOptionDto[];
+  readonly webinar_roles: readonly WebinarRoleOptionDto[];
 }
 
 export type PublicationSource = 'workflow' | 'platform';
@@ -122,6 +195,13 @@ export interface PublicationDetailDto extends PublicationSummaryDto {
   readonly captions_by_platform: Readonly<Record<string, string>> | null;
   readonly media_items: readonly PublicationMediaItemDto[] | null;
   readonly events: readonly PublicationEventDto[];
+  readonly id_webinars: number | null;
+  readonly webinar_title: string | null;
+  readonly webinar_role_code: string | null;
+  readonly webinar_role_label: string | null;
+  readonly deliveries: readonly PublicationDeliveryDto[];
+  readonly sending_enabled: boolean;
+  readonly allowed_actions: readonly PublicationAction[];
 }
 
 export interface PublicationCreateInput {
@@ -134,23 +214,37 @@ export interface PublicationCreateInput {
   readonly media_items?: readonly PublicationMediaItemDto[] | null;
   readonly scheduled_at?: string | null;
   readonly id_users_validator?: number | null;
+  readonly id_webinars?: number | null;
+  readonly webinar_role_code?: string | null;
   readonly submit_for_validation: boolean;
 }
 
+/**
+ * Champs modifiables. Un champ absent reste tel quel ; `scheduled_at`, `id_webinars` et
+ * `webinar_role_code` présents (même à `null`) remplacent la valeur.
+ */
 export interface PublicationUpdateInput {
   readonly title?: string;
   readonly caption?: string;
   readonly captions_by_platform?: Readonly<Record<string, string>> | null;
+  readonly format_code?: PublicationFormat;
   readonly platform_codes?: readonly string[];
   readonly hashtags?: readonly string[];
+  readonly media_items?: readonly PublicationMediaItemDto[];
   readonly scheduled_at?: string | null;
   readonly id_users_validator?: number | null;
+  readonly id_webinars?: number | null;
+  readonly webinar_role_code?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
 export class PublicationsApi {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiBaseUrl}/publications`;
+
+  options(): Promise<PublicationOptionsDto> {
+    return firstValueFrom(this.http.get<PublicationOptionsDto>(`${this.base}/options`));
+  }
 
   validators(): Promise<readonly ValidatorOptionDto[]> {
     return firstValueFrom(this.http.get<ValidatorOptionDto[]>(`${this.base}/validators`));
@@ -225,5 +319,17 @@ export class PublicationsApi {
     return firstValueFrom(
       this.http.post<PublicationDetailDto>(`${this.base}/${id}/approve`, payload),
     );
+  }
+
+  /** Abandonne une publication avant son envoi. Définitif. */
+  withdraw(id: number, comment?: string | null): Promise<PublicationDetailDto> {
+    return firstValueFrom(
+      this.http.post<PublicationDetailDto>(`${this.base}/${id}/withdraw`, { comment }),
+    );
+  }
+
+  /** Remet en file les réseaux dont l'envoi a échoué. */
+  retry(id: number): Promise<PublicationDetailDto> {
+    return firstValueFrom(this.http.post<PublicationDetailDto>(`${this.base}/${id}/retry`, {}));
   }
 }

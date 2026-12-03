@@ -53,6 +53,10 @@
   color: var(--err);
   background: var(--err-soft);
 }
+.notice.is-warn {
+  color: var(--wait);
+  background: color-mix(in srgb, var(--wait) 12%, var(--surface));
+}
 
 /* ---------- Stepper ---------- */
 
@@ -385,4 +389,78 @@
   align-items: center;
   gap: 10px;
   color: var(--muted);
+}
+
+/* ---------- Édition complète, envois par réseau, retrait ---------- */
+
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.fieldset legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0;
+  margin-bottom: 6px;
+}
+.net-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.net-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.net-check.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.when-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.file-add {
+  align-self: flex-start;
+  cursor: pointer;
+}
+.media-pill .btn {
+  margin-left: 4px;
+}
+
+.delivery.is-published {
+  color: var(--ok);
+}
+.delivery.is-failed {
+  color: var(--err);
+}
+.delivery.is-cancelled {
+  color: var(--muted);
+}
+.delivery-error {
+  font-size: 11px;
+  color: var(--err);
+  line-height: 1.4;
+}
+.delivery-link {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.btn-danger {
+  border-color: var(--err);
+  color: var(--err);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--err-soft);
 }
