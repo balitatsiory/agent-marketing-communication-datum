@@ -13,6 +13,9 @@
   flex-direction: column;
   gap: 16px;
 }
+.page > * {
+  flex-shrink: 0;
+}
 
 .page-head h1 {
   @include type.page-title;
@@ -73,8 +76,17 @@
 .ask {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 16px 18px;
+  overflow: visible;
+}
+.ask label {
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.ask .textarea {
+  min-height: 92px;
+  resize: vertical;
 }
 .ask-actions {
   display: flex;
