@@ -1,7 +1,7 @@
 """Schémas Pydantic du module Newsletter."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -51,7 +51,7 @@ class MailTemplateCreate(BaseModel):
 
 
 class MailTemplateUpdate(BaseModel):
-    """Modification d'un modèle. Chaque enregistrement crée une version."""
+    """Modification d'un modèle. Un texte changé crée une version hors service (N1)."""
 
     category_code: str | None = Field(default=None, min_length=1, max_length=40)
     name: str | None = Field(default=None, min_length=1, max_length=160)
@@ -60,6 +60,7 @@ class MailTemplateUpdate(BaseModel):
     body_html: str | None = Field(default=None, min_length=1)
     status: TemplateStatus | None = None
     change_note: str | None = Field(default=None, max_length=500)
+    language_code: str = Field(default="fr", max_length=10, description="Langue du texte donné.")
 
 
 class MailTemplateRead(BaseModel):
@@ -83,8 +84,13 @@ class MailTemplateRead(BaseModel):
             "de la coquille ni le prénom de chaque destinataire."
         ),
     )
-    status: TemplateStatus
-    version_label: str
+    status: TemplateStatus = Field(description="« published » : une version est en service.")
+    version_label: str = Field(description="Version en service, sinon la dernière.")
+    latest_version: int
+    in_service_version: int | None
+    language: str
+    languages: list[str]
+    reminder_minutes: list[int] = Field(default_factory=list)
     is_standard: bool
     usage_count: int
     created_by_name: str | None = None
@@ -98,7 +104,10 @@ class MailTemplateVersionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id_mail_template_versions: int
+    version_number: int
     label: str
+    is_in_service: bool
+    languages: list[str]
     subject: str
     change_note: str | None
     author_name: str | None = None
@@ -125,6 +134,20 @@ class MailTemplatePreviewRequest(BaseModel):
     """Valeurs à injecter dans l'aperçu. Vide = valeurs d'exemple."""
 
     variables: dict[str, str] = Field(default_factory=dict)
+    version: int | None = Field(default=None, description="Vide : la dernière.")
+    language: str | None = Field(default=None, max_length=10)
+
+
+class ReminderSchedulesWrite(BaseModel):
+    """Délais de rappel d'un modèle, en minutes avant la séance."""
+
+    minutes: list[Annotated[int, Field(ge=1, le=43200)]] = Field(..., max_length=6)
+
+
+class NewsletterSettingsRead(BaseModel):
+    simulation: bool = Field(description="Les messages s'écrivent dans un dossier.")
+    automatic_sending: bool = Field(description="Programmés, rappels et confirmations partent.")
+    simulation_folder: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +174,13 @@ class NewsletterSendCreate(BaseModel):
         default=None,
         description="Webinaire dont on tire titre, date, heure, durée et liens (modifiables).",
     )
-    recipients: list[NewsletterRecipientCreate] = Field(..., min_length=1)
+    recipients: list[NewsletterRecipientCreate] = Field(default_factory=list)
+    webinar_audience: bool = Field(
+        default=False,
+        description="Tous les inscrits du webinaire, pris au moment de l'envoi.",
+    )
+    scheduled_at: datetime | None = Field(default=None, description="Vide : tout de suite.")
+    id_publications: int | None = None
     variables: dict[str, str] = Field(
         default_factory=dict,
         description=(
@@ -171,6 +200,9 @@ class NewsletterSendRecipientRead(BaseModel):
     is_delivered: bool
     error_message: str | None
     sent_at: datetime | None
+    attempts: int = 0
+    is_rejected: bool = False
+    retry_after: datetime | None = None
 
 
 class NewsletterSendRead(BaseModel):
@@ -200,6 +232,22 @@ class NewsletterSendRead(BaseModel):
     sent_at: datetime | None
     created_by_name: str | None = None
     created_at: datetime
+    id_webinars: int | None = None
+    is_manual: bool = True
+    is_registration_confirmation: bool = False
+    is_webinar_audience: bool = False
+
+
+class NewsletterSendHistoryRead(BaseModel):
+    status_code: str
+    status_label: str
+    created_at: datetime
+    author_name: str | None = None
+    comment: str | None = None
+
+
+class NewsletterSendCancel(BaseModel):
+    comment: str | None = Field(default=None, max_length=500)
 
 
 class NewsletterSendDetailRead(NewsletterSendRead):
@@ -207,6 +255,12 @@ class NewsletterSendDetailRead(NewsletterSendRead):
 
     recipients: list[NewsletterSendRecipientRead]
     html: str | None = None
+    history: list[NewsletterSendHistoryRead] = Field(default_factory=list)
+    can_cancel: bool = False
+    can_retry: bool = False
+    excluded_unsubscribed: int = Field(
+        default=0, description="Adresses écartées parce que désabonnées."
+    )
 
 
 class WebinarVariablesRead(BaseModel):
@@ -221,6 +275,12 @@ class CompteRead(BaseModel):
     code: str
     label: str
     count: int
+
+
+class UnsubscriptionRead(BaseModel):
+    """État d'une adresse désignée par un lien de désinscription."""
+
+    is_unsubscribed: bool
 
 
 class NewsletterStatsRead(BaseModel):

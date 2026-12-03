@@ -1,0 +1,36 @@
+<main class="public">
+  <header>
+    <app-brand-logo />
+  </header>
+
+  <section class="card-form">
+    <h1>Désinscription</h1>
+
+    @if (loading()) {
+      <p class="cap"><span class="spinner" aria-hidden="true"></span> Chargement…</p>
+    } @else if (unsubscribed() === null) {
+      <p class="cap">{{ error() }}</p>
+    } @else {
+      @if (unsubscribed()) {
+        <div class="success" role="status">
+          <span class="tick"><app-icon name="check" size="lg" /></span>
+          <p>Vous êtes désabonné : vous ne recevrez plus aucun e-mail de notre part, y compris les liens d’accès aux webinaires.</p>
+        </div>
+        <button class="btn btn-block" type="button" [disabled]="busy()" (click)="changer(false)">
+          Me réabonner
+        </button>
+      } @else {
+        <p>
+          Vous ne recevrez plus aucun e-mail de Datum Academy : ni confirmation, ni rappel avec le
+          lien d’accès, ni compte rendu ou rediffusion, pour tous les webinaires.
+        </p>
+        <button class="btn btn-primary btn-block btn-lg" type="button" [disabled]="busy()" (click)="changer(true)">
+          Me désabonner
+        </button>
+      }
+      @if (error(); as texte) {
+        <p class="failure" role="alert">{{ texte }}</p>
+      }
+    }
+  </section>
+</main>

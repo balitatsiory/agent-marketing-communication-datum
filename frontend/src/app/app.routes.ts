@@ -25,6 +25,11 @@ export const routes: Routes = [
   },
   /* Formulaire public d'inscription : hors de la coquille, sans session. */
   {
+    path: 'desabonnement/:token',
+    title: 'Désinscription · IAGORA',
+    loadComponent: () => import('./features/unsubscribe/unsubscribe').then((m) => m.Unsubscribe),
+  },
+  {
     path: 'inscription/:slug',
     title: 'Inscription · Datum Academy',
     loadComponent: () =>
@@ -151,16 +156,12 @@ export const routes: Routes = [
           ),
       },
 
-
-
       {
         path: 'messages',
         title: 'Messages unifiés · IAGORA',
         loadComponent: () =>
           import('./features/messages/unified-inbox/unified-inbox').then((m) => m.UnifiedInbox),
       },
-
-
 
       {
         path: 'webinaires/nouveau',
@@ -212,15 +213,6 @@ export const routes: Routes = [
           import('./features/newsletter/send-list/send-list').then((m) => m.SendList),
       },
 
-
-      {
-        path: 'newsletter/envois_prototype',
-        title: "Boîte d'envois (prototype) · IAGORA",
-        loadComponent: () =>
-          import('./features/newsletter/send-log/send-log').then((m) => m.SendLog),
-      },
-
-
       {
         path: 'newsletter/modeles',
         title: 'Modèles de mail · IAGORA',
@@ -229,15 +221,6 @@ export const routes: Routes = [
             (m) => m.TemplateLibrary,
           ),
       },
-
-
-      {
-        path: 'newsletter/modeles_prototype',
-        title: 'Modèles de mail (prototype) · IAGORA',
-        loadComponent: () =>
-          import('./features/newsletter/mail-templates/mail-templates').then((m) => m.MailTemplates),
-      },
-
 
       {
         path: 'newsletter/comptes-envoi',
@@ -248,7 +231,6 @@ export const routes: Routes = [
             (m) => m.SenderAccounts,
           ),
       },
-
 
       { path: 'newsletter', pathMatch: 'full', redirectTo: 'newsletter/envois' },
 

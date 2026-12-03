@@ -59,7 +59,7 @@
         [attr.aria-pressed]="statusFilter() === 'published'"
         (click)="filtrerStatut('published')"
       >
-        Publiés
+        En service
       </button>
       <button
         class="chip"
@@ -184,7 +184,9 @@
                 <div>
                   <dt>Version</dt>
                   <dd class="num">
-                    {{ modele.version_label }} · modifié le
+                    {{ modele.version_label }}
+                    @if (modele.in_service_version !== null) { en service }
+                    · modifié le
                     {{ modele.updated_at | date: 'dd/MM/yyyy' : 'UTC' : 'fr' }}
                   </dd>
                 </div>
@@ -197,12 +199,39 @@
                     Modifier
                   </button>
                   <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="basculerPublication(modele)">
-                    {{ modele.status === 'published' ? 'Repasser en brouillon' : 'Publier' }}
+                    {{ modele.status === 'published' ? 'Retirer du service' : 'Mettre en service' }}
                   </button>
                   <button class="btn btn-sm btn-danger" type="button" [disabled]="busy()" (click)="archiver(modele)">
                     <app-icon name="close" size="sm" />
                     Archiver
                   </button>
+                </div>
+              }
+
+              @if (modele.in_service_version !== null && modele.in_service_version !== modele.latest_version) {
+                <p class="hint" role="status">
+                  La version v{{ modele.latest_version }} n’est pas en service : c’est toujours la
+                  v{{ modele.in_service_version }} qui part.
+                </p>
+              }
+
+              @if (modele.category_code === 'reminder' && canManage()) {
+                <div class="field reminders">
+                  <label for="tpl_rappels">Rappels : minutes avant la séance</label>
+                  <div class="reminders-row">
+                    <input
+                      id="tpl_rappels"
+                      class="input"
+                      type="text"
+                      placeholder="1440, 60"
+                      [value]="reminders()"
+                      (input)="reminders.set($any($event.target).value)"
+                    />
+                    <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="enregistrerRappels(modele)">
+                      Enregistrer
+                    </button>
+                  </div>
+                  <p class="hint">1440 = la veille, 60 = une heure avant. Vide : aucun rappel.</p>
                 </div>
               }
 
@@ -245,6 +274,18 @@
                     <li class="vrow">
                       <span class="num vlabel">{{ version.label }}</span>
                       <span class="vbody">
+                        @if (version.is_in_service) {
+                          <span class="status status-published">En service</span>
+                        } @else if (canManage()) {
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            [disabled]="busy()"
+                            (click)="mettreEnService(modele, version.version_number)"
+                          >
+                            Mettre en service
+                          </button>
+                        }
                         <span class="vnote">{{ version.change_note || 'Sans note.' }}</span>
                         <span class="vmeta num">
                           {{ version.created_at | date: 'dd/MM/yyyy HH:mm' : 'UTC' : 'fr' }}
@@ -321,18 +362,33 @@
                 }
               </select>
             </div>
-            <div class="field">
-              <label for="tpl_status">État</label>
-              <select
-                id="tpl_status"
-                class="select"
-                [value]="brouillon.status"
-                (change)="majBrouillon('status', $any($event.target).value)"
-              >
-                <option value="draft">Brouillon — non envoyable</option>
-                <option value="published">Publié — envoyable</option>
-              </select>
-            </div>
+            @if (editing() === null) {
+              <div class="field">
+                <label for="tpl_status">État</label>
+                <select
+                  id="tpl_status"
+                  class="select"
+                  [value]="brouillon.status"
+                  (change)="majBrouillon('status', $any($event.target).value)"
+                >
+                  <option value="draft">Brouillon — non envoyable</option>
+                  <option value="published">En service — envoyable</option>
+                </select>
+              </div>
+            } @else {
+              <div class="field">
+                <label for="tpl_lang">Langue du texte</label>
+                <select
+                  id="tpl_lang"
+                  class="select"
+                  [value]="brouillon.language_code"
+                  (change)="choisirLangue($any($event.target).value)"
+                >
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                </select>
+              </div>
+            }
           </div>
 
           <div class="field">
@@ -410,6 +466,14 @@
                 (input)="majBrouillon('change_note', $any($event.target).value)"
               />
             </div>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="brouillon.activate"
+                (change)="majActivation($any($event.target).checked)"
+              />
+              Mettre cette version en service tout de suite
+            </label>
           }
         </div>
       </div>
@@ -419,7 +483,7 @@
           @if (editing() === null) {
             Le modèle part en v1.
           } @else {
-            Modifier l'objet, le pré-entête ou le corps crée une nouvelle version.
+            Modifier le texte crée une version ; elle ne part qu’une fois en service.
           }
         </span>
         <button class="btn" type="button" (click)="fermerFormulaire()">Annuler</button>

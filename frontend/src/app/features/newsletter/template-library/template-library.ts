@@ -25,6 +25,10 @@ interface Brouillon {
   body_html: string;
   status: MailTemplateStatus;
   change_note: string;
+  /** Langue du texte édité : « fr » ou « en ». */
+  language_code: string;
+  /** En modification : mettre la nouvelle version en service tout de suite. */
+  activate: boolean;
 }
 
 const CORPS_VIDE = `          <tr>
@@ -86,6 +90,8 @@ export class TemplateLibrary {
   protected readonly editing = signal<number | null>(null);
 
   protected readonly canManage = computed(() => this.session.has('manage_mail_templates'));
+  /** Saisie des délais de rappel, en minutes, séparés par des virgules. */
+  protected readonly reminders = signal('');
 
   protected readonly selected = computed(() => {
     const id = this.selectedId();
@@ -164,6 +170,7 @@ export class TemplateLibrary {
       if (this.selectedId() !== id) return;
       this.versions.set(versions);
       this.preview.set(apercu);
+      this.reminders.set((this.selected()?.reminder_minutes ?? []).join(', '));
     } catch (erreur) {
       if (this.selectedId() === id) this.error.set(toApiError(erreur).message);
     }
@@ -233,6 +240,8 @@ export class TemplateLibrary {
       body_html: CORPS_VIDE,
       status: 'draft',
       change_note: '',
+      language_code: 'fr',
+      activate: false,
     });
   }
 
@@ -247,7 +256,41 @@ export class TemplateLibrary {
       body_html: modele.body_html,
       status: modele.status,
       change_note: '',
+      language_code: 'fr',
+      activate: false,
     });
+  }
+
+  /**
+   * Change la langue éditée. Une langue qui n'existe pas encore part du texte français,
+   * à traduire.
+   */
+  protected async choisirLangue(code: string): Promise<void> {
+    const id = this.editing();
+    if (id === null) return;
+    this.error.set(null);
+    try {
+      const texte = await this.api.template(id, code);
+      this.draft.update((brouillon) =>
+        brouillon === null
+          ? brouillon
+          : {
+              ...brouillon,
+              language_code: code,
+              subject: texte.subject,
+              preheader: texte.preheader ?? '',
+              body_html: texte.body_html,
+            },
+      );
+    } catch (erreur) {
+      this.error.set(toApiError(erreur).message);
+    }
+  }
+
+  protected majActivation(valeur: boolean): void {
+    this.draft.update((brouillon) =>
+      brouillon === null ? brouillon : { ...brouillon, activate: valeur },
+    );
   }
 
   protected fermerFormulaire(): void {
@@ -310,7 +353,9 @@ export class TemplateLibrary {
           subject: brouillon.subject.trim(),
           preheader: brouillon.preheader.trim() || null,
           body_html: brouillon.body_html,
-          status: brouillon.status,
+          language_code: brouillon.language_code,
+          // Sans la case cochée, la version en service reste celle qui part.
+          ...(brouillon.activate ? { status: 'published' as const } : {}),
           change_note: brouillon.change_note.trim() || null,
         });
       }
@@ -324,7 +369,33 @@ export class TemplateLibrary {
     }
   }
 
-  /** Publier rend le modèle envoyable ; dépublier le retire des envois. */
+  protected mettreEnService(modele: MailTemplateDto, version: number): Promise<void> {
+    return this.ecrire(() => this.api.activateVersion(modele.id_mail_templates, version));
+  }
+
+  protected enregistrerRappels(modele: MailTemplateDto): Promise<void> {
+    const minutes = this.reminders()
+      .split(/[,; ]+/)
+      .map(Number)
+      .filter((valeur) => Number.isInteger(valeur) && valeur > 0 && valeur <= 43200);
+    return this.ecrire(() => this.api.setReminders(modele.id_mail_templates, minutes));
+  }
+
+  private async ecrire(action: () => Promise<unknown>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await action();
+      await this.recharger();
+    } catch (erreur) {
+      this.error.set(toApiError(erreur).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Mettre en service rend le modèle envoyable ; le retirer l'écarte des envois. */
   protected async basculerPublication(modele: MailTemplateDto): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
@@ -363,6 +434,6 @@ export class TemplateLibrary {
   }
 
   protected statutLisible(statut: MailTemplateStatus): string {
-    return statut === 'published' ? 'Publié' : 'Brouillon';
+    return statut === 'published' ? 'En service' : 'Brouillon';
   }
 }

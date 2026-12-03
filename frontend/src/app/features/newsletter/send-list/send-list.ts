@@ -18,10 +18,11 @@ import {
   NewsletterApi,
   NewsletterSendDetailDto,
   NewsletterSendDto,
+  NewsletterSettingsDto,
   NewsletterStatsDto,
   SendStatusDto,
 } from '../../../core/api/newsletter.api';
-import { WebinarDto, WebinarsApi } from '../../../core/api/webinars.api';
+import { NewsletterAudienceDto, WebinarDto, WebinarsApi } from '../../../core/api/webinars.api';
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
@@ -70,6 +71,18 @@ export function lireDestinataires(saisie: string): Destinataire[] {
     lignes.push({ email, display_name: nom || null });
   }
   return lignes;
+}
+
+/** Les lignes saisies qui ne sont pas une adresse : elles ne recevraient rien. */
+export function lignesInvalides(saisie: string): string[] {
+  return saisie
+    .split('\n')
+    .map((ligne) => ligne.trim())
+    .filter((ligne) => {
+      if (!ligne) return false;
+      const avecNom = /<([^>]+)>$/.exec(ligne);
+      return !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test((avecNom ? avecNom[1] : ligne).trim());
+    });
 }
 
 /**
@@ -131,7 +144,18 @@ export class SendList implements OnInit {
     variables: Record<string, string>;
     /** Prénom des destinataires saisis sans nom. */
     default_first_name: string;
+    /** Tous les inscrits du webinaire, pris au moment de l'envoi. */
+    webinar_audience: boolean;
+    is_scheduled: boolean;
+    /** Valeur d'un champ `datetime-local`, à l'heure du poste. */
+    scheduled_at: string;
   } | null>(null);
+
+  protected readonly settings = signal<NewsletterSettingsDto | null>(null);
+  private readonly audience = signal<NewsletterAudienceDto | null>(null);
+  protected readonly audienceCount = computed(() => this.audience()?.items.length ?? 0);
+  protected readonly cancelling = signal(false);
+  protected readonly cancelReason = signal('');
 
   /* ---------- destinataires repris d'un webinaire ---------- */
 
@@ -163,6 +187,10 @@ export class SendList implements OnInit {
     lireDestinataires(this.composer()?.recipients ?? ''),
   );
 
+  protected readonly invalidLines = computed(() =>
+    lignesInvalides(this.composer()?.recipients ?? ''),
+  );
+
   protected readonly selectedTemplate = computed(() => {
     const id = this.composer()?.id_mail_templates ?? null;
     return this.templates().find((modele) => modele.id_mail_templates === id) ?? null;
@@ -178,8 +206,10 @@ export class SendList implements OnInit {
     () => this.selectedTemplate()?.variables.includes('prenom') ?? false,
   );
 
-  protected readonly unnamedRecipients = computed(() =>
-    this.parsedRecipients().filter((destinataire) => destinataire.display_name === null),
+  protected readonly unnamedRecipients = computed<readonly { email: string }[]>(() =>
+    this.composer()?.webinar_audience
+      ? (this.audience()?.items ?? []).filter((inscrit) => !inscrit.display_name)
+      : this.parsedRecipients().filter((destinataire) => destinataire.display_name === null),
   );
 
   /** Variables encore vides : elles empêchent l'envoi, jamais une valeur d'exemple. */
@@ -222,32 +252,34 @@ export class SendList implements OnInit {
   }
 
   /**
-   * Remplit les destinataires avec les inscrits d'un webinaire qui ont accepté
-   * les newsletters. Les autres sont comptés, jamais ajoutés.
+   * Choisit un webinaire : ses inscrits (hors désabonnés) deviennent les destinataires, pris au
+   * moment de l'envoi. La liste ne se recopie dans la saisie que sur demande.
    */
   protected async chargerInscrits(valeur: string): Promise<void> {
     const id = Number(valeur);
     const numero = this.oublierAudience();
-    if (!id) return;
-    this.audienceLoading.set(true);
     // Les destinataires précédents partent tout de suite : ils ne doivent pas
     // rester sous le nom du webinaire qu'on vient de choisir.
-    this.composer.update((etat) => (etat === null ? etat : { ...etat, recipients: '' }));
+    this.composer.update((etat) =>
+      etat === null
+        ? etat
+        : { ...etat, recipients: '', id_webinars: null, webinar_audience: false },
+    );
+    if (!id) return;
+    this.audienceLoading.set(true);
     try {
       const audience = await this.webinarsApi.audience(id);
       if (numero !== this.audienceRequest) return;
       // Titre, date, heure, durée et liens du webinaire préremplissent les valeurs du message.
       const fournies = this.canSend() ? (await this.api.webinarVariables(id)).variables : {};
       if (numero !== this.audienceRequest) return;
-      const lignes = audience.items
-        .map((p) => (p.display_name ? `${p.display_name} <${p.email}>` : p.email))
-        .join('\n');
+      this.audience.set(audience);
       this.composer.update((etat) =>
         etat === null
           ? etat
           : {
               ...etat,
-              recipients: lignes,
+              webinar_audience: true,
               event_title: audience.title.slice(0, 200),
               id_webinars: id,
               // Les valeurs du webinaire remplacent celles du précédent ; les autres restent.
@@ -255,9 +287,9 @@ export class SendList implements OnInit {
             },
       );
       this.audienceNote.set(
-        `${audience.items.length} inscrit(s) avec accord repris` +
-          (audience.excluded_without_consent
-            ? `, ${audience.excluded_without_consent} sans accord écarté(s).`
+        `${audience.items.length} inscrit(s)` +
+          (audience.excluded_unsubscribed
+            ? `, ${audience.excluded_unsubscribed} désabonné(s) écarté(s).`
             : '.'),
       );
     } catch (erreur) {
@@ -270,6 +302,7 @@ export class SendList implements OnInit {
   /** Rend caduque toute reprise en cours et renvoie le numéro de la suivante. */
   private oublierAudience(): number {
     this.audienceNote.set(null);
+    this.audience.set(null);
     this.audienceLoading.set(false);
     return ++this.audienceRequest;
   }
@@ -286,6 +319,7 @@ export class SendList implements OnInit {
       this.categories.set(categories);
       this.statuses.set(statuts);
       this.templates.set(modeles.items);
+      this.settings.set(await this.api.settings());
     } catch (erreur) {
       this.error.set(toApiError(erreur).message);
     }
@@ -390,6 +424,63 @@ export class SendList implements OnInit {
 
   protected fermer(): void {
     this.opened.set(null);
+    this.cancelling.set(false);
+    this.cancelReason.set('');
+  }
+
+  /** Annule un envoi programmé ou en cours ; ce qui est parti ne se rappelle pas. */
+  protected annulerEnvoi(): Promise<void> {
+    return this.surEnvoiOuvert(async (id) => {
+      const envoi = await this.api.cancelSend(id, this.cancelReason().trim() || null);
+      this.cancelling.set(false);
+      this.cancelReason.set('');
+      return envoi;
+    });
+  }
+
+  /** Renvoie aux seuls destinataires en échec. */
+  protected relancer(): Promise<void> {
+    return this.surEnvoiOuvert((id) => this.api.retrySend(id));
+  }
+
+  private async surEnvoiOuvert(
+    action: (id: number) => Promise<NewsletterSendDetailDto>,
+  ): Promise<void> {
+    const envoi = this.opened();
+    if (envoi === null || this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      this.opened.set(await action(envoi.id_newsletter_sends));
+      await this.recharger();
+    } catch (erreur) {
+      this.error.set(toApiError(erreur).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected etatDestinataire(ligne: NewsletterSendDetailDto['recipients'][number]): string {
+    if (ligne.is_delivered) return 'Accepté';
+    if (ligne.retry_after) return 'Nouvel essai prévu';
+    if (!ligne.sent_at) return ligne.is_rejected ? 'Écarté' : 'En attente';
+    return ligne.is_rejected ? 'Abandonné' : 'Refusé';
+  }
+
+  protected classeDestinataire(ligne: NewsletterSendDetailDto['recipients'][number]): string {
+    if (ligne.is_delivered) return 'status-published';
+    return ligne.sent_at && !ligne.retry_after ? 'status-failed' : 'status-scheduled';
+  }
+
+  protected majOption(champ: 'webinar_audience' | 'is_scheduled', valeur: boolean): void {
+    this.composer.update((etat) => (etat === null ? etat : { ...etat, [champ]: valeur }));
+    // Reprendre la main sur la liste : les inscrits sont recopiés dans la saisie.
+    if (champ === 'webinar_audience' && !valeur) {
+      const lignes = (this.audience()?.items ?? [])
+        .map((p) => (p.display_name ? `${p.display_name} <${p.email}>` : p.email))
+        .join('\n');
+      this.composer.update((etat) => (etat === null ? etat : { ...etat, recipients: lignes }));
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -411,6 +502,9 @@ export class SendList implements OnInit {
       id_webinars: null,
       variables: {},
       default_first_name: '',
+      webinar_audience: false,
+      is_scheduled: false,
+      scheduled_at: '',
     });
   }
 
@@ -427,7 +521,7 @@ export class SendList implements OnInit {
   }
 
   protected majComposer(
-    champ: 'event_title' | 'recipients' | 'default_first_name',
+    champ: 'event_title' | 'recipients' | 'default_first_name' | 'scheduled_at',
     valeur: string,
   ): void {
     this.composer.update((etat) => (etat === null ? etat : { ...etat, [champ]: valeur }));
@@ -449,7 +543,9 @@ export class SendList implements OnInit {
     const lignes = envoi.recipients
       .map((ligne) => (ligne.display_name ? `${ligne.display_name} <${ligne.email}>` : ligne.email))
       .join('\n');
-    this.composer.update((etat) => (etat === null ? etat : { ...etat, recipients: lignes }));
+    this.composer.update((etat) =>
+      etat === null ? etat : { ...etat, recipients: lignes, webinar_audience: false },
+    );
   }
 
   protected readonly sendBlockers = computed<readonly string[]>(() => {
@@ -460,7 +556,15 @@ export class SendList implements OnInit {
     if (this.emptyVariables().length > 0) {
       manque.push(...this.emptyVariableLabels());
     }
-    if (this.parsedRecipients().length === 0) manque.push('au moins un destinataire valide');
+    if (etat.webinar_audience) {
+      if (!etat.is_scheduled && this.audienceCount() === 0) manque.push('au moins un inscrit');
+    } else {
+      if (this.parsedRecipients().length === 0) manque.push('au moins un destinataire valide');
+      if (this.invalidLines().length > 0) manque.push('la correction des adresses non valides');
+    }
+    if (etat.is_scheduled && !(new Date(etat.scheduled_at).getTime() > Date.now())) {
+      manque.push('une date à venir');
+    }
     if (this.needsDefaultFirstName() && etat.default_first_name.trim() === '') {
       manque.push('un prénom par défaut');
     }
@@ -490,7 +594,9 @@ export class SendList implements OnInit {
         id_email_accounts: etat.id_email_accounts,
         event_title: etat.event_title.trim() || null,
         id_webinars: etat.id_webinars,
-        recipients: this.parsedRecipients(),
+        recipients: etat.webinar_audience ? [] : this.parsedRecipients(),
+        webinar_audience: etat.webinar_audience,
+        scheduled_at: etat.is_scheduled ? new Date(etat.scheduled_at).toISOString() : null,
         variables: {
           ...etat.variables,
           // Le prénom par défaut ne sert qu'aux destinataires sans nom.
@@ -498,12 +604,18 @@ export class SendList implements OnInit {
         },
       });
       this.composer.set(null);
+      const ecartes = envoi.excluded_unsubscribed
+        ? ` ${envoi.excluded_unsubscribed} adresse(s) désabonnée(s) écartée(s).`
+        : '';
       this.report.set({
-        ok: envoi.status_code === 'sent',
+        ok: envoi.status_code === 'sent' || envoi.status_code === 'scheduled',
         message:
-          envoi.status_code === 'sent'
-            ? `Envoi accepté pour les ${envoi.delivered_count} destinataires.`
-            : `${envoi.delivered_count} message(s) accepté(s) sur ${envoi.recipient_count}. ${envoi.failure_note ?? ''}`,
+          (envoi.status_code === 'scheduled'
+            ? 'Envoi programmé.'
+            : envoi.status_code === 'sent'
+              ? `Envoi accepté pour les ${envoi.delivered_count} destinataires.`
+              : `${envoi.delivered_count} message(s) accepté(s) sur ${envoi.recipient_count}. ${envoi.failure_note ?? ''}`) +
+          ecartes,
       });
       this.page.set(1);
       await this.recharger();
@@ -525,6 +637,8 @@ export class SendList implements OnInit {
         return 'status-published';
       case 'scheduled':
         return 'status-scheduled';
+      case 'in_progress':
+        return 'status-review';
       case 'failed':
       case 'partial':
         return 'status-failed';
@@ -535,6 +649,6 @@ export class SendList implements OnInit {
 
   /** Vrai quand l'envoi a réellement été tenté : sinon ni remis ni rejets. */
   protected tente(envoi: NewsletterSendDto): boolean {
-    return envoi.status_code === 'sent' || envoi.status_code === 'partial';
+    return ['sent', 'partial', 'failed', 'in_progress'].includes(envoi.status_code);
   }
 }

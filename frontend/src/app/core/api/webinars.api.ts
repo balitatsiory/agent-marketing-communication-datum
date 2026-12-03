@@ -270,7 +270,7 @@ export interface NewsletterAudienceDto {
   readonly id_webinars: number;
   readonly title: string;
   readonly items: readonly { readonly email: string; readonly display_name: string | null }[];
-  readonly excluded_without_consent: number;
+  readonly excluded_unsubscribed: number;
 }
 
 export interface PublicPageDto {
@@ -520,7 +520,10 @@ export class WebinarsApi {
 
   registerPublic(
     slug: string,
-    inscription: RegistrationInput & { readonly website: string },
+    inscription: RegistrationInput & {
+      readonly website: string;
+      readonly resubscribe: boolean;
+    },
   ): Promise<{ readonly message: string }> {
     return firstValueFrom(
       this.http.post<{ message: string }>(

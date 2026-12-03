@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
+from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.core.pagination import Page, PageParams, page_params
-from app.modules.newsletter import service
+from app.modules.newsletter import desinscription, envois, service, transport
 from app.modules.newsletter.constants import MANAGE_MAIL_TEMPLATES, SEND_NEWSLETTERS
 from app.modules.newsletter.schemas import (
     MailCategoryRead,
@@ -16,17 +17,23 @@ from app.modules.newsletter.schemas import (
     MailTemplateRead,
     MailTemplateUpdate,
     MailTemplateVersionRead,
+    NewsletterSendCancel,
     NewsletterSendCreate,
     NewsletterSendDetailRead,
     NewsletterSendRead,
+    NewsletterSettingsRead,
     NewsletterStatsRead,
+    ReminderSchedulesWrite,
     SendStatusRead,
+    UnsubscriptionRead,
     WebinarVariablesRead,
 )
 from app.modules.users.deps import CurrentUser, require
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/newsletter", tags=["newsletter"])
+# Sans connexion : le lien signé d'un e-mail suffit.
+public_router = APIRouter(prefix="/public/unsubscribe", tags=["newsletter"])
 
 PageDep = Annotated[PageParams, Depends(page_params)]
 RedacteurModeles = Annotated[User, Depends(require(MANAGE_MAIL_TEMPLATES))]
@@ -111,9 +118,12 @@ async def installer_les_standards(
     summary="Lire un modèle de mail",
 )
 async def obtenir_modele(
-    id_mail_templates: int, session: SessionDep, _: CurrentUser
+    id_mail_templates: int,
+    session: SessionDep,
+    _: CurrentUser,
+    language: Annotated[str, Query(max_length=10)] = "fr",
 ) -> MailTemplateRead:
-    return await service.obtenir_modele(session, id_mail_templates)
+    return await service.obtenir_modele(session, id_mail_templates, language)
 
 
 @router.patch(
@@ -163,7 +173,37 @@ async def apercu_modele(
     session: SessionDep,
     _: CurrentUser,
 ) -> MailTemplatePreviewRead:
-    return await service.apercu_modele(session, id_mail_templates, corps.variables)
+    return await service.apercu_modele(
+        session, id_mail_templates, corps.variables, corps.version, corps.language
+    )
+
+
+@router.post(
+    "/mail-templates/{id_mail_templates}/versions/{version_number}/activate",
+    response_model=MailTemplateRead,
+    summary="Mettre une version en service",
+)
+async def activer_version(
+    id_mail_templates: int,
+    version_number: int,
+    session: SessionDep,
+    par: RedacteurModeles,
+) -> MailTemplateRead:
+    return await service.activer_version(session, id_mail_templates, version_number, par)
+
+
+@router.put(
+    "/mail-templates/{id_mail_templates}/reminders",
+    response_model=MailTemplateRead,
+    summary="Définir les délais de rappel d'un modèle de rappel",
+)
+async def definir_rappels(
+    id_mail_templates: int,
+    corps: ReminderSchedulesWrite,
+    session: SessionDep,
+    _: RedacteurModeles,
+) -> MailTemplateRead:
+    return await service.definir_rappels(session, id_mail_templates, corps.minutes)
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +247,7 @@ async def statistiques(
     "/sends",
     response_model=NewsletterSendDetailRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Envoyer un modèle publié à une liste de destinataires",
+    summary="Envoyer tout de suite, ou programmer, un modèle en service",
 )
 async def creer_envoi(
     corps: NewsletterSendCreate,
@@ -215,7 +255,7 @@ async def creer_envoi(
     par: Expediteur,
     reponse: Response,
 ) -> NewsletterSendDetailRead:
-    envoi = await service.creer_envoi(session, corps, par)
+    envoi = await envois.creer_envoi(session, corps, par)
     reponse.headers["Location"] = f"/api/v1/newsletter/sends/{envoi.id_newsletter_sends}"
     return envoi
 
@@ -231,6 +271,47 @@ async def obtenir_envoi(
     return await service.obtenir_envoi(session, id_newsletter_sends)
 
 
+@router.post(
+    "/sends/{id_newsletter_sends}/cancel",
+    response_model=NewsletterSendDetailRead,
+    summary="Annuler un envoi programmé ou en cours",
+)
+async def annuler_envoi(
+    id_newsletter_sends: int,
+    corps: NewsletterSendCancel,
+    session: SessionDep,
+    par: Expediteur,
+) -> NewsletterSendDetailRead:
+    return await envois.annuler(session, id_newsletter_sends, par, corps.comment)
+
+
+@router.post(
+    "/sends/{id_newsletter_sends}/retry",
+    response_model=NewsletterSendDetailRead,
+    summary="Renvoyer aux seuls destinataires en échec",
+)
+async def relancer_envoi(
+    id_newsletter_sends: int, session: SessionDep, par: Expediteur
+) -> NewsletterSendDetailRead:
+    return await envois.relancer(session, id_newsletter_sends, par)
+
+
+@router.get(
+    "/settings",
+    response_model=NewsletterSettingsRead,
+    summary="Ce que le serveur fait partir tout seul, et s'il simule",
+)
+async def reglages(_: CurrentUser) -> NewsletterSettingsRead:
+    parametres = get_settings()
+    return NewsletterSettingsRead(
+        simulation=parametres.NEWSLETTER_SIMULATION,
+        automatic_sending=parametres.NEWSLETTER_AUTOMATIC_SENDING,
+        simulation_folder=str(transport.dossier_de_simulation())
+        if parametres.NEWSLETTER_SIMULATION
+        else None,
+    )
+
+
 @router.get(
     "/webinar-variables/{id_webinars}",
     response_model=WebinarVariablesRead,
@@ -241,3 +322,30 @@ async def variables_du_webinaire(
 ) -> WebinarVariablesRead:
     valeurs = await service.variables_depuis_webinaire(session, id_webinars)
     return WebinarVariablesRead(variables=valeurs)
+
+
+# ---------------------------------------------------------------------------
+# Désinscription (public)
+# ---------------------------------------------------------------------------
+
+
+@public_router.get("/{jeton}", response_model=UnsubscriptionRead, summary="État de l'adresse")
+async def lire_desinscription(jeton: str, session: SessionDep) -> UnsubscriptionRead:
+    valeur = desinscription.lire_jeton(jeton)
+    return UnsubscriptionRead(
+        is_unsubscribed=await desinscription.est_desabonnee(session, valeur)
+    )
+
+
+@public_router.post("/{jeton}", response_model=UnsubscriptionRead, summary="Se désabonner")
+async def se_desabonner(jeton: str, session: SessionDep) -> UnsubscriptionRead:
+    await desinscription.desabonner(session, desinscription.lire_jeton(jeton))
+    return UnsubscriptionRead(is_unsubscribed=True)
+
+
+@public_router.post(
+    "/{jeton}/resubscribe", response_model=UnsubscriptionRead, summary="Se réabonner"
+)
+async def se_reabonner(jeton: str, session: SessionDep) -> UnsubscriptionRead:
+    await desinscription.reabonner(session, desinscription.lire_jeton(jeton))
+    return UnsubscriptionRead(is_unsubscribed=False)

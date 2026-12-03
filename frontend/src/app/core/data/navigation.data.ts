@@ -76,7 +76,6 @@ export const NAVIGATION: readonly NavigationEntry[] = [
         items: [
           { key: 'sends', label: "Boîte d'envois", icon: 'files', route: '/newsletter/envois' },
           { key: 'templates', label: 'Modèles de mail', icon: 'pencil', route: '/newsletter/modeles' },
-          { key: 'sends-proto', label: "Boîte d'envois (démo)", icon: 'files', route: '/newsletter/envois_prototype' },
           { key: 'senders', label: "Comptes d'envoi", icon: 'gear', route: '/newsletter/comptes-envoi', requiresPermission: 'manage_email_accounts' },
         ],
       },

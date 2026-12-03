@@ -35,6 +35,12 @@ export interface MailTemplateDto {
   readonly variables_to_fill: readonly string[];
   readonly status: MailTemplateStatus;
   readonly version_label: string;
+  readonly latest_version: number;
+  readonly in_service_version: number | null;
+  readonly language: string;
+  readonly languages: readonly string[];
+  /** Délais de rappel, en minutes avant la séance. */
+  readonly reminder_minutes: readonly number[];
   readonly is_standard: boolean;
   readonly usage_count: number;
   readonly created_by_name: string | null;
@@ -59,11 +65,16 @@ export interface MailTemplateUpdate {
   readonly body_html?: string;
   readonly status?: MailTemplateStatus;
   readonly change_note?: string | null;
+  /** Langue du texte donné. */
+  readonly language_code?: string;
 }
 
 export interface MailTemplateVersionDto {
   readonly id_mail_template_versions: number;
+  readonly version_number: number;
   readonly label: string;
+  readonly is_in_service: boolean;
+  readonly languages: readonly string[];
   readonly subject: string;
   readonly change_note: string | null;
   readonly author_name: string | null;
@@ -85,6 +96,9 @@ export interface NewsletterRecipientDto {
   readonly is_delivered: boolean;
   readonly error_message: string | null;
   readonly sent_at: string | null;
+  readonly attempts: number;
+  readonly is_rejected: boolean;
+  readonly retry_after: string | null;
 }
 
 export interface NewsletterSendDto {
@@ -110,10 +124,33 @@ export interface NewsletterSendDto {
   readonly sent_at: string | null;
   readonly created_by_name: string | null;
   readonly created_at: string;
+  readonly id_webinars: number | null;
+  readonly is_manual: boolean;
+  readonly is_registration_confirmation: boolean;
+  readonly is_webinar_audience: boolean;
+}
+
+export interface NewsletterSendHistoryDto {
+  readonly status_code: string;
+  readonly status_label: string;
+  readonly created_at: string;
+  readonly author_name: string | null;
+  readonly comment: string | null;
 }
 
 export interface NewsletterSendDetailDto extends NewsletterSendDto {
   readonly recipients: readonly NewsletterRecipientDto[];
+  readonly history: readonly NewsletterSendHistoryDto[];
+  readonly can_cancel: boolean;
+  readonly can_retry: boolean;
+  /** Adresses écartées parce que désabonnées. */
+  readonly excluded_unsubscribed: number;
+}
+
+export interface NewsletterSettingsDto {
+  readonly simulation: boolean;
+  readonly automatic_sending: boolean;
+  readonly simulation_folder: string | null;
 }
 
 export interface NewsletterCountDto {
@@ -141,9 +178,13 @@ export interface NewsletterSendCreate {
   readonly event_title?: string | null;
   /** Webinaire dont le serveur tire titre, date, heure, durée et liens (les valeurs saisies priment). */
   readonly id_webinars?: number | null;
-  readonly recipients: readonly { email: string; display_name?: string | null }[];
+  readonly recipients?: readonly { email: string; display_name?: string | null }[];
   /** `prenom` sert de valeur par défaut aux destinataires sans nom. */
   readonly variables?: Record<string, string>;
+  /** Tous les inscrits du webinaire, pris au moment de l'envoi. */
+  readonly webinar_audience?: boolean;
+  /** Vide : tout de suite. */
+  readonly scheduled_at?: string | null;
 }
 
 /** Valeurs de message qu'un webinaire fournit : seulement celles qu'il connaît. */
@@ -186,8 +227,12 @@ export class NewsletterApi {
     );
   }
 
-  template(id: number): Promise<MailTemplateDto> {
-    return firstValueFrom(this.http.get<MailTemplateDto>(`${this.base}/mail-templates/${id}`));
+  template(id: number, language = 'fr'): Promise<MailTemplateDto> {
+    return firstValueFrom(
+      this.http.get<MailTemplateDto>(`${this.base}/mail-templates/${id}`, {
+        params: new HttpParams().set('language', language),
+      }),
+    );
   }
 
   createTemplate(donnees: MailTemplateCreate): Promise<MailTemplateDto> {
@@ -227,7 +272,63 @@ export class NewsletterApi {
     );
   }
 
+  activateVersion(id: number, version: number): Promise<MailTemplateDto> {
+    return firstValueFrom(
+      this.http.post<MailTemplateDto>(
+        `${this.base}/mail-templates/${id}/versions/${version}/activate`,
+        {},
+      ),
+    );
+  }
+
+  setReminders(id: number, minutes: readonly number[]): Promise<MailTemplateDto> {
+    return firstValueFrom(
+      this.http.put<MailTemplateDto>(`${this.base}/mail-templates/${id}/reminders`, { minutes }),
+    );
+  }
+
   // ---------------------------------------------------------------- envois
+
+  settings(): Promise<NewsletterSettingsDto> {
+    return firstValueFrom(this.http.get<NewsletterSettingsDto>(`${this.base}/settings`));
+  }
+
+  cancelSend(id: number, comment: string | null): Promise<NewsletterSendDetailDto> {
+    return firstValueFrom(
+      this.http.post<NewsletterSendDetailDto>(`${this.base}/sends/${id}/cancel`, { comment }),
+    );
+  }
+
+  retrySend(id: number): Promise<NewsletterSendDetailDto> {
+    return firstValueFrom(
+      this.http.post<NewsletterSendDetailDto>(`${this.base}/sends/${id}/retry`, {}),
+    );
+  }
+
+  // ------------------------------------------------------- désinscription (public)
+
+  private unsubscribeUrl(token: string): string {
+    return `${environment.apiBaseUrl}/public/unsubscribe/${encodeURIComponent(token)}`;
+  }
+
+  unsubscription(token: string): Promise<{ is_unsubscribed: boolean }> {
+    return firstValueFrom(
+      this.http.get<{ is_unsubscribed: boolean }>(this.unsubscribeUrl(token)),
+    );
+  }
+
+  unsubscribe(token: string): Promise<{ is_unsubscribed: boolean }> {
+    return firstValueFrom(
+      this.http.post<{ is_unsubscribed: boolean }>(this.unsubscribeUrl(token), {}),
+    );
+  }
+
+  resubscribe(token: string): Promise<{ is_unsubscribed: boolean }> {
+    return firstValueFrom(
+      this.http.post<{ is_unsubscribed: boolean }>(`${this.unsubscribeUrl(token)}/resubscribe`, {}),
+    );
+  }
+
 
   sends(query: SendQuery = {}): Promise<Page<NewsletterSendDto>> {
     let params = new HttpParams()

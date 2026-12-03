@@ -16,6 +16,7 @@ from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.pagination import Page, PageParams
 from app.core.security import fingerprint
 from app.core.storage import Stockage
+from app.modules.newsletter import automatisation, desinscription, envois
 from app.modules.webinars import queries, service
 from app.modules.webinars.constants import (
     APPROVAL_NONE,
@@ -221,6 +222,7 @@ async def add_registration(
         raise ConflictError("Cette adresse est déjà inscrite à ce webinaire.")
     if _inscrit_sur_zoom(webinaire):
         await _declarer_sur_zoom(session, client, webinaire, inscription)
+    await automatisation.confirmer_inscription(session, webinaire, inscription)
     return await _lue(session, inscription)
 
 
@@ -259,6 +261,7 @@ async def anonymize_registration(
     """
     await service.charger(session, id_webinars)
     inscription = await _charger(session, id_webinars, id_registration)
+    await envois.oublier_inscrit(session, id_webinars, id_registration, inscription.email)
     if inscription.email is not None:
         inscription.erased_email_fingerprint = fingerprint(inscription.email)
     inscription.email = None
@@ -345,7 +348,10 @@ async def sync_registrants(
 async def get_newsletter_audience(
     session: AsyncSession, id_webinars: int
 ) -> NewsletterAudienceRead:
-    """Inscrits à qui une newsletter peut être envoyée : ceux qui ont consenti."""
+    """Inscrits à qui les messages du webinaire peuvent être envoyés (D25).
+
+    Tous les inscrits, sauf les adresses désabonnées et les inscriptions effacées.
+    """
     webinaire = await service.charger(session, id_webinars)
     lignes = (
         await session.execute(
@@ -357,13 +363,17 @@ async def get_newsletter_audience(
             .order_by(WebinarRegistration.email)
         )
     ).scalars()
+    inscriptions = list(lignes)
+    hors_liste = await desinscription.desabonnees(
+        session, [i.email for i in inscriptions if i.email]
+    )
     destinataires: list[NewsletterAudienceItem] = []
     ecartes = 0
-    for inscription in lignes:
-        if not inscription.has_newsletter_consent:
+    for inscription in inscriptions:
+        assert inscription.email is not None
+        if inscription.email.lower() in hors_liste:
             ecartes += 1
             continue
-        assert inscription.email is not None
         destinataires.append(
             NewsletterAudienceItem(
                 email=inscription.email,
@@ -375,7 +385,7 @@ async def get_newsletter_audience(
         id_webinars=id_webinars,
         title=webinaire.title,
         items=destinataires,
-        excluded_without_consent=ecartes,
+        excluded_unsubscribed=ecartes,
     )
 
 
@@ -451,6 +461,9 @@ async def register_from_public_page(
         return reponse
 
     email = str(donnees.email).lower()
+    if donnees.resubscribe:
+        # Demande explicite (D23) : la réponse reste la même dans tous les cas.
+        await desinscription.reabonner(session, desinscription.empreinte(email))
     if await _trouver(session, webinaire.id_webinars, email) is None:
         inscription = WebinarRegistration(
             id_webinars=webinaire.id_webinars,
@@ -464,5 +477,6 @@ async def register_from_public_page(
         if await _inserer(session, inscription):
             if _inscrit_sur_zoom(webinaire):
                 await _declarer_sur_zoom(session, client, webinaire, inscription)
+            await automatisation.confirmer_inscription(session, webinaire, inscription)
             logger.info("Inscription %s reçue", inscription.id_webinar_registrations)
     return reponse
