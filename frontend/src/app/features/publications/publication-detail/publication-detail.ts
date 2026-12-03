@@ -73,8 +73,10 @@ export class PublicationDetail implements OnInit {
   private readonly badgeStore = inject(NotificationBadgeStore);
   protected readonly session = inject(Session);
 
-  /** Déposer un fichier dans la Médiathèque demande `manage_media`. */
-  protected readonly canUploadMedia = computed(() => this.session.has('manage_media'));
+  /** Joindre un fichier : `manage_media` ou `create_publications` (décision D12 du plan). */
+  protected readonly canUploadMedia = computed(
+    () => this.session.has('manage_media') || this.session.has('create_publications'),
+  );
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly deliveryLabels = DELIVERY_LABELS;

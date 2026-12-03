@@ -14,6 +14,7 @@ import {
   PUBLICATION_STATUS_LABELS,
   Publication,
   PublicationStatus,
+  publicationLink,
 } from '../../../core/models/publication';
 import { PublicationStore } from '../../../core/services/publication-store';
 import { Session } from '../../../core/services/session';
@@ -92,6 +93,7 @@ export class EditorialCalendar implements OnInit {
   protected readonly canCreate = computed(() => this.session.has('create_publications'));
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
+  protected readonly link = publicationLink;
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;
   protected readonly weekdayNames = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 

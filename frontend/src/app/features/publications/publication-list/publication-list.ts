@@ -69,13 +69,6 @@ const SORT_LABELS: Readonly<Record<PublicationApiSort, string>> = {
   comments: 'commentaires',
 };
 
-/** Indicateurs éditoriaux fictifs en attendant le branchement API complet. */
-const MOCK_WORKFLOW_KPIS = {
-  pendingValidation: 4,
-  scheduled: 7,
-  pendingCorrection: 2,
-} as const;
-
 /** Page Publications : filtres serveur, pagination, statistiques, import et skeletons. */
 @Component({
   selector: 'app-publication-list',
@@ -98,7 +91,15 @@ export class PublicationList implements OnInit, OnDestroy {
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;
   protected readonly sortLabels = SORT_LABELS;
   protected readonly periodOptions = PERIOD_OPTIONS;
-  protected readonly workflowKpis = MOCK_WORKFLOW_KPIS;
+  /** Suivi éditorial : le nombre de publications dans chaque étape, d'après les statistiques. */
+  protected readonly workflowKpis = computed(() => {
+    const byStatus = this.stats()?.by_status ?? {};
+    return {
+      pendingValidation: byStatus['review'] ?? 0,
+      scheduled: byStatus['scheduled'] ?? 0,
+      pendingCorrection: byStatus['changes_requested'] ?? 0,
+    };
+  });
   protected readonly sortOrder: readonly PublicationApiSort[] = [
     'recent',
     'views',
@@ -434,6 +435,11 @@ export class PublicationList implements OnInit, OnDestroy {
     return this.stats()?.by_source[source] ?? 0;
   }
 
+  /** Créées dans IAGORA : l'ancien circuit et le nouveau cycle. */
+  protected countInternal(): number {
+    return this.countForSource('workflow') + this.countForSource('cycle');
+  }
+
   /* ---------- médias & helpers ---------- */
 
   protected primaryNetwork(pub: PublicationSummaryDto): SocialNetworkCode {
@@ -503,8 +509,12 @@ export class PublicationList implements OnInit, OnDestroy {
   /* ---------- détail & actions ---------- */
 
   protected open(pub: PublicationSummaryDto): void {
-    if (pub.source === 'workflow') {
-      void this.router.navigate(['/publications', pub.id_publications]);
+    if (pub.source === 'workflow' || pub.source === 'cycle') {
+      void this.router.navigate(
+        pub.source === 'cycle'
+          ? ['/publications/cycle', pub.id_publications]
+          : ['/publications', pub.id_publications],
+      );
       return;
     }
     this.openedPublication.set(pub);

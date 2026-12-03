@@ -60,3 +60,16 @@ def require(code: str) -> Callable[..., Coroutine[Any, Any, User]]:
         return utilisateur
 
     return verificateur
+
+
+def require_any(*codes: str) -> Callable[..., Coroutine[Any, Any, User]]:
+    """Exige au moins un des droits donnés. Même réponses que `require`."""
+
+    async def verificateur(session: SessionDep, utilisateur: CurrentUser) -> User:
+        detenus = set(await codes_de(session, utilisateur.id_users))
+        if not detenus.intersection(codes):
+            demandes = " ou ".join(f"« {code} »" for code in codes)
+            raise PermissionDeniedError(f"Ce geste demande le droit {demandes}.")
+        return utilisateur
+
+    return verificateur

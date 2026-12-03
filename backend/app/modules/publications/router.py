@@ -127,7 +127,9 @@ async def lister(
         None, alias="network", description="Filtrer par réseau(x)."
     ),
     formats: list[str] | None = Query(None, alias="format", description="Filtrer par format(s)."),
-    source: str | None = Query(None, description="Filtrer par source (workflow | platform)."),
+    source: str | None = Query(
+        None, description="Filtrer par source (workflow : créées dans IAGORA, cycle, platform)."
+    ),
     author: str | None = Query(None, description="Filtrer par auteur ou compte."),
     period: str | None = Query(
         None, description="Fenêtre temporelle (7d, 30d, 90d, 365d, all)."

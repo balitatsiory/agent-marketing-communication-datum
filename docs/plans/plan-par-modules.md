@@ -1,15 +1,13 @@
 # Plan par modules
 
-**Mise à jour du 02/12.** Les corrections IA-1, IA-2, IA-5 et IA-6 sont fusionnées
-([PR 44](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/44), migration `0017`).
-Les corrections GEN-1 à GEN-10 et l'historique des générations sont écrits et testés sur la branche
-`claude/generation-historique` (fusionnée avec la [PR 45](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/45)),
-avec la migration `0018`. Les corrections PUB-1 à PUB-10 sont écrites et testées sur la branche
-`claude/publications-corrections` ([PR 46](https://github.com/balitatsiory/agent-marketing-communication-datum/pull/46), non fusionnée),
-avec la migration `0019`. SOC-1, `formats`, `social_platform_formats` et `generation_object_types` sont écrits sur la
-branche `claude/socle-formats-generation-types` (migration `0020`, empilée sur la PR 46). Les trois corrections critiques restantes (NL-1, CAL-1, TDB-1), plus CAL-2, sont écrites et testées sur la
-branche `claude/corrections-critiques` (non fusionnée, aucune migration). Rien d'autre n'est codé.
-Les points marqués « proposé » attendent votre validation. ✅ marque une correction appliquée.
+**Mise à jour du 02/12.** Sont fusionnés dans `main` : les corrections IA-1, IA-2, IA-5, IA-6 (PR 44, migration `0017`),
+GEN-1 à GEN-10 et l'historique des générations (PR 45, `0018`), PUB-1 à PUB-10 (PR 46, `0019`), SOC-1 et G1 (PR 47, `0020`),
+NL-1, CAL-1, CAL-2 et TDB-1 (PR 50) et le plafond de style de la compilation de production (PR 51). Deux lots attendent la
+fusion : le lot P1 (les neuf tables cibles de Publications, migration `0021`, avec la colonne auteur D14), PR 53 sur la
+branche `claude/publications-p1`, et le lot P2 (service et routes du cycle de vie sous `/publications-v2`, aucune migration),
+PR 54 sur `claude/publications-p2`, empilée sur la PR 53 : fusionner la 53 d'abord. Rien d'autre n'est codé. Les décisions
+D1 à D14 sont toutes tranchées (chapitre 9) ; les autres points marqués « proposé » restent des propositions de conception.
+✅ marque une correction, un lot ou une décision appliquée ou validée.
 
 ## Sources
 
@@ -29,7 +27,7 @@ crée.
 | Sujet | Schéma HTML | Document v1.3 | Proposé |
 |---|---|---|---|
 | Brouillon de webinaire, type de publication « Autre » | Absents (« pas de brouillon ») | Décidés le 11 nov., à reporter | Suivre le document : déjà en base |
-| `publication_targets.current_scheduled_at_denormalized` | Facultatif | Obligatoire | Obligatoire : la date est exigée à la soumission |
+| `publication_targets.current_scheduled_at_denormalized` | Facultatif | Obligatoire | Facultatif en base, exigée à la soumission par le service (D13 ✅) |
 | `refresh_tokens.consumed_at` | Absent | Présent | Suivre le HTML : la base utilise `revoked_at` et `revoked_reason` |
 | Visuel d'une proposition | `generation_visuals.id_media` | `generation_proposals.id_media` | Suivre le HTML, plus détaillé |
 
@@ -310,14 +308,14 @@ Conséquences par rapport à ma proposition précédente :
 | G2 | Sept tables, module `backend/app/modules/generation`, enregistrement par les routes actuelles | Un appel réussi ou en échec laisse une trace avec son coût |
 | G3 | Écran : type de publication, webinaire, 3 visuels, retouches, reprise d'une demande | Recharger la page ne perd aucune proposition |
 
-Le bouton « Créer la publication » crée déjà la publication sur l'API actuelle (GEN-2) ; son lien définitif reste au lot P3.
+Le bouton « Créer la publication » crée une publication du nouveau cycle (GEN-2, lien définitif fait au lot P3b, migration `0022`).
 
 ### 3.6 Corrections
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
 | GEN-1 ✅ | 1 · Critique | Menu « Générer une publication » | Il ouvre l'ancien écran à données fictives (`/publications/generer`) : pointer vers `/publications/generer_v2` et retirer l'ancien | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
-| GEN-2 ✅ | 1 · Critique | `/publications/generer_v2`, récapitulatif | « Créer la publication » annonce qu'elle est prête mais ne crée rien : la créer réellement, ou désactiver le bouton | ✅ Appliquée le 02/12 sur l'API actuelle : la publication est créée ; le lien définitif attend P3 |
+| GEN-2 ✅ | 1 · Critique | `/publications/generer_v2`, récapitulatif | « Créer la publication » annonce qu'elle est prête mais ne crée rien : la créer réellement, ou désactiver le bouton | ✅ Appliquée le 02/12 sur l'API actuelle : la publication est créée ; le lien définitif est fait (P3b : elle est créée sur le nouveau cycle) |
 | GEN-3 ✅ | 2 · Importante | API `/generation/texts`, `/generation/visual` | Exiger le droit `create_publications` (décision D5) | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
 | GEN-4 ✅ | 2 · Importante | `/publications/generer_v2`, visuel | Si R2 ne répond pas, le visuel n'est pas enregistré et l'écran ne le signale pas | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
 | GEN-5 ✅ | 2 · Importante | `/publications/generer_v2`, brief | L'option « base de connaissances » est sans effet : la désactiver et le dire | ✅ Appliquée le 02/12 (branche `claude/generation-historique`, non fusionnée) |
@@ -445,13 +443,15 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 
 | Lot | Contenu | Terminé quand |
 |---|---|---|
-| P1 | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
-| P2 | Service et routes, notifications conservées | Tests des scénarios A à G du document |
-| P3 | Écrans de création (médias, comptes), bouton du générateur, liste, détail, calendrier, tableau de bord, formulaire de webinaire | Un texte généré arrive en validation avec son visuel |
-| P4 | Connecteur et planificateur ; Facebook d'abord, d'après `meta_publisher.py` (branche `feat/module-08-publications`) | Un post réel sur une page de test |
+| P1 ✅ | Neuf tables, modèles, valeurs de référence | La base refuse de modifier un journal |
+| P2 ✅ | Service et routes, notifications conservées | Tests des scénarios A à D du document (le document n'en contient pas d'autres) |
+| P3a ✅ | Création par compte visé et détail de validation sur `/publications-v2` ; liste du nouveau cycle (`/publications/cycle`) | Une publication créée arrive en validation, s'approuve, se corrige et s'annule depuis l'écran |
+| P3b ✅ | Liste générale (avec les posts importés), statistiques, calendrier, tableau de bord, bouton du générateur (migration `0022`) | Un texte généré arrive en validation avec son visuel |
+| W3 | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création | Une publication est rattachée à un webinaire avec son rôle |
+| P4 ✅ (envoi) | Connecteur et planificateur sur les comptes visés ; Facebook d'abord (connecteur existant) | Un compte dû part, son résultat est journalisé, la publication passe à publiée, partiellement publiée ou en échec. **Un post réel sur une page de test reste à faire** |
 | P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
 
-Livrer P2 et P3 ensemble. Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
+Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
 existantes pointent vers les anciens identifiants : `publication_workflows` est vide en local, à
 vérifier ailleurs avant P5.
 
@@ -461,10 +461,10 @@ vérifier ailleurs avant P5.
 |---|---|---|---|---|
 | PUB-1 ✅ | 1 · Critique | API `/publications` (écritures) | Aucun droit exigé, être connecté suffit pour créer, modifier ou approuver : exiger `create_publications`, `review_publications`, `publish_publications` et `validate_own_publications`, et masquer les boutons non permis | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : droits exigés sur chaque route d'écriture, boutons masqués selon `allowed_actions` |
 | PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
-| PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) attend P3 |
+| PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) est fait (P3a) |
 | PUB-4 ✅ | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | ✅ Appliquée le 02/12 : plus aucun message « publiée » sans envoi ; l'écran dit ce qui s'est passé (envoi activé ou non) |
 | PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; le lien définitif attend W3 |
-| PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte attendent P3 |
+| PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte sont faites (P3a) |
 | PUB-7 ✅ | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | ✅ Appliquée le 02/12 : date future exigée à l'écran et dans l'API ; la date par défaut est demain |
 | PUB-8 ✅ | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | ✅ Appliquée le 02/12 : retrait de la publication entière, avec motif ; le retrait par cible attend P2 |
 | PUB-9 ✅ | 2 · Importante | `/publications/:id`, modification | Seuls titre, légende et validateur se modifient : ajouter médias, réseaux, date et légende par réseau | ✅ Appliquée le 02/12 : médias, réseaux, date, légende par réseau, événement et format se modifient (ajouter un fichier demande le droit `manage_media`) |
@@ -492,27 +492,81 @@ Ajouté en même temps : la table `publication_workflow_deliveries` (un envoi pa
 réseau : état, identifiant et lien du post, erreur, essais), le détail des envois sur la page de la
 publication, et les cinq droits de publication créés par la migration au lieu d'être supposés.
 
+Fait hors liste, lot P1 (migration `0021`, branche `claude/publications-p1`). Détail : [le rapport](rapport-publications-p1.md).
+
+| Table | Rôle |
+|---|---|
+| `publication_statuses`, `delivery_statuses` | Statuts d'une publication (11) et d'une cible (7), avec l'ordre d'affichage |
+| `publication_event_types`, `delivery_event_types` | Vocabulaire des deux journaux (15 et 12 types) |
+| `publications` | Le contenu commun : statut, format, titre |
+| `publication_targets` | Un compte visé : légende, date de départ, statut, post paru, texte IA d'origine |
+| `publication_media` | Les médias, à leur place dans le carrousel (place et média uniques) |
+| `history_publications`, `history_publication_targets` | Journaux **en ajout seul** : un déclencheur refuse toute modification ou suppression, y compris pour le propriétaire de la base |
+
+Les neuf tables vivent à côté de `publication_workflows`, que rien ne remplace avant P3 et P5.
+
+Fait hors liste, lot P2 (branche `claude/publications-p2`, empilée sur P1, aucune migration). Détail : [le rapport](rapport-publications-p2.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Service `cycle_service.py` | Une seule fonction écrit la ligne et son journal par publication, une seule par cible. Création (brouillon ou soumise), modification, soumission, correction demandée, approbation avec verrou de version (409), programmation, modification par cible selon l'étape, annulation de la publication ou d'une cible, relance d'une cible en échec, commentaire, lecture, liste |
+| Routes `cycle_router.py` | Sous `/api/v1/publications-v2` (préfixe provisoire : `/publications` appartient à l'ancien module jusqu'à P5) |
+| Droits | `create_publications` pour créer et soumettre (auteur seulement), `review_publications` pour relire, `validate_own_publications` pour approuver la sienne, `publish_publications` pour programmer, reprogrammer, relancer, annuler après approbation |
+| Notifications | Conservées : demande de validation, correction, approbation, annulation. Type d'entité `publication_cycle` ; le lien ouvre `/publications/cycle/{id}` (corrigé en P3a) |
+| Tests | 32 tests : scénarios A à D, droits, verrou de version, dates et légendes, correction avec retrait d'un compte, annulation en cascade, relance, notifications, liste |
+
+Fait hors liste, lot P3a (branche `claude/publications-p2`, empilée sur la PR 54). Détail : [le rapport](rapport-publications-p3a.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Création | `/publications/nouvelle` envoie à `/publications-v2` : un compte visé par compte raccordé du réseau choisi, avec sa légende et la date de départ ; brouillon ou envoi à la validation |
+| Détail | `/publications/cycle/:id` : comptes visés avec journal par compte, médias, journal de la publication, gestes selon `allowed_actions` (envoyer, approuver, corriger, programmer, commenter, annuler, relancer, modifier légende et date) |
+| Liste | `/publications/cycle` : statut, réseaux, premier départ, auteur ; filtres statut et « mes publications » ; entrée « Cycle de validation » au menu |
+| Retiré de l'écran de création | Le choix du validateur (les personnes qui relisent sont toutes prévenues), « Maintenant » (une date à venir est exigée) et l'événement lié (le lien définitif attend W3) |
+| À signaler | La liste générale, les statistiques, le calendrier et le tableau de bord étaient encore sur l'ancien module : P3b |
+
+Fait hors liste, lot P3b (branche `claude/publications-p2`, migration `0022`). Détail : [le rapport](rapport-publications-p3b.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Liste, statistiques | `GET /publications` et `/publications/stats` lisent aussi les publications du cycle (`cycle_resumes.py`), avec la source « cycle » et le vocabulaire de statut de la liste ; un post importé qui est l'envoi d'une cible ne compte qu'une fois ; le filtre « Créées dans IAGORA » couvre l'ancien circuit et le cycle |
+| Écrans | La liste, le calendrier et le tableau de bord ouvrent la fiche du cycle (`/publications/cycle/:id`) pour ces lignes ; les compteurs fictifs de la liste (4, 7, 2) viennent maintenant des statistiques |
+| Générateur | « Créer la publication » crée une publication du cycle : un compte visé par compte raccordé du réseau, légende du texte retenu, texte IA d'origine, visuel retenu ; brouillon par défaut. Migration `0022` : `generation_requests.id_publications` référence `publications` ; les anciens liens passent dans `id_publication_workflows` |
+| Laissé de côté | Le lien d'événement (webinaire) : lot W3. L'ancien circuit reste lisible (lignes « workflow ») jusqu'à P5 |
+
+Fait hors liste, lot P4 (branche `claude/publications-p2`, aucune migration). Détail : [le rapport](rapport-publications-p4.md).
+
+| Élément | Ce qui a été fait |
+|---|---|
+| Planificateur | `cycle_envoi.py` : même boucle que l'ancien répartiteur (`PUBLICATION_SENDING_ENABLED`), qui traite aussi les comptes visés dont l'heure est venue. Trois temps validés en base : le compte passe à « en cours » avec `sent` ; le réseau est appelé compte par compte ; le résultat (`published` ou `failed`) est validé tout de suite |
+| Connecteur | Celui de Facebook (texte, une image, une vidéo ; carrousel refusé). Les autres réseaux échouent avec un message qui le dit, jamais simulés |
+| Résultat | Compte publié : le post est gardé dans `social_posts` et rattaché au compte (`id_social_posts`), repris tel quel par l'import. La publication devient `published`, `partially_published` ou `failed`, l'auteur est prévenu |
+| Jamais deux fois | Un compte en échec ne repart que par « Relancer » (personne qui publie). Un résultat inconnu (délai dépassé, serveur arrêté) est un échec marqué « à vérifier » (`uncertain`), jamais renvoyé tout seul |
+| Journal | Les lignes `sent`, `published`, `failed` n'ont aucune personne |
+| Écran | La fiche dit si l'envoi est activé sur le serveur (`sending_enabled`), signale les comptes « à vérifier » |
+
+Laissé pour plus tard : le retrait **après envoi** (`removed`) demande un appel au réseau, il attend P4. Le planificateur et le connecteur n'écrivent pas encore sur les cibles : les tests simulent leurs écritures. La liste, les statistiques et l'import restent sur l'ancien module.
+
 ### 4.8 Reste à faire
 
 Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot P, volontairement :
 
-- **P1 à P3** : les neuf tables cibles et les écrans par compte ne sont pas commencés ; `publication_workflow_deliveries`
-  en est une première version, par réseau et non par compte. Le lien définitif vers les médias
-  (`publication_media`) et vers les webinaires (W3) reste à faire.
-- **P4** : seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
-  LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle.
+- **P3** : fait (P3a et P3b). `publication_workflow_deliveries` reste la première version, par réseau et non par compte, tant que
+  P4 (départ réel) et P5 (retrait de l'ancien circuit) ne sont pas faits. Le lien vers les webinaires (W3) reste à faire.
+- **P4** : l'envoi est écrit sur les comptes visés (voir 4.7). Seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
+  LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle ; le retrait après envoi (`removed`) n'est pas fait.
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
   processus de l'API ; avec plusieurs processus, le verrouillage de ligne évite les doubles envois.
-- **Dépôt des médias** : il demande le droit `manage_media`. Un auteur qui n'a que `create_publications` ne peut
-  pas joindre de fichier (le message le dit). À trancher : D12 (chapitre 9).
+- **Dépôt des médias** : D12 ✅ appliquée. Un auteur qui n'a que `create_publications` peut joindre un fichier ; les
+  écrans (création, détail) et `POST /media` acceptent `manage_media` ou `create_publications`.
 - **Options** : `/publications/options` demande `create_publications`.
-- **Retrait par cible** et **légende modifiable par cible** : après P2.
+- **Retrait par cible** et **légende modifiable par cible** : faits côté API en P2 (annulation avant envoi) ; les écrans attendent P3, le retrait après envoi attend P4.
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P5 : P4 est amorcé (Facebook, sans essai réel) ; le reste n'est pas commencé.
+Lots P1 à P5 : P1, P2, P3 et P4 (envoi, Facebook, réseaux simulés) sont faits ; il reste un essai sur une page Facebook réelle, le retrait après envoi, et P5 (retrait de l'ancien circuit).
 
 ## 5. Webinaires
 
@@ -587,7 +641,7 @@ Proposé : **étendre les tables actuelles** sans les renommer.
 | `newsletter_batch_recipients` | `newsletter_send_recipients` | N3 | inscription, `is_rejected`, `attempts`, `retry_after` |
 
 Dans la conception, un lot concerne toujours un webinaire et ses inscrits. La base permet un envoi
-sans webinaire, à des destinataires identifiés par leur adresse : voir D11. Reprise : 5 modèles, 5 versions, 1 envoi.
+sans webinaire, à des destinataires identifiés par leur adresse : autorisé, `id_webinars` facultatif (D11 ✅). Reprise : 5 modèles, 5 versions, 1 envoi.
 
 ### 6.1 Corrections
 
@@ -749,22 +803,26 @@ Corrections : 10 restantes sur 13.
 
 Conceptions encore « à explorer » ou à valider : notifications, messagerie, tableau de bord, base de connaissances, activité et webhooks (voir le tableau de ce chapitre).
 
-## 9. Décisions à prendre
+## 9. Décisions
 
-| N° | Question | Proposé |
+Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2.
+
+| N° | Question | Décision |
 |---|---|---|
-| D1 | Modèles IA : conception ou catalogue OpenRouter ? | Garder OpenRouter ; ajouter `ai_task_types` ; pas d'`ai_providers` |
-| D2 | Prompts : adopter les prompts système séparés des gabarits ? | Oui, avec reprise des 9 prompts |
-| D3 | Variable sans valeur | Obligatoire : bloquer ; facultative : laisser vide |
-| D4 | Valeurs des tons et des angles | Tons de la conception (« drôle » devient « enjoué ») ; angles actuels |
-| D5 | Droit nécessaire pour générer | `create_publications` |
-| D6 | Visuel que R2 n'a pas pu enregistrer | Échec signalé : `id_media` est obligatoire |
-| D7 | Brouillon, titre et commentaire de publication | Les garder en plus de la conception |
-| D8 | Envoi réel et annulation avant envoi | Envoi au lot P4 ; annulation incluse |
-| D9 | Noms des webinaires et des newsletters | Garder les noms actuels |
-| D10 | Annuaire d'intervenants | Le garder |
-| D11 | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
-| D12 | Droit pour joindre un fichier à une publication | Aujourd'hui `manage_media` (Médiathèque). Proposé : le donner aussi à qui a `create_publications`, ou accorder les deux ensemble |
+| D1 ✅ | Modèles IA : conception ou catalogue OpenRouter ? | Garder OpenRouter ; ajouter `ai_task_types` ; pas d'`ai_providers` |
+| D2 ✅ | Prompts : adopter les prompts système séparés des gabarits ? | Oui : les quatre tables de la conception (`ai_system_prompts`, `ai_prompt_templates` et leurs versions), avec reprise des 9 prompts. Reste à faire (lot I) |
+| D3 ✅ | Variable sans valeur | Obligatoire : bloquer ; facultative : laisser vide (déjà appliqué, IA-1) |
+| D4 ✅ | Valeurs des tons et des angles | Tons de la conception (« drôle » devient « enjoué ») ; angles actuels ; les deux listes vivent dans des tables (`tones`, `generation_text_angles`, déjà créées en G1) |
+| D5 ✅ | Droit nécessaire pour générer | `create_publications` (déjà appliqué, GEN-3) |
+| D6 ✅ | Visuel que R2 n'a pas pu enregistrer | Échec signalé : `id_media` est obligatoire (déjà appliqué, GEN-4) |
+| D7 ✅ | Brouillon, titre et commentaire de publication | Les garder en plus de la conception (déjà dans P1 et P2) |
+| D8 ✅ | Envoi réel et annulation avant envoi | Envoi au lot P4 ; annulation avant envoi incluse (faite en P2) |
+| D9 ✅ | Noms des webinaires et des newsletters | Garder les noms actuels |
+| D10 ✅ | Annuaire d'intervenants | Le garder : une personne est saisie une fois et réutilisée |
+| D11 ✅ | Newsletters sans webinaire | Les autoriser : `id_webinars` facultatif |
+| D13 ✅ | Date de départ d'une cible (`current_scheduled_at_denormalized`) | Validé : facultative en base (un brouillon n'a pas toujours de date, et l'obliger ferait inventer une date) ; exigée à la soumission par le service (fait en P2). Le plan la voulait obligatoire |
+| D14 ✅ | Auteur d'une publication | Validé : une colonne `id_users_created_by` sur `publications` (migration `0021`), pour ne pas joindre le journal à chaque contrôle de droit |
+| D12 ✅ | Droit pour joindre un fichier à une publication | Aucun droit supplémentaire : joindre un fichier à sa publication ne demande plus `manage_media` (réponse du 02/12 : « aucun droit nécessaire »). ✅ Appliqué : le dépôt (`POST /media`) demande `manage_media` **ou** `create_publications` ; le reste de la Médiathèque garde `manage_media` |
 
 ## Annexe : les 82 tables de la conception
 

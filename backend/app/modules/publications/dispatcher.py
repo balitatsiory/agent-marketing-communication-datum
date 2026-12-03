@@ -511,5 +511,12 @@ async def boucle(
             await envoyer_les_dues(fabrique_sessions, arret=arret)
         except Exception:
             logger.exception("Passage du répartiteur de publications en erreur.")
+        try:
+            # Le nouveau cycle (lot P4) : les comptes visés dont l'heure est venue.
+            from app.modules.publications import cycle_envoi
+
+            await cycle_envoi.envoyer_les_dues(fabrique_sessions, arret=arret)
+        except Exception:
+            logger.exception("Passage du répartiteur du cycle de publications en erreur.")
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(arret.wait(), timeout=intervalle)
