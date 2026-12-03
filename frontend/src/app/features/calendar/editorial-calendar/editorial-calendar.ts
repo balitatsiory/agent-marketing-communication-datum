@@ -22,6 +22,7 @@ import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
+import { WebinarDetailDialog } from '../../webinars/webinar-detail/webinar-detail';
 
 /** Une case du calendrier mensuel. */
 interface CalendarDay {
@@ -56,7 +57,7 @@ const KANBAN_STATUSES: readonly PublicationStatus[] = [
 @Component({
   selector: 'app-editorial-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, NetworkLogo, StatusBadge],
+  imports: [RouterLink, Topbar, Icon, NetworkLogo, StatusBadge, WebinarDetailDialog],
   templateUrl: './editorial-calendar.html',
   styleUrl: './editorial-calendar.scss',
 })
@@ -77,6 +78,14 @@ export class EditorialCalendar implements OnInit {
   /** Recharge publications et webinaires, après une erreur par exemple. */
   protected reload(): void {
     void this.store.loadFromApi();
+    void this.loadWebinars();
+  }
+
+  /** Webinaire dont la fiche est ouverte en fenêtre, comme sur l'écran Webinaires. */
+  protected readonly openedWebinar = signal<number | null>(null);
+
+  /** La fiche a changé (date, annulation, archivage) : le calendrier doit suivre. */
+  protected refreshWebinars(): void {
     void this.loadWebinars();
   }
 

@@ -7,15 +7,14 @@
 quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter » (aucune
 dans la base), un report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication. Les décisions D1 à D29
 sont tranchées (chapitre 9). Les points marqués « proposé » restent des propositions de conception.
-**Onglet « Envois » (04/12)** : WEB-12 et NL-8 appliquées sur la branche `claude/onglet-envois-webinaire`, non fusionnée,
-sans migration.
+**Onglet « Envois » (04/12)** : WEB-12 et NL-8 fusionnées (PR 64). **CAL-3** : appliquée sur la branche
+`claude/calendrier-fiche-webinaire`, non fusionnée.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
 ## Prochaines étapes
 
-Ordre proposé le 03/12, après la PR 63. Rien de ce tableau n'est commencé. Hors tableau : relire et fusionner WEB-12
-et NL-8.
+Ordre proposé le 03/12, après la PR 63. Rien de ce tableau n'est commencé. Hors tableau : relire et fusionner CAL-3.
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
@@ -85,8 +84,8 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 
 ### Corrections par priorité
 
-Chaque module a trois sous-chapitres : « Corrections » (la liste, 64 au total), « Corrigé » et
-« Reste à faire ». Quarante-sept corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, quinze le 03/12, deux le 04/12. Les
+Chaque module a trois sous-chapitres : « Corrections » (la liste, 65 au total), « Corrigé » et
+« Reste à faire ». Quarante-huit corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, quinze le 03/12, trois le 04/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -94,9 +93,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 34 | 25 | 9 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 35 | 26 | 9 |
 | 3 · Confort | Finition et nettoyage | 19 | 11 | 8 |
-| **Total** | | **64** | **47** | **17** |
+| **Total** | | **65** | **48** | **17** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -626,7 +625,7 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 | WEB-9 ✅ | 2 · Importante | Fiche | Après un report ou une annulation, rien ne rappelle de prévenir les inscrits | ✅ Appliquée le 03/12 (PR 63) : la fiche propose « Prévenir les inscrits », qui ouvre le message prérempli ; l'envoi reste déclenché par une personne |
 | WEB-10 ✅ | 3 · Confort | `/newsletter/envois` | L'ancienne date du message de report se recopie à la main | ✅ Appliquée le 03/12 : date que les inscrits connaissent, tirée du journal |
 | WEB-11 ✅ | 2 · Importante | `/newsletter/modeles` | Le seul modèle de changement est écrit pour un report : il annonce une « nouvelle séance » même en cas d'annulation | ✅ Appliquée le 03/12 : modèle standard « Annulation — séance », installable seul depuis la fiche |
-| WEB-12 ✅ | 2 · Importante | Fiche | Les messages d'un webinaire (rappels, report, annulation…) ne se voient que mêlés aux autres dans la Boîte d'envois | ✅ Appliquée le 04/12 (branche `claude/onglet-envois-webinaire`) : onglet « Envois » avec les programmés puis l'historique ; « Voir » ouvre l'envoi |
+| WEB-12 ✅ | 2 · Importante | Fiche | Les messages d'un webinaire (rappels, report, annulation…) ne se voient que mêlés aux autres dans la Boîte d'envois | ✅ Appliquée le 04/12 (PR 64) : onglet « Envois » avec les programmés puis l'historique ; « Voir » ouvre l'envoi |
 
 ### 5.2 Corrigé
 
@@ -836,6 +835,7 @@ sont ni relevés ni vérifiés.
 |---|---|---|---|---|
 | CAL-1 ✅ | 1 · Critique | `/calendrier` | Il affiche des publications fictives, l'API n'est jamais appelée : charger les vraies publications, puis les webinaires | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`) : publications et webinaires viennent de l'API |
 | CAL-2 ✅ | 3 · Confort | `/calendrier`, panneau | Le bouton « Modifier » ne fait rien | ✅ Appliquée le 02/12 (branche `claude/corrections-critiques`) : le bouton ouvre la publication |
+| CAL-3 ✅ | 2 · Importante | `/calendrier`, tableau de bord | Cliquer sur un webinaire mène à une adresse qui n'existe pas : on retombe sur le tableau de bord | ✅ Appliquée le 04/12 (branche `claude/calendrier-fiche-webinaire`) : le calendrier ouvre la fiche en fenêtre ; le tableau de bord mène à la fiche |
 
 ### 8.5 Corrections : messagerie
 
@@ -871,7 +871,7 @@ CAL-1 ✅, CAL-2 ✅ et TDB-1 ✅ (aucune migration, branche `claude/corrections
 
 ### 8.9 Reste à faire
 
-Corrections : 10 restantes sur 13.
+Corrections : 10 restantes sur 14.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|

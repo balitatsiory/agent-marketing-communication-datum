@@ -162,7 +162,7 @@
           <div class="next">
             <span class="label">Prochaines séances</span>
             @for (webinar of nextWebinars(); track webinar.id_webinars) {
-              <a class="next-row" [routerLink]="['/webinaires', webinar.id_webinars]">
+              <a class="next-row" routerLink="/webinaires" [queryParams]="{ fiche: webinar.id_webinars }">
                 <span class="next-date num">{{ webinarDay(webinar) }}</span>
                 <span class="next-title">{{ webinar.title }}</span>
                 <span class="next-n num">{{ webinar.registration_count ?? '—' }}</span>
