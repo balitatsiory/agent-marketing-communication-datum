@@ -1,28 +1,31 @@
 # Plan par modules
 
-**Mise à jour du 03/12.** Tout ce qui est marqué ✅ est dans `main`, jusqu'aux PR 59 (lots P5, P6, P7, W1 à W4 ;
-migrations `0023` à `0029`) et 60 (aperçu des médias sur la liste et visionneuse sur la fiche), puis deux corrections
-faites directement sur `main` : programmation du générateur à 10 minutes au moins, et panneau de demande de correction
-qui s'écrasait. La base de développement est à `0029`. Le refus d'une publication, le rattachement à un webinaire et
-l'annulation d'un webinaire ont été **essayés à l'écran le 03/12 : corrects**. Les décisions D1 à D21 sont tranchées
-(chapitre 9) ; D22 à D29 (Newsletters) sont tranchées. Les points marqués « proposé » restent des propositions de conception.
+**Mise à jour du 03/12, après la PR 61.** Tout ce qui est marqué ✅ est dans `main` : PR 59 (lots P5, P6, P7, W1 à W4),
+PR 60 (aperçu des médias) et **PR 61 (Newsletters, lots N0 à N3)**, avec ses 24 remarques de relecture corrigées. La base de
+développement est à `0033`. Essayés à l'écran et jugés corrects : refus d'une publication, rattachement et annulation d'un
+webinaire. **Newsletters, premiers essais réels** : un envoi manuel à 2 adresses accepté par le serveur d'envoi, une
+désinscription ; la confirmation automatique n'est pas partie (webinaire sans durée). Les décisions D1 à D29 sont tranchées
+(chapitre 9). Les points marqués « proposé » restent des propositions de conception.
+**Réseaux et connecteurs (03/12)** : RES-1 et RES-3 appliquées sur la branche `claude/reseaux-connecteurs`, non
+fusionnée, sans nouvelle table ; migration de données `0034` (causes de panne). Voir `docs/plans/rapport-reseaux.md`.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
 ## Prochaines étapes
 
-**Les Newsletters (lots N0 à N3 et NL-2 à NL-7) sont faits** le 03/12 sur la branche `claude/newsletters`, non
-fusionnée ; détail : [le rapport](rapport-newsletters.md).
+Ordre proposé le 03/12, après la PR 61. Rien de ce tableau n'est commencé, sauf les essais du rang 1. Hors tableau :
+le module Réseaux (RES-1, RES-3) est fait sur sa branche, reste à le relire, le fusionner et activer le relevé.
 
-| Rang | Quoi | Ce qu'il faut de vous |
-|---|---|---|
-| 1 | Newsletters : relire, fusionner, `alembic upgrade head`, essayer en mode simulation | La relecture |
-| 2 | Newsletters : mise en service | Une adresse publique (`PUBLIC_APP_URL`) ; la limite IONOS ; un essai Zoom réel |
-
-Mis de côté, à reprendre ensuite : corrections courtes (TDB-2, IA-3, AUT-1, SOC-2, les deux remarques de CodeRabbit sur la
-visionneuse) ; migration `0004` qui empêche d'installer une base vide ; messagerie (branche
-`messagerie_unifiee_messages`, non fusionnée) ; écrans des webinaires (WEB-3, WEB-6, WEB-7) ; premier envoi réel sur
-Facebook ; Notifications, Prompts (I1 à I3), connecteurs (C1).
+| Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
+|---|---|---|---|
+| 1 | Finir les essais réels des Newsletters : rattraper la confirmation (durée, puis « Relancer les échecs »), mettre en service la v2 du modèle de confirmation, rappel du 04/12 à 12:57 (heure locale), scénarios restants | Le module n'a jamais servi en vrai | Faire les essais ; serveur allumé à l'heure du rappel |
+| 2 | Un webinaire sans durée ne doit plus bloquer la confirmation | Rencontré dès le premier essai | Choisir : durée exigée à la validation, ou message sans la durée |
+| 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif), AUT-1 (mot de passe), SOC-2, MED-2, les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
+| 4 | Migration `0004` : une base vide ne se migre pas | Bloque une installation neuve et une démonstration sur un autre poste | Un accord |
+| 5 | Messagerie (MSG-1) : branche `messagerie_unifiee_messages`, non fusionnée, de plus en plus en retard sur `main` | Le travail existe | Dire si elle est à reprendre |
+| 6 | Écrans des webinaires : WEB-6 (supports), WEB-7 (relevés), WEB-3 (présence) | L'API des deux premiers est prête | Un compte Zoom pour essayer |
+| 7 | Un grand lot : Notifications (NT1 à NT3) ou Prompts (I1 à I3) | Les Notifications ont maintenant des événements à signaler dans tous les modules | Choisir ; pour NT1, relire les tables colonne par colonne |
+| À prévoir | Mise en service des Newsletters (adresse publique, limite IONOS, essai Zoom) ; premier envoi réel sur Facebook ; journal des appels et erreurs non classées (C1, RES-2) | | Accès, informations ; valider les tables de C1 |
 
 ## Sources
 
@@ -82,7 +85,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Trente-neuf corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, neuf le 03/12. Les
+« Reste à faire ». Quarante-deux corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, douze le 03/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -90,9 +93,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 20 | 11 |
-| 3 · Confort | Finition et nettoyage | 17 | 8 | 9 |
-| **Total** | | **59** | **39** | **20** |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 22 | 9 |
+| 3 · Confort | Finition et nettoyage | 17 | 9 | 8 |
+| **Total** | | **59** | **42** | **17** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -614,7 +617,7 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 | WEB-1 ✅ | 2 · Importante | `/webinaires`, fiche | Ajouter « Annuler le webinaire » : le statut existe, aucune action ne le pose | ✅ Appliquée le 03/12 : brouillon ou programmé, motif facultatif au journal ; la réunion Zoom n'est pas supprimée, les inscrits ne sont pas prévenus |
 | WEB-2 ✅ | 2 · Importante | `/webinaires/:id/modifier`, fiche | Journaliser les reports et changements de statut, et les afficher | ✅ Appliquée le 03/12 : journal en ajout seul, motif du report, historique sur la fiche |
 | WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Ajouter la présence et le désabonnement | Maintenant (W1 fait) |
-| WEB-4 | 2 · Importante | `/inscription/:slug` | IAGORA n'envoie ni confirmation ni rappel : vérifier ce que le site DATUM envoie déjà avant de l'ajouter | Après N2 |
+| WEB-4 ✅ | 2 · Importante | `/inscription/:slug` | IAGORA n'envoie ni confirmation ni rappel : vérifier ce que le site DATUM envoie déjà avant de l'ajouter | ✅ Appliquée le 03/12 (PR 61, N2 et N3) : confirmation selon D27 et rappels, quand l'envoi automatique est activé |
 | WEB-5 ✅ | 2 · Importante | Fiche, onglet publications | Choisir une publication existante au lieu de saisir une adresse | ✅ Appliquée le 03/12 : choix dans la liste (PR 56), lien par identifiant depuis W3 |
 | WEB-6 | 3 · Confort | Fiche, détail | Ajouter les supports (fichier ou lien) et le compte rendu | Maintenant (W2 fait) |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Conserver des relevés datés | Maintenant (W4 fait) |
@@ -622,18 +625,17 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 
 ### 5.2 Corrigé
 
-WEB-1, WEB-2 et WEB-5 (03/12, PR 59), avec les lots W1 à W4 ; WEB-8 (02/12).
+WEB-1, WEB-2 et WEB-5 (03/12, PR 59), avec les lots W1 à W4 ; WEB-4 (03/12, PR 61) ; WEB-8 (02/12).
 
 Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les webinaires, photos et description), PR 39, 40 et 43.
 
 ### 5.3 Reste à faire
 
-Corrections : 4 restantes sur 8.
+Corrections : 3 restantes sur 8.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
 | WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Maintenant (colonnes créées par W1 ; API et écran à écrire) |
-| WEB-4 | 2 · Importante | `/inscription/:slug` | Après N2 |
 | WEB-6 | 3 · Confort | Fiche, détail | Maintenant (supports : API prête ; compte rendu : aucune saisie ni lecture Zoom) |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Maintenant (API prête) |
 
@@ -642,7 +644,7 @@ exigés à la vérification d'un compte : sans eux, le relevé garde les inscrit
 
 ## 6. Newsletters
 
-**Lots N0 à N3 faits le 03/12** (branche `claude/newsletters`, non fusionnée). Les décisions D22 à D29 (chapitre 9) sont tranchées.
+**Lots N0 à N3 faits et fusionnés le 03/12** (PR 61). Les décisions D22 à D29 (chapitre 9) sont tranchées.
 Sources : le document « IAGORA — Module Newsletters (n°11) » (12/11, 9 tables, règles R1 à R15) et le modèle de données.
 
 ### 6.0 Avant les lots (constaté le 03/12)
@@ -727,11 +729,11 @@ NL-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
 
 ### 6.3 Reste à faire
 
-Corrections : 0 restante sur 7. Lots N0 à N3 : faits. NL-2 à NL-7 : branche `claude/newsletters`.
+Corrections : 0 restante sur 7. Lots N0 à N3 : faits. NL-2 à NL-7 : PR 61.
 
 - **Mise en service** : une adresse publique (`PUBLIC_APP_URL`), la limite horaire IONOS, un essai avec un vrai compte Zoom.
 - **Durée du webinaire** : le modèle de confirmation l'emploie ; sans durée, la confirmation n'est pas envoyée (le motif
-  s'affiche, puis « Relancer les échecs »).
+  s'affiche, puis « Relancer les échecs »). **Rencontré au premier essai réel le 03/12** : à corriger (rang 2).
 - **Lien d'accès** : le lien personnel n'existe que pour un inscrit transmis à Zoom ; sinon c'est le lien de la réunion,
   alors que le modèle de confirmation parle d'un « lien personnel ».
 - **Publication jointe** (D26) : la colonne et l'API existent, l'écran ne la propose pas.
@@ -750,25 +752,32 @@ compteurs), à conserver.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| RES-1 | 2 · Importante | `/reseaux/:id` | Statistiques et posts ne se collectent qu'à la demande : ajouter un relevé automatique quotidien | Maintenant |
+| RES-1 ✅ | 2 · Importante | `/reseaux/:id` | Statistiques et posts ne se collectent qu'à la demande : ajouter un relevé automatique quotidien | ✅ Appliquée le 03/12 (branche `claude/reseaux-connecteurs`) : une fois par jour et par compte actif Facebook ou Instagram, quand `SOCIAL_COLLECTION_ENABLED` est vrai |
 | RES-2 | 2 · Importante | `/reseaux/:id` | Ajouter le journal des appels API et la file des erreurs non classées | Après C1 |
-| RES-3 | 3 · Confort | `/reseaux`, notifications | Notifier quand un compte est à reconnecter | Maintenant |
+| RES-3 ✅ | 3 · Confort | `/reseaux`, notifications | Notifier quand un compte est à reconnecter | ✅ Appliquée le 03/12 (même branche) : tout le monde est prévenu (D18), à la vérification, au relevé ou à l'envoi ; aussi pour une autorisation incomplète |
 
 ### 7.2 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+RES-1 et RES-3 (03/12), sans nouvelle table. Migration `0034` : les causes de panne reprennent les valeurs de la
+conception (une base neuve portait des valeurs provisoires). Corrigé au passage :
+
+- un relevé sans les abonnés d'un jour passé effaçait ce chiffre des courbes : la dernière valeur de chaque mesure est lue ;
+- un refus à l'import des publications ne changeait pas l'état du compte ;
+- un passage est inscrit avant l'appel au réseau, et un second est refusé tant que le premier dure ;
+- reconnecter une Page Facebook remet en service l'Instagram qui emprunte ses clés ;
+- un envoi refusé pour des clés expirées ou une permission manquante met le compte en cause.
 
 ### 7.3 Reste à faire
 
-Corrections : 3 restantes sur 3.
+Corrections : 1 restante sur 3.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| RES-1 | 2 · Importante | `/reseaux/:id` | Maintenant |
 | RES-2 | 2 · Importante | `/reseaux/:id` | Après C1 |
-| RES-3 | 3 · Confort | `/reseaux`, notifications | Maintenant |
 
-Lot C1 : rien n'est commencé.
+Lot C1 : rien n'est commencé. `social_api_calls` et `social_account_unknown_errors` sont « à valider » ; les colonnes de
+`format_mappings` ne sont décrites nulle part. Sans connecteur de collecte pour LinkedIn et TikTok, leurs comptes ne
+sont ni relevés ni vérifiés.
 
 ## 8. Autres modules
 
@@ -801,7 +810,7 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NOT-1 | 2 · Importante | `/notifications` | Seul le module Publications en émet : ajouter webinaires, comptes à reconnecter et messages | Selon les modules (lot NT4, chapitre 10) |
+| NOT-1 | 2 · Importante | `/notifications` | Seul le module Publications en émet : ajouter webinaires, comptes à reconnecter et messages (comptes : fait avec RES-3) | Selon les modules (lot NT4, chapitre 10) |
 
 ### 8.4 Corrections : calendrier
 

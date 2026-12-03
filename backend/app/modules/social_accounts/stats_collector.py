@@ -36,6 +36,20 @@ def _date_meta(end_time: str | None) -> date:
         return date.today()
 
 
+def _panne_passagere(statut_http: int, corps: Any) -> str | None:
+    """La cause si la réponse est un incident que le temps répare, sinon `None`."""
+    erreur = corps.get("error") if isinstance(corps, dict) else None
+    if isinstance(erreur, dict):
+        cause, passagere = _traduire_erreur_meta(erreur.get("code"), erreur.get("error_subcode"))
+        if passagere:
+            return cause
+    if statut_http == 429:
+        return "rate_limited"
+    if statut_http >= 500:
+        return "platform_unavailable"
+    return None
+
+
 async def _resoudre_jeton_page_facebook(
     client: httpx.AsyncClient,
     base: str,
@@ -153,8 +167,23 @@ async def collecter_statistiques_meta(
                     "access_token": jeton_appel,
                 },
             )
-            corps_ins = rep_ins.json() if rep_ins.content else {}
+            try:
+                corps_ins = rep_ins.json() if rep_ins.content else {}
+            except ValueError:
+                corps_ins = {}
             brut_combine["insights"] = corps_ins
+
+            # Quota ou panne : le passage échoue et sera repris. Les autres refus (mesure
+            # retirée par Meta, par exemple) laissent les abonnés déjà lus.
+            incident = _panne_passagere(rep_ins.status_code, corps_ins)
+            if incident is not None:
+                return ResultatCollecteStats(
+                    ok=False,
+                    cause_code=incident,
+                    message_utilisateur="Meta ne répond pas pour l'instant. Réessayez plus tard.",
+                    message_brut=f"HTTP {rep_ins.status_code} : {rep_ins.text[:300]}",
+                    est_panne_passage=True,
+                )
 
             if rep_ins.status_code == 200 and isinstance(corps_ins, dict):
                 for item in corps_ins.get("data", []):

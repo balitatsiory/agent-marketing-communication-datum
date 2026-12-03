@@ -79,6 +79,7 @@ from app.modules.publications.models_cibles import (
     PublicationTargetHistory,
 )
 from app.modules.referentials.models import Format
+from app.modules.social_accounts import etats
 from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import (
     SocialAccount,
@@ -356,7 +357,8 @@ async def _comptes_a_verifier(ctx: _Contexte, echecs: list[PublicationTarget]) -
 # ---------------------------------------------------------------------------
 
 
-async def _jeton_du_compte(session: AsyncSession, compte: SocialAccount) -> str | None:
+async def _jeton_du_compte(session: AsyncSession, compte: SocialAccount) -> tuple[int, str] | None:
+    """La clé en service du compte : son identifiant et le jeton en clair."""
     id_detenteur = (
         compte.id_social_accounts_parent
         if compte.credential_mode == "inherited" and compte.id_social_accounts_parent
@@ -373,7 +375,7 @@ async def _jeton_du_compte(session: AsyncSession, compte: SocialAccount) -> str 
     ).scalar_one_or_none()
     if jeton is None or not jeton.access_token_encrypted:
         return None
-    return decrypt_token(jeton.access_token_encrypted)
+    return jeton.id_social_account_tokens, decrypt_token(jeton.access_token_encrypted)
 
 
 async def _medias(
@@ -430,14 +432,15 @@ async def _envoyer_un_compte(
                 f"{plateforme.label if plateforme else 'ce réseau'} : publiez à la main."
             )
         try:
-            jeton = await _jeton_du_compte(session, compte)
+            cle = await _jeton_du_compte(session, compte)
         except ApiError as err:
             raise EnvoiError(
                 f"Le secret du compte {compte.account_display_name} est illisible : "
                 "reconnectez le compte."
             ) from err
-        if jeton is None:
+        if cle is None:
             raise EnvoiError(f"Le compte {compte.account_display_name} n'a plus de jeton actif.")
+        id_jeton, jeton = cle
         medias = await _medias(session, cible.id_publications, stockage)
         demande = DemandeEnvoi(texte=cible.description_publication_targets or "", medias=medias)
     except EnvoiError as err:
@@ -460,7 +463,9 @@ async def _envoyer_un_compte(
         await enregistrer_envoi(session, id_publication_targets, erreur=err.message, incertain=True)
         return
     except EnvoiError as err:
+        id_compte = compte.id_social_accounts
         await enregistrer_envoi(session, id_publication_targets, erreur=err.message)
+        await _signaler_le_compte(session, id_compte, id_jeton, err)
         return
     except Exception:
         # La requête est peut-être partie : on ne sait pas, donc on ne relance pas.
@@ -482,6 +487,39 @@ async def _envoyer_un_compte(
         permalink=resultat.permalink,
         media_url=medias[0].url if medias else None,
     )
+
+
+async def _signaler_le_compte(
+    session: AsyncSession, id_compte: int, id_jeton: int, err: EnvoiError
+) -> None:
+    """Un refus qui met en cause les clés du compte se voit sur sa fiche, et l'équipe le sait.
+
+    Le résultat de l'envoi est déjà enregistré : un échec ici ne le défait pas. Un refus du
+    contenu lui-même (cause « unknown ») ne met pas le compte en cause, pas plus qu'un refus
+    reçu avec une clé remplacée ou révoquée depuis.
+    """
+    if err.cause_code is None:
+        return
+    try:
+        cause = await etats.cause_par_code(session, err.cause_code)
+        compte = await session.get(
+            SocialAccount, id_compte, with_for_update=True, populate_existing=True
+        )
+        cle = await session.get(SocialAccountToken, id_jeton, populate_existing=True)
+        if (
+            compte is not None
+            and compte.deleted_at is None
+            and cle is not None
+            and cle.superseded_at is None
+            and cle.revoked_at is None
+            and cause is not None
+            and cause.id_social_account_statuses_target
+        ):
+            await etats.appliquer_cause(session, compte, cause, err.message, None)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("État du compte %s non mis à jour après un envoi refusé.", id_compte)
 
 
 async def envoyer_une(

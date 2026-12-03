@@ -231,3 +231,7 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **3 décembre, Newsletters :** noms de tables gardés ; désinscription par adresse (empreinte), réabonnement explicite ; tous les types de messages à tous les inscrits non désabonnés ; publication facultative ; rappels la veille et une heure avant, à essayer en mode simulation ; comptes SMTP gardés. Confirmation d'inscription (D27, validée) : IAGORA confirme seulement quand Zoom ne le fait pas.
 
 **3 décembre, Newsletters réalisées** (`claude/newsletters`, migrations `0030` à `0033`) : tout ce qui est automatique est désactivé par défaut (`NEWSLETTER_AUTOMATIC_SENDING`) ; un mode simulation écrit les messages en fichiers (`NEWSLETTER_SIMULATION`) ; chaque destinataire est marqué avant le départ, une interruption ne renvoie rien. Détail : `docs/plans/rapport-newsletters.md`.
+
+**3 décembre, soir :** PR 61 fusionnée, base à `0033`, envoi automatique activé en local. Premier essai réel : envoi manuel accepté ; confirmation automatique bloquée par un webinaire sans durée (à corriger).
+
+**3 décembre, soir — Réseaux et connecteurs** (branche `claude/reseaux-connecteurs`) : RES-1 (relevé quotidien, `SOCIAL_COLLECTION_ENABLED`, désactivé par défaut) et RES-3 (alerte à toute l'équipe, D18). Tout changement d'état d'un compte passe par `social_accounts/etats.py`. RES-2/C1 attend la validation de ses tables. PR 62 : migration `0034` (causes de panne conformes à la conception).

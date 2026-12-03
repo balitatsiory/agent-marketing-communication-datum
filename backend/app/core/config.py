@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     NEWSLETTER_SIMULATION: bool = False
     NEWSLETTER_SIMULATION_DIR: str = "var/courriels"
 
+    # --- relevé quotidien des comptes sociaux ---
+    # Désactivé par défaut : statistiques et publications parues ne se lisent qu'à la demande.
+    # Activé, le serveur vérifie à chaque intervalle ce qui n'a pas été relevé dans la journée.
+    SOCIAL_COLLECTION_ENABLED: bool = False
+    SOCIAL_COLLECTION_INTERVAL_SECONDS: int = 3600
+
     # --- connecteur Zoom ---
     # Les identifiants des comptes vivent en base, chiffrés. Ces deux adresses
     # ne changent que pour pointer vers un simulateur de Zoom en développement.
@@ -137,6 +143,8 @@ class Settings(BaseSettings):
             raise ValueError("REFRESH_TOKEN_DAYS doit valoir au moins 1.")
         if self.PUBLICATION_DISPATCH_INTERVAL_SECONDS < 1:
             raise ValueError("PUBLICATION_DISPATCH_INTERVAL_SECONDS doit valoir au moins 1.")
+        if self.SOCIAL_COLLECTION_INTERVAL_SECONDS < 1:
+            raise ValueError("SOCIAL_COLLECTION_INTERVAL_SECONDS doit valoir au moins 1.")
 
         # Un dépôt qui échouerait faute d'identifiants se verrait au premier
         # fichier envoyé, en pleine utilisation. On le refuse au démarrage.

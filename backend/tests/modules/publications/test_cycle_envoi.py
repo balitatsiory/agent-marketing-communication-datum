@@ -4,8 +4,10 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -13,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.publications import cycle_envoi
 from app.modules.publications.connectors import (
+    ConnecteurFacebook,
     DemandeEnvoi,
     EnvoiError,
     EnvoiIncertainError,
@@ -294,6 +297,87 @@ async def test_un_compte_debranche_n_est_jamais_appele(
     vue = await lire(client, equipe, pid)
     assert vue["status_code"] == "failed"
     assert "débranché" in cible(vue, "facebook")["events"][-1]["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("cause", "etat"), [("token_expired", "to_reconnect"), ("unknown", "active"), (None, "active")]
+)
+async def test_un_refus_met_le_compte_en_cause_seulement_si_ses_cles_le_sont(
+    client: AsyncClient,
+    equipe: Equipe,
+    session: AsyncSession,
+    stockage_de_test: Any,
+    cause: str | None,
+    etat: str,
+) -> None:
+    from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
+
+    pub = await programmee(client, equipe)
+    pid = pub["id_publications"]
+    faux = FauxReseau(erreur=EnvoiError("Facebook a refusé la publication : x", cause_code=cause))
+
+    await envoyer(session, pid, {"facebook": faux}, stockage_de_test)
+
+    assert (await lire(client, equipe, pid))["status_code"] == "failed"
+    compte = await session.get(SocialAccount, equipe.comptes["facebook"], populate_existing=True)
+    assert compte is not None
+    statut = await session.get(SocialAccountStatus, compte.id_social_account_statuses_current)
+    assert statut is not None and statut.code == etat
+    recues = (await client.get("/api/v1/notifications", headers=equipe.h_zoe)).json()["items"]
+    alertes = [n for n in recues if n["notification_type"] == "account_alert"]
+    assert len(alertes) == (1 if etat == "to_reconnect" else 0)
+
+
+async def test_un_refus_tardif_ne_touche_pas_un_compte_reconnecte_entre_temps(
+    client: AsyncClient, equipe: Equipe, session: AsyncSession, stockage_de_test: Any
+) -> None:
+    from app.modules.social_accounts.models import (
+        SocialAccount,
+        SocialAccountStatus,
+        SocialAccountToken,
+    )
+
+    pub = await programmee(client, equipe)
+    pid = pub["id_publications"]
+
+    class ReconnecteEntreTemps(FauxReseau):
+        async def publier(self, *args: Any) -> ResultatEnvoi:
+            ancienne = (
+                await session.execute(
+                    select(SocialAccountToken).where(
+                        SocialAccountToken.id_social_accounts == equipe.comptes["facebook"]
+                    )
+                )
+            ).scalar_one()
+            ancienne.superseded_at = datetime.now(UTC)
+            await session.flush()
+            return await super().publier(*args)
+
+    faux = ReconnecteEntreTemps(erreur=EnvoiError("refus", cause_code="token_expired"))
+
+    await envoyer(session, pid, {"facebook": faux}, stockage_de_test)
+
+    compte = await session.get(SocialAccount, equipe.comptes["facebook"], populate_existing=True)
+    assert compte is not None
+    statut = await session.get(SocialAccountStatus, compte.id_social_account_statuses_current)
+    assert statut is not None and statut.code == "active"
+
+
+async def test_le_connecteur_facebook_nomme_la_cause_du_refus() -> None:
+    def repondre(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"code": 190, "message": "expiré"}})
+
+    connecteur = ConnecteurFacebook(
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(repondre))
+    )
+    with pytest.raises(EnvoiError) as refus:
+        await connecteur.publier(
+            SimpleNamespace(api_base_url="https://graph.test", api_version="v1"),  # type: ignore[arg-type]
+            SimpleNamespace(account_external_id="FB1"),  # type: ignore[arg-type]
+            "jeton",
+            DemandeEnvoi(texte="t", medias=()),
+        )
+    assert refus.value.cause_code == "token_expired"
 
 
 async def test_modifier_pendant_l_envoi_est_refuse(

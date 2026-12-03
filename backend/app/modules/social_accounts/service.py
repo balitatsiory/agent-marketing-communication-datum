@@ -1,15 +1,23 @@
 """Règles métier du module Comptes réseaux sociaux."""
 
+from collections.abc import Awaitable
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.security import decrypt_token, encrypt_token
 from app.modules.platforms.models import SocialPlatform
-from app.modules.social_accounts.constants import STATUT_ACTIF, STATUT_DEBRANCHE
+from app.modules.social_accounts import etats
+from app.modules.social_accounts.constants import (
+    STATUT_A_RECONNECTER,
+    STATUT_ACTIF,
+    STATUT_AUTORISATION_INCOMPLETE,
+    STATUT_DEBRANCHE,
+)
 from app.modules.social_accounts.models import (
     SocialAccount,
     SocialAccountErrorCause,
@@ -46,6 +54,10 @@ from app.modules.social_accounts.stats_collector import (
 )
 from app.modules.social_accounts.verifier import verifier_compte_meta
 from app.modules.users.models import User
+
+# Au-delà, un passage encore ouvert est considéré comme interrompu.
+DUREE_MAX_D_UN_PASSAGE = timedelta(minutes=10)
+ATTENTE_AVANT_NOUVEL_ESSAI = timedelta(hours=1)
 
 
 async def lister_plateformes(session: AsyncSession) -> list[SocialPlatformRead]:
@@ -108,15 +120,40 @@ async def lister_statuts(session: AsyncSession) -> list[SocialAccountStatus]:
     )
 
 
-async def _statut_par_code(session: AsyncSession, code: str) -> SocialAccountStatus:
-    statut = (
-        await session.execute(
-            select(SocialAccountStatus).where(SocialAccountStatus.code == code)
+def _mesures_les_plus_recentes(*conditions: ColumnElement[bool]) -> Select[*tuple[Any, ...]]:
+    """Une ligne par (compte, jour, mesure) : la valeur de la dernière lecture qui la porte."""
+    return (
+        select(
+            SocialAccountStatistic.id_social_accounts,
+            SocialAccountStatistic.metric_date,
+            SocialAccountStatistic.collected_at,
+            SocialAccountStatisticType.code,
+            SocialAccountStatisticValue.value,
         )
-    ).scalar_one_or_none()
-    if statut is None:
-        raise ApiError("unknown_status", f"État de compte introuvable : {code}.", 500)
-    return statut
+        .join(
+            SocialAccountStatisticValue,
+            SocialAccountStatisticValue.id_social_account_statistics
+            == SocialAccountStatistic.id_social_account_statistics,
+        )
+        .join(
+            SocialAccountStatisticType,
+            SocialAccountStatisticType.id_social_account_statistic_types
+            == SocialAccountStatisticValue.id_social_account_statistic_types,
+        )
+        .where(*conditions)
+        .distinct(
+            SocialAccountStatistic.id_social_accounts,
+            SocialAccountStatistic.metric_date,
+            SocialAccountStatisticType.code,
+        )
+        .order_by(
+            SocialAccountStatistic.id_social_accounts,
+            SocialAccountStatistic.metric_date,
+            SocialAccountStatisticType.code,
+            SocialAccountStatistic.collected_at.desc(),
+            SocialAccountStatistic.id_social_account_statistics.desc(),
+        )
+    )
 
 
 async def _assembler_comptes(
@@ -185,47 +222,14 @@ async def _assembler_comptes(
     ).all()
     posts_par_compte = {int(r[0]): int(r[1]) for r in posts_rows}
 
-    # Dernier relevé par (compte, jour) sur les 30 derniers jours :
-    # actualiser en cours de journée n'écrase rien, on garde le relevé le plus récent du jour.
+    # Pour chaque (compte, jour, mesure), la lecture la plus récente : un relevé qui n'a pas
+    # ramené une mesure (les abonnés d'un jour passé) n'efface pas celle d'un relevé antérieur.
     depuis_date = date.today() - timedelta(days=30)
-    dernier_par_jour = (
-        select(
-            SocialAccountStatistic.id_social_account_statistics,
-            SocialAccountStatistic.id_social_accounts,
-            SocialAccountStatistic.metric_date,
-            SocialAccountStatistic.collected_at,
-        )
-        .distinct(SocialAccountStatistic.id_social_accounts, SocialAccountStatistic.metric_date)
-        .where(
-            SocialAccountStatistic.id_social_accounts.in_(ids),
-            SocialAccountStatistic.metric_date >= depuis_date,
-        )
-        .order_by(
-            SocialAccountStatistic.id_social_accounts,
-            SocialAccountStatistic.metric_date,
-            SocialAccountStatistic.collected_at.desc(),
-        )
-        .subquery()
-    )
-
     stats_rows = (
         await session.execute(
-            select(
-                dernier_par_jour.c.id_social_accounts,
-                dernier_par_jour.c.metric_date,
-                dernier_par_jour.c.collected_at,
-                SocialAccountStatisticType.code,
-                SocialAccountStatisticValue.value,
-            )
-            .join(
-                SocialAccountStatisticValue,
-                SocialAccountStatisticValue.id_social_account_statistics
-                == dernier_par_jour.c.id_social_account_statistics,
-            )
-            .join(
-                SocialAccountStatisticType,
-                SocialAccountStatisticType.id_social_account_statistic_types
-                == SocialAccountStatisticValue.id_social_account_statistic_types,
+            _mesures_les_plus_recentes(
+                SocialAccountStatistic.id_social_accounts.in_(ids),
+                SocialAccountStatistic.metric_date >= depuis_date,
             )
         )
     ).all()
@@ -361,7 +365,7 @@ async def creer_compte(
             )
         parent_id = parent.id_social_accounts
 
-    statut_connecte = await _statut_par_code(session, STATUT_ACTIF)
+    statut_connecte = await etats.statut_par_code(session, STATUT_ACTIF)
 
     compte = SocialAccount(
         id_social_platforms=plateforme.id_social_platforms,
@@ -463,15 +467,39 @@ async def reconnecter_compte(
         )
     )
 
-    statut_connecte = await _statut_par_code(session, STATUT_ACTIF)
-    compte.id_social_account_statuses_current = statut_connecte.id_social_account_statuses
-    compte.id_social_account_error_causes_current = None
-    compte.current_error_message = None
-    compte.id_users_changed_by = par.id_users
+    await etats.remettre_en_service(session, compte, par)
+    for emprunteur in await _comptes_herites_en_panne(session, id_compte):
+        await etats.remettre_en_service(session, emprunteur, par)
 
     await session.commit()
     await session.refresh(compte)
     return (await _assembler_comptes(session, [compte]))[0]
+
+
+async def _comptes_herites_en_panne(session: AsyncSession, id_parent: int) -> list[SocialAccount]:
+    """Les comptes qui empruntent les clés de celui-ci et étaient arrêtés à cause d'elles."""
+    return list(
+        (
+            await session.execute(
+                select(SocialAccount)
+                .join(
+                    SocialAccountStatus,
+                    SocialAccountStatus.id_social_account_statuses
+                    == SocialAccount.id_social_account_statuses_current,
+                )
+                .where(
+                    SocialAccount.id_social_accounts_parent == id_parent,
+                    SocialAccount.credential_mode == "inherited",
+                    SocialAccount.deleted_at.is_(None),
+                    SocialAccountStatus.code.in_(
+                        (STATUT_A_RECONNECTER, STATUT_AUTORISATION_INCOMPLETE)
+                    ),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 async def debrancher_compte(
@@ -508,40 +536,142 @@ async def debrancher_compte(
         jeton.access_token_encrypted = ""
         jeton.refresh_token_encrypted = None
 
-    statut_deconnecte = await _statut_par_code(session, STATUT_DEBRANCHE)
+    statut_deconnecte = await etats.statut_par_code(session, STATUT_DEBRANCHE)
     compte.id_social_account_statuses_current = statut_deconnecte.id_social_account_statuses
     compte.id_social_account_error_causes_current = None
     compte.current_error_message = None
     compte.id_users_changed_by = par.id_users
+    await etats.solder_les_alertes(session, id_compte)
 
     await session.commit()
     await session.refresh(compte)
     return (await _assembler_comptes(session, [compte]))[0]
 
 
-async def _cause_par_code(
-    session: AsyncSession, code: str
-) -> SocialAccountErrorCause | None:
-    cause = (
+async def _jeton_actif(session: AsyncSession, compte: SocialAccount) -> SocialAccountToken:
+    """La clé en service du compte, ou de celui dont il emprunte les clés."""
+    id_detenteur = (
+        compte.id_social_accounts_parent
+        if compte.credential_mode == "inherited" and compte.id_social_accounts_parent
+        else compte.id_social_accounts
+    )
+    jeton = (
         await session.execute(
-            select(SocialAccountErrorCause).where(SocialAccountErrorCause.code == code)
+            select(SocialAccountToken).where(
+                SocialAccountToken.id_social_accounts == id_detenteur,
+                SocialAccountToken.superseded_at.is_(None),
+                SocialAccountToken.revoked_at.is_(None),
+            )
         )
     ).scalar_one_or_none()
-    if cause is not None:
-        return cause
-    if code == "token_revoked":
-        return (
+    if jeton is None or not jeton.access_token_encrypted:
+        raise ApiError(
+            "no_active_token",
+            "Aucun jeton actif trouvé pour ce compte (ou son compte parent).",
+            400,
+        )
+    return jeton
+
+
+async def _ouvrir_passage(
+    session: AsyncSession, id_compte: int, sorte: str, par: User | None
+) -> SocialAccountSync:
+    """Inscrit le début d'un passage et le valide, avant d'appeler le réseau.
+
+    Un seul passage en cours par compte et par sorte : un passage resté ouvert trop longtemps
+    est abandonné (serveur arrêté en route), un passage récent fait refuser le second.
+
+    Raises:
+        ConflictError: un passage de cette sorte est en cours sur ce compte.
+    """
+    maintenant = datetime.now(UTC)
+    ouverts = list(
+        (
             await session.execute(
-                select(SocialAccountErrorCause).where(
-                    SocialAccountErrorCause.code == "authorization_removed"
+                select(SocialAccountSync).where(
+                    SocialAccountSync.id_social_accounts == id_compte,
+                    SocialAccountSync.sync_kind == sorte,
+                    SocialAccountSync.finished_at.is_(None),
                 )
             )
-        ).scalar_one_or_none()
-    return (
-        await session.execute(
-            select(SocialAccountErrorCause).where(SocialAccountErrorCause.code == "unknown")
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .all()
+    )
+    deja = ConflictError("Une collecte de ce type est déjà en cours pour ce compte.")
+    if any(p.started_at > maintenant - DUREE_MAX_D_UN_PASSAGE for p in ouverts):
+        raise deja
+    for abandonne in ouverts:
+        abandonne.finished_at = maintenant
+        abandonne.sync_outcome = "failed"
+    await session.flush()
+
+    passage = SocialAccountSync(
+        id_social_accounts=id_compte,
+        sync_kind=sorte,
+        started_at=maintenant,
+        id_users_triggered_by=par.id_users if par else None,
+    )
+    session.add(passage)
+    try:
+        await session.commit()
+    except IntegrityError as erreur:
+        await session.rollback()
+        raise deja from erreur
+    return passage
+
+
+async def _appeler[T](session: AsyncSession, passage: SocialAccountSync, appel: Awaitable[T]) -> T:
+    """Attend la réponse du réseau ; une erreur imprévue ferme le passage avant de remonter."""
+    try:
+        return await appel
+    except Exception:
+        passage.finished_at = datetime.now(UTC)
+        passage.sync_outcome = "failed"
+        await session.commit()
+        raise
+
+
+async def _constat_encore_valable(
+    session: AsyncSession, compte: SocialAccount, jeton: SocialAccountToken
+) -> bool:
+    """Faux si le compte a été reconnecté ou débranché pendant l'appel : le résultat est périmé."""
+    await session.refresh(compte, with_for_update=True)
+    await session.refresh(jeton)
+    return compte.deleted_at is None and jeton.superseded_at is None and jeton.revoked_at is None
+
+
+def _etat_du_compte(compte: SocialAccount) -> tuple[int, int | None]:
+    """Ce qu'un autre passage peut changer pendant un appel au réseau.
+
+    Un succès ne remet un compte d'aplomb que si cet état est resté le même : sinon un constat
+    plus récent que la question posée serait effacé, et son alerte soldée.
+    """
+    return compte.id_social_account_statuses_current, compte.id_social_account_error_causes_current
+
+
+async def _noter_echec(
+    session: AsyncSession,
+    passage: SocialAccountSync,
+    cause: SocialAccountErrorCause | None,
+    fin: datetime,
+) -> None:
+    passage.finished_at = fin
+    passage.sync_outcome = "failed"
+    if cause is None:
+        return
+    passage.id_social_account_error_causes = cause.id_social_account_error_causes
+    # Panne passagère (quota, réseau) : le relevé automatique reviendra plus tard.
+    if not cause.writes_on_account:
+        passage.retry_after = fin + ATTENTE_AVANT_NOUVEL_ESSAI
+
+
+async def _effacer_panne_reparee(session: AsyncSession, compte: SocialAccount) -> None:
+    """Un compte actif qui répond de nouveau ne garde pas son ancien message d'erreur."""
+    actif = await etats.statut_par_code(session, STATUT_ACTIF)
+    if compte.id_social_account_statuses_current == actif.id_social_account_statuses:
+        compte.id_social_account_error_causes_current = None
+        compte.current_error_message = None
 
 
 async def verifier_compte(
@@ -566,60 +696,16 @@ async def verifier_compte(
             400,
         )
 
-    id_detenteur = (
-        compte.id_social_accounts_parent
-        if compte.credential_mode == "inherited" and compte.id_social_accounts_parent
-        else compte.id_social_accounts
-    )
-    jeton = (
-        await session.execute(
-            select(SocialAccountToken).where(
-                SocialAccountToken.id_social_accounts == id_detenteur,
-                SocialAccountToken.superseded_at.is_(None),
-                SocialAccountToken.revoked_at.is_(None),
-            )
-        )
-    ).scalar_one_or_none()
-    if jeton is None or not jeton.access_token_encrypted:
-        raise ApiError(
-            "no_active_token",
-            "Aucun jeton actif trouvé pour ce compte (ou son compte parent).",
-            400,
-        )
-
+    jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
+    etat_avant = _etat_du_compte(compte)
+    passage = await _ouvrir_passage(session, id_compte, "token_check", par)
 
-    # Fermer d'éventuels passages token_check abandonnés avant d'ouvrir le nouveau.
-    maintenant = datetime.now(UTC)
-    abandonnes = list(
-        (
-            await session.execute(
-                select(SocialAccountSync).where(
-                    SocialAccountSync.id_social_accounts == id_compte,
-                    SocialAccountSync.sync_kind == "token_check",
-                    SocialAccountSync.finished_at.is_(None),
-                )
-            )
-        )
-        .scalars()
-        .all()
+    resultat = await _appeler(
+        session, passage, verifier_compte_meta(plateforme, compte.account_external_id, clair)
     )
-    for anc in abandonnes:
-        anc.finished_at = maintenant
-        anc.sync_outcome = "failed"
-    await session.flush()
-
-    passage = SocialAccountSync(
-        id_social_accounts=id_compte,
-        sync_kind="token_check",
-        started_at=maintenant,
-        id_users_triggered_by=par.id_users,
-    )
-    session.add(passage)
-    await session.flush()
-
-    resultat = await verifier_compte_meta(plateforme, compte.account_external_id, clair)
     fin = datetime.now(UTC)
+    valable = await _constat_encore_valable(session, compte, jeton)
 
     if resultat.permissions_accordees is not None:
         jeton.granted_api_permissions_json = {"scopes": resultat.permissions_accordees}
@@ -627,37 +713,29 @@ async def verifier_compte(
         jeton.access_expires_at = resultat.expiration_jeton
 
     if resultat.valide:
-        statut_actif = await _statut_par_code(session, STATUT_ACTIF)
         # Poser finished_at et sync_outcome ensemble pour respecter la contrainte
         # `(finished_at IS NULL) = (sync_outcome IS NULL)` avant tout autoflush.
         passage.finished_at = fin
         passage.sync_outcome = "succeeded"
-        compte.id_social_account_statuses_current = statut_actif.id_social_account_statuses
-        compte.id_social_account_error_causes_current = None
-        compte.current_error_message = None
-        if not compte.profile_url and resultat.url_plateforme:
-            compte.profile_url = resultat.url_plateforme
-        compte.id_users_changed_by = par.id_users
+        if valable:
+            if not compte.profile_url and resultat.url_plateforme:
+                compte.profile_url = resultat.url_plateforme
+            if _etat_du_compte(compte) == etat_avant:
+                await etats.remettre_en_service(session, compte, par)
     else:
-        cause = await _cause_par_code(session, resultat.cause_code or "unknown")
-        passage.finished_at = fin
+        cause = await etats.cause_par_code(session, resultat.cause_code or "unknown")
         if resultat.est_panne_passage:
-            passage.sync_outcome = "failed"
-            passage.id_social_account_error_causes = (
-                cause.id_social_account_error_causes if cause else None
-            )
+            await _noter_echec(session, passage, cause, fin)
         else:
             # Une vérification qui constate proprement un jeton invalide vaut succeeded.
+            passage.finished_at = fin
             passage.sync_outcome = "succeeded"
 
-        if cause is not None and cause.writes_on_account:
-            compte.id_social_account_error_causes_current = cause.id_social_account_error_causes
-            compte.current_error_message = resultat.message_brut
-            if cause.id_social_account_statuses_target is not None:
-                compte.id_social_account_statuses_current = cause.id_social_account_statuses_target
-            compte.id_users_changed_by = par.id_users
-        elif resultat.message_brut and not resultat.est_panne_passage:
-            compte.current_error_message = resultat.message_brut
+        if valable:
+            if cause is not None and cause.writes_on_account:
+                await etats.appliquer_cause(session, compte, cause, resultat.message_brut, par)
+            elif resultat.message_brut and not resultat.est_panne_passage:
+                compte.current_error_message = resultat.message_brut
 
     await session.commit()
     await session.refresh(compte)
@@ -756,43 +834,12 @@ async def lister_statistiques_compte(
     ]
 
     depuis = date.today() - timedelta(days=jours)
-    dernier_par_jour = (
-        select(
-            SocialAccountStatistic.id_social_account_statistics,
-            SocialAccountStatistic.metric_date,
-            SocialAccountStatistic.collected_at,
-        )
-        .distinct(SocialAccountStatistic.metric_date)
-        .where(
-            SocialAccountStatistic.id_social_accounts == id_compte,
-            SocialAccountStatistic.metric_date >= depuis,
-        )
-        .order_by(
-            SocialAccountStatistic.metric_date,
-            SocialAccountStatistic.collected_at.desc(),
-        )
-        .subquery()
-    )
-
     lignes = (
         await session.execute(
-            select(
-                dernier_par_jour.c.metric_date,
-                dernier_par_jour.c.collected_at,
-                SocialAccountStatisticType.code,
-                SocialAccountStatisticValue.value,
+            _mesures_les_plus_recentes(
+                SocialAccountStatistic.id_social_accounts == id_compte,
+                SocialAccountStatistic.metric_date >= depuis,
             )
-            .join(
-                SocialAccountStatisticValue,
-                SocialAccountStatisticValue.id_social_account_statistics
-                == dernier_par_jour.c.id_social_account_statistics,
-            )
-            .join(
-                SocialAccountStatisticType,
-                SocialAccountStatisticType.id_social_account_statistic_types
-                == SocialAccountStatisticValue.id_social_account_statistic_types,
-            )
-            .order_by(dernier_par_jour.c.metric_date.asc())
         )
     ).all()
 
@@ -810,9 +857,12 @@ async def lister_statistiques_compte(
 
 
 async def synchroniser_statistiques_compte(
-    session: AsyncSession, id_compte: int, par: User
+    session: AsyncSession, id_compte: int, par: User | None, jours: int = 30
 ) -> SocialAccountSyncStatsRead:
-    """Lance une collecte manuelle des statistiques de compte auprès de Meta Graph API."""
+    """Relève les statistiques d'un compte sur les `jours` derniers jours.
+
+    `par` vide : le passage est celui du relevé quotidien.
+    """
     compte = await _charger_compte(session, id_compte)
     plateforme = await session.get(SocialPlatform, compte.id_social_platforms)
     if plateforme is None:
@@ -832,59 +882,18 @@ async def synchroniser_statistiques_compte(
             400,
         )
 
-    id_detenteur = (
-        compte.id_social_accounts_parent
-        if compte.credential_mode == "inherited" and compte.id_social_accounts_parent
-        else compte.id_social_accounts
-    )
-    jeton = (
-        await session.execute(
-            select(SocialAccountToken).where(
-                SocialAccountToken.id_social_accounts == id_detenteur,
-                SocialAccountToken.superseded_at.is_(None),
-                SocialAccountToken.revoked_at.is_(None),
-            )
-        )
-    ).scalar_one_or_none()
-    if jeton is None or not jeton.access_token_encrypted:
-        raise ApiError(
-            "no_active_token",
-            "Aucun jeton actif trouvé pour ce compte (ou son compte parent).",
-            400,
-        )
-
+    jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
+    etat_avant = _etat_du_compte(compte)
+    passage = await _ouvrir_passage(session, id_compte, "statistics", par)
 
-    maintenant = datetime.now(UTC)
-    abandonnes = list(
-        (
-            await session.execute(
-                select(SocialAccountSync).where(
-                    SocialAccountSync.id_social_accounts == id_compte,
-                    SocialAccountSync.sync_kind == "statistics",
-                    SocialAccountSync.finished_at.is_(None),
-                )
-            )
-        )
-        .scalars()
-        .all()
+    res = await _appeler(
+        session,
+        passage,
+        collecter_statistiques_meta(plateforme, compte.account_external_id, clair, jours=jours),
     )
-    for anc in abandonnes:
-        anc.finished_at = maintenant
-        anc.sync_outcome = "failed"
-    await session.flush()
-
-    passage = SocialAccountSync(
-        id_social_accounts=id_compte,
-        sync_kind="statistics",
-        started_at=maintenant,
-        id_users_triggered_by=par.id_users,
-    )
-    session.add(passage)
-    await session.flush()
-
-    res = await collecter_statistiques_meta(plateforme, compte.account_external_id, clair)
     fin = datetime.now(UTC)
+    valable = await _constat_encore_valable(session, compte, jeton)
 
     if res.ok:
         types_par_code = {
@@ -917,19 +926,13 @@ async def synchroniser_statistiques_compte(
         passage.finished_at = fin
         passage.sync_outcome = "succeeded" if dates_tri else "empty"
         passage.covered_until_date = dates_tri[-1] if dates_tri else None
+        if valable and _etat_du_compte(compte) == etat_avant:
+            await _effacer_panne_reparee(session, compte)
     else:
-        cause = await _cause_par_code(session, res.cause_code or "unknown")
-        passage.finished_at = fin
-        passage.sync_outcome = "failed"
-        passage.id_social_account_error_causes = (
-            cause.id_social_account_error_causes if cause else None
-        )
-        if cause is not None and cause.writes_on_account:
-            compte.id_social_account_error_causes_current = cause.id_social_account_error_causes
-            compte.current_error_message = res.message_brut
-            if cause.id_social_account_statuses_target is not None:
-                compte.id_social_account_statuses_current = cause.id_social_account_statuses_target
-            compte.id_users_changed_by = par.id_users
+        cause = await etats.cause_par_code(session, res.cause_code or "unknown")
+        await _noter_echec(session, passage, cause, fin)
+        if valable:
+            await etats.appliquer_cause(session, compte, cause, res.message_brut, par)
 
     await session.commit()
     await session.refresh(compte)
@@ -1111,7 +1114,7 @@ async def declarer_post_archive(
 
 
 async def synchroniser_posts_compte(
-    session: AsyncSession, id_compte: int, par: User
+    session: AsyncSession, id_compte: int, par: User | None
 ) -> SocialAccountSyncPostsRead:
     """Importe depuis Meta Graph API les publications déjà parues sur ce compte."""
     compte = await _charger_compte(session, id_compte)
@@ -1127,68 +1130,22 @@ async def synchroniser_posts_compte(
             400,
         )
 
-    id_detenteur = (
-        compte.id_social_accounts_parent
-        if compte.credential_mode == "inherited" and compte.id_social_accounts_parent
-        else compte.id_social_accounts
-    )
-    jeton = (
-        await session.execute(
-            select(SocialAccountToken).where(
-                SocialAccountToken.id_social_accounts == id_detenteur,
-                SocialAccountToken.superseded_at.is_(None),
-                SocialAccountToken.revoked_at.is_(None),
-            )
-        )
-    ).scalar_one_or_none()
-    if jeton is None or not jeton.access_token_encrypted:
-        raise ApiError(
-            "no_active_token",
-            "Aucun jeton actif trouvé pour ce compte (ou son compte parent).",
-            400,
-        )
-
+    jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
+    etat_avant = _etat_du_compte(compte)
+    passage = await _ouvrir_passage(session, id_compte, "posts", par)
 
-    # Fermer d'éventuels passages `posts` abandonnés avant d'ouvrir le nouveau.
-    maintenant = datetime.now(UTC)
-    abandonnes = list(
-        (
-            await session.execute(
-                select(SocialAccountSync).where(
-                    SocialAccountSync.id_social_accounts == id_compte,
-                    SocialAccountSync.sync_kind == "posts",
-                    SocialAccountSync.finished_at.is_(None),
-                )
-            )
-        )
-        .scalars()
-        .all()
+    res = await _appeler(
+        session, passage, importer_posts_meta(plateforme, compte.account_external_id, clair)
     )
-    for anc in abandonnes:
-        anc.finished_at = maintenant
-        anc.sync_outcome = "failed"
-    await session.flush()
-
-    passage = SocialAccountSync(
-        id_social_accounts=id_compte,
-        sync_kind="posts",
-        started_at=maintenant,
-        id_users_triggered_by=par.id_users,
-    )
-    session.add(passage)
-    await session.flush()
-
-    res = await importer_posts_meta(plateforme, compte.account_external_id, clair)
     fin = datetime.now(UTC)
+    valable = await _constat_encore_valable(session, compte, jeton)
 
     if not res.ok:
-        cause = await _cause_par_code(session, res.cause_code or "unknown")
-        passage.finished_at = fin
-        passage.sync_outcome = "failed"
-        passage.id_social_account_error_causes = (
-            cause.id_social_account_error_causes if cause else None
-        )
+        cause = await etats.cause_par_code(session, res.cause_code or "unknown")
+        await _noter_echec(session, passage, cause, fin)
+        if valable:
+            await etats.appliquer_cause(session, compte, cause, res.message_brut, par)
         await session.commit()
         posts_actuels = await lister_posts_compte(session, id_compte)
         return SocialAccountSyncPostsRead(
@@ -1261,6 +1218,8 @@ async def synchroniser_posts_compte(
     passage.finished_at = fin
     passage.sync_outcome = "succeeded" if res.posts else "empty"
     passage.covered_until_date = date.today()
+    if valable and _etat_du_compte(compte) == etat_avant:
+        await _effacer_panne_reparee(session, compte)
     await session.commit()
     posts_maj = await lister_posts_compte(session, id_compte)
     msg = (
