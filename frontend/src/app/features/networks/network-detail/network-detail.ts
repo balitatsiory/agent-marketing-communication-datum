@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { EChartsOption, LineSeriesOption } from 'echarts';
 
 import { toApiError } from '../../../core/api/api-error';
 import {
@@ -19,27 +20,34 @@ import {
   SocialAccountsApi,
   SocialPostDto,
   SocialStatisticTypeDto,
-  StatisticPointDto,
 } from '../../../core/api/social-accounts.api';
 import { SocialNetworkCode } from '../../../core/models/social-network';
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
+import { Chart } from '../../../shared/chart/chart';
+import { cssToken } from '../../../shared/chart/chart-theme';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 
 type OngletFiche = 'stats' | 'tokens' | 'syncs' | 'posts';
 
-interface PointGraphique {
-  readonly x: number;
-  readonly y: number;
-  readonly valeur: number;
-  readonly etiquetteDate: string;
-}
+const LINE_RACE_METRICS: readonly {
+  readonly code: 'followers' | 'views' | 'interactions';
+  readonly fallbackLabel: string;
+  readonly token: string;
+  readonly fallbackColor: string;
+}[] = [
+  { code: 'followers', fallbackLabel: 'Abonnés', token: '--accent', fallbackColor: '#167fa4' },
+  { code: 'views', fallbackLabel: 'Vues', token: '--series-facebook', fallbackColor: '#a855f7' },
+  {
+    code: 'interactions',
+    fallbackLabel: 'Interactions',
+    token: '--series-youtube',
+    fallbackColor: '#e5780b',
+  },
+];
 
-interface GraduationY {
-  readonly y: number;
-  readonly valeur: number;
-}
+const NUMBER_FORMAT = new Intl.NumberFormat('fr-FR');
 
 const RESEAUX_CONNUS: ReadonlySet<string> = new Set([
   'facebook',
@@ -61,7 +69,7 @@ const RESEAUX_CONNUS: ReadonlySet<string> = new Set([
 @Component({
   selector: 'app-network-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, RouterLink, Topbar, Icon, NetworkLogo],
+  imports: [DecimalPipe, RouterLink, Topbar, Icon, NetworkLogo, Chart],
   templateUrl: './network-detail.html',
   styleUrl: './network-detail.scss',
 })
@@ -104,54 +112,91 @@ export class NetworkDetail {
     return liste.find((m) => m.code === this.mesureActive()) ?? liste[0] ?? null;
   });
 
-  protected readonly serieActive = computed<readonly StatisticPointDto[]>(() => {
+  /** Option ECharts Line Race : Évolution Abonnés, Vues et Interactions. */
+  protected readonly lineRaceOption = computed<EChartsOption | null>(() => {
     const s = this.stats();
-    const type = this.typeMesureActif();
-    if (!s || !type) return [];
-    return s.series[type.code] ?? [];
-  });
+    if (!s) return null;
 
-  /** Géométrie SVG du graphique d'évolution (largeur 720 × hauteur 200). */
-  protected readonly graphique = computed(() => {
-    const points = this.serieActive();
-    if (points.length === 0) return null;
+    const dateSet = new Set<string>();
+    for (const metric of LINE_RACE_METRICS) {
+      for (const pt of s.series[metric.code] ?? []) {
+        dateSet.add(pt.metric_date);
+      }
+    }
+    const dates = [...dateSet].sort((a, b) => a.localeCompare(b));
+    if (dates.length === 0) return null;
 
-    const largeur = 720;
-    const hauteur = 200;
-    const padG = 54;
-    const padD = 18;
-    const padH = 18;
-    const padB = 28;
+    const labelsByCode = new Map(s.metric_types.map((m) => [m.code, m.label]));
+    const series: LineSeriesOption[] = [];
 
-    const valeurs = points.map((p) => p.value);
-    const min = Math.min(...valeurs);
-    const max = Math.max(...valeurs);
-    const ecart = max - min || 1;
-    const utileX = largeur - padG - padD;
-    const utileY = hauteur - padH - padB;
+    for (const metric of LINE_RACE_METRICS) {
+      const points = s.series[metric.code] ?? [];
+      if (points.length === 0) continue;
 
-    const pts: PointGraphique[] = points.map((p, idx) => {
-      const ratioX = points.length === 1 ? 0.5 : idx / (points.length - 1);
-      const x = padG + ratioX * utileX;
-      const y = padH + (1 - (p.value - min) / ecart) * utileY;
-      return {
-        x,
-        y,
-        valeur: p.value,
-        etiquetteDate: this.formaterDateCourte(p.metric_date),
-      };
-    });
+      const byDate = new Map(points.map((pt) => [pt.metric_date, pt.value]));
+      const color = cssToken(metric.token, metric.fallbackColor);
+      const label = labelsByCode.get(metric.code) ?? metric.fallbackLabel;
 
-    const ligne = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-    const baseY = hauteur - padB;
-    const aire = `${pts[0].x.toFixed(1)},${baseY} ${ligne} ${pts[pts.length - 1].x.toFixed(1)},${baseY}`;
+      series.push({
+        name: label,
+        type: 'line',
+        data: dates.map((d) => byDate.get(d) ?? null),
+        showSymbol: dates.length <= 1,
+        connectNulls: true,
+        smooth: 0.15,
+        color,
+        lineStyle: { width: 2.5, color },
+        itemStyle: { color },
+        endLabel: {
+          show: true,
+          distance: 8,
+          color,
+          fontWeight: 600,
+          fontSize: 12,
+          formatter: (params) => {
+            const raw = Array.isArray(params.value) ? params.value[1] : params.value;
+            const num = typeof raw === 'number' ? raw : Number(raw);
+            return Number.isFinite(num)
+              ? `${params.seriesName} : ${NUMBER_FORMAT.format(num)}`
+              : (params.seriesName ?? '');
+          },
+        },
+        labelLayout: { moveOverlap: 'shiftY' },
+        emphasis: { focus: 'series' },
+      });
+    }
 
-    const graduations: GraduationY[] = [0, 0.5, 1].map((t) => ({
-      y: padH + t * utileY,
-      valeur: Math.round(max - t * ecart),
-    }));
+    if (series.length === 0) return null;
 
-    return { largeur, hauteur, padG, padD, baseY, pts, ligne, aire, graduations };
+    return {
+      animationDuration: 2400,
+      animationEasing: 'cubicOut',
+      tooltip: {
+        trigger: 'axis',
+        order: 'valueDesc',
+      },
+      legend: {
+        top: 0,
+        left: 0,
+      },
+      grid: {
+        left: 48,
+        right: 150,
+        top: 40,
+        bottom: 28,
+        containLabel: false,
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: dates.map((d) => this.formaterDateCourte(d)),
+      },
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+      },
+      series,
+    };
   });
 
   protected readonly jetonActif = computed<SocialAccountTokenDto | null>(

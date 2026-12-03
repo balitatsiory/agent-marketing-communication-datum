@@ -184,10 +184,8 @@
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h2>Évolution — {{ typeMesureActif()?.label ?? 'Statistiques' }}</h2>
-            @if (typeMesureActif()?.description; as desc) {
-              <p class="panel-sub">{{ desc }}</p>
-            }
+            <h2>Évolution — Abonnés, Vues et Interactions</h2>
+            <p class="panel-sub">Comparaison quotidienne sur les {{ periode() }} derniers jours.</p>
           </div>
 
           <div class="segmented" role="group" aria-label="Période">
@@ -204,47 +202,20 @@
         </div>
 
         <div class="chart-wrap">
-          @if (graphique(); as g) {
-            <svg [attr.viewBox]="'0 0 ' + g.largeur + ' ' + g.hauteur" class="chart-svg">
-              @for (grad of g.graduations; track grad.y) {
-                <line
-                  [attr.x1]="g.padG"
-                  [attr.y1]="grad.y"
-                  [attr.x2]="g.largeur - g.padD"
-                  [attr.y2]="grad.y"
-                  class="chart-grid"
-                />
-                <text [attr.x]="g.padG - 8" [attr.y]="grad.y + 4" text-anchor="end" class="chart-axis">
-                  {{ grad.valeur | number: '1.0-0' : 'fr' }}
-                </text>
-              }
-              <polygon [attr.points]="g.aire" class="chart-area" />
-              <polyline [attr.points]="g.ligne" class="chart-line" />
-              @for (p of g.pts; track p.etiquetteDate + p.x) {
-                <g>
-                  <circle [attr.cx]="p.x" [attr.cy]="p.y" r="4" class="chart-dot">
-                    <title>{{ p.etiquetteDate }} : {{ p.valeur | number: '1.0-0' : 'fr' }}</title>
-                  </circle>
-                  <text [attr.x]="p.x" [attr.y]="g.hauteur - 8" text-anchor="middle" class="chart-axis">
-                    {{ p.etiquetteDate }}
-                  </text>
-                </g>
-              }
-            </svg>
+          @if (lineRaceOption(); as opt) {
+            <div
+              class="chart-plot"
+              role="img"
+              aria-label="Évolution des abonnés, vues et interactions"
+              [appChart]="opt"
+            ></div>
           } @else {
             <div class="empty">
               <h2>Aucun relevé sur les {{ periode() }} derniers jours</h2>
-              @if (typeMesureActif() && !typeMesureActif()!.supported_by_platform) {
-                <p>
-                  La mesure « {{ typeMesureActif()!.label }} » n'est pas exposée par l'API
-                  {{ c.platform_label }}.
-                </p>
-              } @else {
-                <p>
-                  Lancez « Actualiser les stats » en haut de la fiche pour collecter les relevés
-                  auprès de {{ c.platform_label }}.
-                </p>
-              }
+              <p>
+                Lancez « Actualiser les stats » en haut de la fiche pour collecter les relevés
+                auprès de {{ c.platform_label }}.
+              </p>
             </div>
           }
         </div>

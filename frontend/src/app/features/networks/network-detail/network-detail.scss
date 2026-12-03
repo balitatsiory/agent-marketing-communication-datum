@@ -232,34 +232,9 @@
 .chart-wrap {
   padding: 16px 20px 20px;
 }
-.chart-svg {
+.chart-plot {
   width: 100%;
-  height: auto;
-  display: block;
-}
-.chart-grid {
-  stroke: var(--border);
-  stroke-dasharray: 3 3;
-}
-.chart-axis {
-  fill: var(--muted);
-  font-size: 11px;
-}
-.chart-area {
-  fill: var(--accent-soft);
-  opacity: 0.55;
-}
-.chart-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.chart-dot {
-  fill: var(--surface);
-  stroke: var(--accent);
-  stroke-width: 2;
+  height: 280px;
 }
 
 /* ---------- Onglet Jetons ---------- */
