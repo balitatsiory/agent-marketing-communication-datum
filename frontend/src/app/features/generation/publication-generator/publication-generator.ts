@@ -456,6 +456,34 @@ export class PublicationGenerator {
     return null;
   });
 
+  protected readonly createBlockers = computed<readonly string[]>(() => {
+    const reasons: string[] = [];
+    if (this.targets().length === 0) {
+      reasons.push("Sélectionnez au moins un réseau à l'étape 1.");
+    }
+    if (!this.subject().trim()) {
+      reasons.push("Renseignez un sujet à l'étape 2.");
+    }
+    const missing = this.missingTexts();
+    if (missing.length > 0) {
+      reasons.push(
+        `Choisissez ou saisissez une légende pour : ${missing.map((t) => t.label).join(', ')}.`,
+      );
+    }
+    if (this.hasVisualStep() && !this.selectedVisual()) {
+      reasons.push("Retenez un visuel à l'étape 4, ou passez le format en « Texte seul ».");
+    }
+    const scheduleErr = this.scheduleError();
+    if (scheduleErr) {
+      reasons.push(scheduleErr);
+    }
+    return reasons;
+  });
+
+  protected readonly canCreatePublication = computed(
+    () => !this.isCreating() && this.createBlockers().length === 0,
+  );
+
   constructor() {
     void this.formatsStore.load();
     const clock = setInterval(() => this.now.set(Date.now()), 15_000);
@@ -1181,9 +1209,9 @@ export class PublicationGenerator {
     const id = this.requestId();
     if (!id || this.isCreating()) return;
     this.now.set(Date.now());
-    const scheduleErr = this.scheduleError();
-    if (scheduleErr) {
-      this.createError.set(scheduleErr);
+    const blockers = this.createBlockers();
+    if (blockers.length > 0) {
+      this.createError.set(blockers[0]);
       return;
     }
     this.createError.set(null);

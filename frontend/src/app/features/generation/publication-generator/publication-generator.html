@@ -1177,6 +1177,10 @@
                 Modifier le texte
               </button>
             </div>
+          } @empty {
+            <p class="note note-warn">
+              Aucun réseau sélectionné. Revenez à l'étape 1 pour choisir au moins un compte de destination.
+            </p>
           }
         </div>
 
@@ -1283,21 +1287,16 @@
             <button
               class="btn btn-primary btn-lg"
               type="button"
-              [disabled]="isCreating() || missingTexts().length > 0 || scheduleError() !== null"
+              [disabled]="!canCreatePublication()"
               (click)="createPublication()"
             >
               <app-icon name="check" size="sm" />
               {{ isCreating() ? 'Création…' : 'Créer la publication' }}
             </button>
-            @if (!isCreating() && (missingTexts().length > 0 || scheduleError())) {
+            @if (!isCreating() && createBlockers().length > 0) {
               <div class="action-tip action-tip-up" role="tooltip">
-                @if (missingTexts().length > 0) {
-                  <div class="action-tip-title">Textes manquants</div>
-                  <span>Choisissez ou saisissez une légende pour : {{ missingTexts().join(', ') }}.</span>
-                } @else if (scheduleError(); as err) {
-                  <div class="action-tip-title">Programmation invalide</div>
-                  <span>{{ err }}</span>
-                }
+                <div class="action-tip-title">Publication incomplète</div>
+                <span>{{ createBlockers().join(' ') }}</span>
               </div>
             }
           </div>
