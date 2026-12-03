@@ -1249,6 +1249,9 @@
                 class="input"
                 type="date"
                 aria-label="Date de publication"
+                [attr.min]="minScheduleDate()"
+                [class.is-invalid]="scheduleError() !== null"
+                [attr.aria-invalid]="scheduleError() !== null ? 'true' : null"
                 [ngModel]="scheduledDate()"
                 (ngModelChange)="setScheduledDate($event)"
               />
@@ -1256,11 +1259,20 @@
                 class="input"
                 type="time"
                 aria-label="Heure de publication"
+                [attr.min]="minScheduleTime()"
+                [class.is-invalid]="scheduleError() !== null"
+                [attr.aria-invalid]="scheduleError() !== null ? 'true' : null"
                 [ngModel]="scheduledTime()"
                 (ngModelChange)="setScheduledTime($event)"
               />
             </div>
-            <p class="note">La date doit être dans le futur.</p>
+            @if (scheduleError(); as err) {
+              <p class="note note-err" role="alert">{{ err }}</p>
+            } @else {
+              <p class="note">
+                La date et l'heure doivent être dans le futur (au moins 10 minutes après l'heure actuelle).
+              </p>
+            }
           }
         </div>
 
@@ -1271,16 +1283,21 @@
             <button
               class="btn btn-primary btn-lg"
               type="button"
-              [disabled]="isCreating() || missingTexts().length > 0"
+              [disabled]="isCreating() || missingTexts().length > 0 || scheduleError() !== null"
               (click)="createPublication()"
             >
               <app-icon name="check" size="sm" />
               {{ isCreating() ? 'Création…' : 'Créer la publication' }}
             </button>
-            @if (!isCreating() && missingTexts().length > 0) {
+            @if (!isCreating() && (missingTexts().length > 0 || scheduleError())) {
               <div class="action-tip action-tip-up" role="tooltip">
-                <div class="action-tip-title">Textes manquants</div>
-                <span>Choisissez ou saisissez une légende pour : {{ missingTexts().join(', ') }}.</span>
+                @if (missingTexts().length > 0) {
+                  <div class="action-tip-title">Textes manquants</div>
+                  <span>Choisissez ou saisissez une légende pour : {{ missingTexts().join(', ') }}.</span>
+                } @else if (scheduleError(); as err) {
+                  <div class="action-tip-title">Programmation invalide</div>
+                  <span>{{ err }}</span>
+                }
               </div>
             }
           </div>

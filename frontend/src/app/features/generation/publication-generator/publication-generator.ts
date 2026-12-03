@@ -102,6 +102,10 @@ export interface ChatBubble {
   readonly text: string;
 }
 
+/** Délai minimal (en minutes) avant l'heure programmée d'une publication. */
+const MIN_SCHEDULE_LEAD_MINUTES = 10;
+const MIN_SCHEDULE_LEAD_MS = MIN_SCHEDULE_LEAD_MINUTES * 60_000;
+
 /** Date locale « 2027-01-12 » et heure « 09:00 » d'un instant ISO. */
 function localParts(iso: string): { date: string; time: string } {
   const d = new Date(iso);
@@ -417,10 +421,48 @@ export class PublicationGenerator {
   protected readonly missingTexts = computed(() =>
     this.targets().filter((t) => !this.selectedProposalFor(t.code)),
   );
+  private readonly now = signal(Date.now());
+
+  private readonly earliestScheduleParts = computed(() => {
+    const earliestMs = Math.ceil((this.now() + MIN_SCHEDULE_LEAD_MS) / 60_000) * 60_000;
+    return localParts(new Date(earliestMs).toISOString());
+  });
+
+  protected readonly minScheduleDate = computed(() => this.earliestScheduleParts().date);
+
+  protected readonly minScheduleTime = computed(() => {
+    const min = this.earliestScheduleParts();
+    return this.scheduledDate() === min.date ? min.time : null;
+  });
+
+  protected readonly scheduleError = computed<string | null>(() => {
+    if (this.scheduleMode() !== 'later') return null;
+    const date = this.scheduledDate().trim();
+    const time = this.scheduledTime().trim();
+    if (!date || !time) {
+      return 'Indiquez une date et une heure de publication.';
+    }
+    const quand = new Date(`${date}T${time}`);
+    if (Number.isNaN(quand.getTime())) {
+      return 'Indiquez une date et une heure de publication valides.';
+    }
+    const nowMs = this.now();
+    if (quand.getTime() <= nowMs) {
+      return "La date et l'heure de publication ne peuvent pas être dans le passé.";
+    }
+    if (quand.getTime() < nowMs + MIN_SCHEDULE_LEAD_MS) {
+      return `L'heure de publication doit être au moins ${MIN_SCHEDULE_LEAD_MINUTES} minutes après l'heure actuelle.`;
+    }
+    return null;
+  });
 
   constructor() {
     void this.formatsStore.load();
-    inject(DestroyRef).onDestroy(() => void this.flush());
+    const clock = setInterval(() => this.now.set(Date.now()), 15_000);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(clock);
+      void this.flush();
+    });
     effect(() => {
       const raw = this.id();
       untracked(() => void this.load(raw));
@@ -732,17 +774,20 @@ export class PublicationGenerator {
   }
 
   protected setScheduleMode(mode: 'now' | 'later'): void {
+    this.now.set(Date.now());
     this.scheduleMode.set(mode);
     this.queue({ schedule_mode: mode });
     this.queueSchedule();
   }
 
   protected setScheduledDate(value: string): void {
+    this.now.set(Date.now());
     this.scheduledDate.set(value);
     this.queueSchedule();
   }
 
   protected setScheduledTime(value: string): void {
+    this.now.set(Date.now());
     this.scheduledTime.set(value);
     this.queueSchedule();
   }
@@ -765,7 +810,10 @@ export class PublicationGenerator {
     this.step.set(n);
     this.queue({ current_step: n });
     // La date affichée par défaut à l'étape 5 doit aussi être écrite.
-    if (n === 5) this.queueSchedule();
+    if (n === 5) {
+      this.now.set(Date.now());
+      this.queueSchedule();
+    }
     await this.flush();
   }
 
@@ -1132,6 +1180,12 @@ export class PublicationGenerator {
   protected async createPublication(): Promise<void> {
     const id = this.requestId();
     if (!id || this.isCreating()) return;
+    this.now.set(Date.now());
+    const scheduleErr = this.scheduleError();
+    if (scheduleErr) {
+      this.createError.set(scheduleErr);
+      return;
+    }
     this.createError.set(null);
     this.isCreating.set(true);
     try {
