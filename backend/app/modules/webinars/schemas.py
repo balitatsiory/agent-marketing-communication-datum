@@ -56,6 +56,10 @@ class RefItem(BaseModel):
     label: str
 
 
+class WebinarCategoryCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=120)
+
+
 class CountItem(BaseModel):
     code: str
     label: str

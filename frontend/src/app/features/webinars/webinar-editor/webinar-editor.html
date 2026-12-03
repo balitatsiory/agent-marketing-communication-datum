@@ -62,7 +62,15 @@
       </fieldset>
 
       <section class="sec">
-        <span class="lab">Catégories · au moins une pour valider</span>
+        <div class="sec-head">
+          <span class="lab">Catégories · au moins une pour valider</span>
+          @if (canManage() && !isCreatingCategory()) {
+            <button class="btn btn-sm" type="button" (click)="openNewCategory()">
+              <app-icon name="plus" size="sm" />
+              Créer une catégorie
+            </button>
+          }
+        </div>
         <div class="chips">
           @for (categorie of reference()?.categories ?? []; track categorie.code) {
             <button class="chip" type="button" [class.is-on]="categories().has(categorie.code)" [attr.aria-pressed]="categories().has(categorie.code)" (click)="toggleCategory(categorie.code)">
@@ -70,6 +78,43 @@
             </button>
           }
         </div>
+        @if (isCreatingCategory()) {
+          <div class="cat-create reveal">
+            <div class="row">
+              <input
+                class="input grow"
+                type="text"
+                maxlength="120"
+                placeholder="Nom de la nouvelle catégorie…"
+                aria-label="Nom de la nouvelle catégorie"
+                [disabled]="creatingCategory()"
+                [value]="newCategoryLabel()"
+                (input)="newCategoryLabel.set($any($event.target).value); categoryError.set(null)"
+                (keydown.enter)="createCategory()"
+                (keydown.escape)="cancelNewCategory()"
+              />
+              <button
+                class="btn btn-sm btn-primary"
+                type="button"
+                [disabled]="!newCategoryLabel().trim() || creatingCategory()"
+                (click)="createCategory()"
+              >
+                {{ creatingCategory() ? 'Création…' : 'Créer' }}
+              </button>
+              <button
+                class="btn btn-sm"
+                type="button"
+                [disabled]="creatingCategory()"
+                (click)="cancelNewCategory()"
+              >
+                Annuler
+              </button>
+            </div>
+            @if (categoryError(); as err) {
+              <p class="cap err" role="alert">{{ err }}</p>
+            }
+          </div>
+        }
       </section>
 
       <!-- Hors des cadres grisés, comme le visuel : Zoom ne tient pas les intervenants. -->

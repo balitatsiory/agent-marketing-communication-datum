@@ -318,6 +318,10 @@ export class WebinarsApi {
     return firstValueFrom(this.http.get<WebinarReferenceDto>(`${this.base}/reference`));
   }
 
+  createCategory(label: string): Promise<RefItem> {
+    return firstValueFrom(this.http.post<RefItem>(`${this.base}/categories`, { label }));
+  }
+
   get(id: number): Promise<WebinarDetailDto> {
     return firstValueFrom(this.http.get<WebinarDetailDto>(`${this.base}/${id}`));
   }

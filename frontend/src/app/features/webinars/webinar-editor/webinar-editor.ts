@@ -109,6 +109,10 @@ export class WebinarEditor implements OnInit {
   protected readonly title = signal('');
   protected readonly description = signal('');
   protected readonly categories = signal<ReadonlySet<string>>(new Set());
+  protected readonly isCreatingCategory = signal(false);
+  protected readonly newCategoryLabel = signal('');
+  protected readonly creatingCategory = signal(false);
+  protected readonly categoryError = signal<string | null>(null);
   protected readonly speakerIds = signal<readonly number[]>([]);
   protected readonly date = signal('');
   protected readonly time = signal('');
@@ -274,6 +278,38 @@ export class WebinarEditor implements OnInit {
       if (!suite.delete(code)) suite.add(code);
       return suite;
     });
+  }
+
+  protected openNewCategory(): void {
+    this.newCategoryLabel.set('');
+    this.categoryError.set(null);
+    this.isCreatingCategory.set(true);
+  }
+
+  protected cancelNewCategory(): void {
+    this.isCreatingCategory.set(false);
+    this.newCategoryLabel.set('');
+    this.categoryError.set(null);
+  }
+
+  protected async createCategory(): Promise<void> {
+    const label = this.newCategoryLabel().trim();
+    if (!label || this.creatingCategory()) return;
+    this.creatingCategory.set(true);
+    this.categoryError.set(null);
+    try {
+      const created = await this.api.createCategory(label);
+      this.reference.update((ref) =>
+        ref ? { ...ref, categories: [...ref.categories, created] } : ref,
+      );
+      this.categories.update((current) => new Set(current).add(created.code));
+      this.isCreatingCategory.set(false);
+      this.newCategoryLabel.set('');
+    } catch (err) {
+      this.categoryError.set(toApiError(err).message);
+    } finally {
+      this.creatingCategory.set(false);
+    }
   }
 
   protected setDuration(valeur: string): void {
