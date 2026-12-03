@@ -235,3 +235,7 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **3 décembre, soir :** PR 61 fusionnée, base à `0033`, envoi automatique activé en local. Premier essai réel : envoi manuel accepté ; confirmation automatique bloquée par un webinaire sans durée (à corriger).
 
 **3 décembre, soir — Réseaux et connecteurs** (branche `claude/reseaux-connecteurs`) : RES-1 (relevé quotidien, `SOCIAL_COLLECTION_ENABLED`, désactivé par défaut) et RES-3 (alerte à toute l'équipe, D18). Tout changement d'état d'un compte passe par `social_accounts/etats.py`. RES-2/C1 attend la validation de ses tables. PR 62 : migration `0034` (causes de panne conformes à la conception).
+
+**3 décembre, nuit — Prévenir les inscrits** (branche `claude/prevenir-les-inscrits`) : après un report ou une annulation, la fiche propose le message prérempli (`newsletter/avis.py`) ; rien ne part sans une personne. Modèle standard « Annulation — séance ». Le report se distingue de l'annulation par `{{ancienne_date}}` dans le modèle.
+
+**3 décembre — durée facultative (décision) :** la durée d'un webinaire n'est jamais exigée (`VARIABLES_FACULTATIVES` dans les newsletters ; la durée mise d'office par Zoom n'est pas reprise).

@@ -125,6 +125,25 @@ async def test_schedule_webinar_creates_the_zoom_meeting(
     assert ligne.meeting_settings_json["passcode"] is None
 
 
+async def test_une_reunion_demandee_sans_duree_laisse_la_fiche_sans_duree(
+    client: AsyncClient, entete: dict[str, str], compte: int, faux_zoom: FauxZoom
+) -> None:
+    fiche = await _programmer(client, entete, compte, duration_minutes=None)
+
+    # Zoom en met une (60) : elle n'est pas reprise, ni à la création ni à la relecture.
+    assert "duration" not in faux_zoom.corps[-1]
+    assert fiche["duration_minutes"] is None
+    adresse = f"/api/v1/webinars/{fiche['id_webinars']}/refresh-from-zoom"
+    for _ in range(2):
+        relue = (await client.post(adresse, headers=entete)).json()
+        assert relue["duration_minutes"] is None
+
+    # Saisie ensuite sur zoom.us : elle est reprise.
+    faux_zoom.reunions[fiche["external_zoom_meeting_id"]]["duration"] = 45
+    relue = (await client.post(adresse, headers=entete)).json()
+    assert relue["duration_minutes"] == 45
+
+
 async def test_schedule_webinar_without_zoom_right_is_forbidden(
     client: AsyncClient, ouvrir: Any, compte: int, faux_zoom: FauxZoom
 ) -> None:

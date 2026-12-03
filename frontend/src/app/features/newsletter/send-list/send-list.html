@@ -567,23 +567,34 @@
               <legend>Valeurs du message</legend>
               <p class="hint">
                 Ces valeurs partent telles quelles dans les messages : rien n'est inventé, un champ
-                vide bloque l'envoi.
+                vide bloque l'envoi, sauf pour un champ facultatif, dont la mention est alors
+                retirée du message.
                 @if (canReadAudience()) {
                   Choisir un webinaire ci-dessus préremplit ce qu'il connaît.
                 }
               </p>
               @for (nom of variablesToFill(); track nom) {
                 <div class="field">
-                  <label [for]="'env_var_' + nom">{{ libelleVariable(nom) }}</label>
+                  <label [for]="'env_var_' + nom">
+                    {{ libelleVariable(nom) }}{{ estFacultative(nom) ? ' · facultative' : '' }}
+                  </label>
                   <input
                     [id]="'env_var_' + nom"
                     class="input"
                     type="text"
-                    [class.is-invalid]="showComposerErrors() && !(etat.variables[nom] ?? '').trim()"
+                    [class.is-invalid]="
+                      showComposerErrors() &&
+                      !estFacultative(nom) &&
+                      !(etat.variables[nom] ?? '').trim()
+                    "
                     [value]="etat.variables[nom] ?? ''"
                     (input)="majVariable(nom, $any($event.target).value)"
                   />
-                  @if (showComposerErrors() && !(etat.variables[nom] ?? '').trim()) {
+                  @if (
+                    showComposerErrors() &&
+                    !estFacultative(nom) &&
+                    !(etat.variables[nom] ?? '').trim()
+                  ) {
                     <p class="field-error" role="alert">
                       <app-icon name="warn" size="sm" />
                       Renseignez « {{ libelleVariable(nom) }} ».

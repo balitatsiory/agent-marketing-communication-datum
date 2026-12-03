@@ -93,7 +93,7 @@ async def _nouvel_envoi(
         id_mail_categories=id_mail_categories,
         id_email_accounts=id_email_accounts,
         id_newsletter_send_statuses=statut,
-        subject=renderer.substituer(version.texte().subject, communes)[:200],
+        subject=renderer.composer_objet(version.texte().subject, communes)[:200],
         event_title=webinaire.title[:200],
         template_name_denormalized=modele.name,
         template_version_denormalized=f"v{version.numero}",

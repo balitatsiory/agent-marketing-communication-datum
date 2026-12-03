@@ -6,20 +6,22 @@ développement est à `0033`. Essayés à l'écran et jugés corrects : refus d'
 webinaire. **Newsletters, premiers essais réels** : un envoi manuel à 2 adresses accepté par le serveur d'envoi, une
 désinscription ; la confirmation automatique n'est pas partie (webinaire sans durée). Les décisions D1 à D29 sont tranchées
 (chapitre 9). Les points marqués « proposé » restent des propositions de conception.
-**Réseaux et connecteurs (03/12)** : RES-1 et RES-3 appliquées sur la branche `claude/reseaux-connecteurs`, non
-fusionnée, sans nouvelle table ; migration de données `0034` (causes de panne). Voir `docs/plans/rapport-reseaux.md`.
+**Réseaux et connecteurs (03/12)** : RES-1 et RES-3 fusionnées (PR 62, avec la migration `0034`) ; voir
+`docs/plans/rapport-reseaux.md`.
+**Prévenir les inscrits (03/12)** : WEB-9 à WEB-11 appliquées sur la branche `claude/prevenir-les-inscrits`, non
+fusionnée, sans migration.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
 ## Prochaines étapes
 
 Ordre proposé le 03/12, après la PR 61. Rien de ce tableau n'est commencé, sauf les essais du rang 1. Hors tableau :
-le module Réseaux (RES-1, RES-3) est fait sur sa branche, reste à le relire, le fusionner et activer le relevé.
+activer le relevé quotidien des comptes (PR 62, fusionnée) ; relire et fusionner WEB-9 à WEB-11.
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
 | 1 | Finir les essais réels des Newsletters : rattraper la confirmation (durée, puis « Relancer les échecs »), mettre en service la v2 du modèle de confirmation, rappel du 04/12 à 12:57 (heure locale), scénarios restants | Le module n'a jamais servi en vrai | Faire les essais ; serveur allumé à l'heure du rappel |
-| 2 | Un webinaire sans durée ne doit plus bloquer la confirmation | Rencontré dès le premier essai | Choisir : durée exigée à la validation, ou message sans la durée |
+| 2 ✅ | Durée du webinaire facultative partout | Rencontré aux essais : la confirmation et les rappels étaient bloqués | ✅ Décidé et fait le 03/12 : jamais exigée ; sans durée, la mention est retirée du message |
 | 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif), AUT-1 (mot de passe), SOC-2, MED-2, les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
 | 4 | Migration `0004` : une base vide ne se migre pas | Bloque une installation neuve et une démonstration sur un autre poste | Un accord |
 | 5 | Messagerie (MSG-1) : branche `messagerie_unifiee_messages`, non fusionnée, de plus en plus en retard sur `main` | Le travail existe | Dire si elle est à reprendre |
@@ -84,8 +86,8 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 
 ### Corrections par priorité
 
-Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Quarante-deux corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, douze le 03/12. Les
+Chaque module a trois sous-chapitres : « Corrections » (la liste, 62 au total), « Corrigé » et
+« Reste à faire ». Quarante-cinq corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, quinze le 03/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -93,9 +95,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 22 | 9 |
-| 3 · Confort | Finition et nettoyage | 17 | 9 | 8 |
-| **Total** | | **59** | **42** | **17** |
+| 2 · Importante | Fonction attendue absente ou incomplète | 33 | 24 | 9 |
+| 3 · Confort | Finition et nettoyage | 18 | 10 | 8 |
+| **Total** | | **62** | **45** | **17** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -622,16 +624,28 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 | WEB-6 | 3 · Confort | Fiche, détail | Ajouter les supports (fichier ou lien) et le compte rendu | Maintenant (W2 fait) |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Conserver des relevés datés | Maintenant (W4 fait) |
 | WEB-8 ✅ | 3 · Confort | Menu « Webinaires (démo) » | Retirer `/webinaires_prototype` et ses formulaires | ✅ Appliquée le 02/12 (commit `fbac5c6`, constatée le 03/12) |
+| WEB-9 ✅ | 2 · Importante | Fiche | Après un report ou une annulation, rien ne rappelle de prévenir les inscrits | ✅ Appliquée le 03/12 (branche `claude/prevenir-les-inscrits`) : la fiche propose « Prévenir les inscrits », qui ouvre le message prérempli ; l'envoi reste déclenché par une personne |
+| WEB-10 ✅ | 3 · Confort | `/newsletter/envois` | L'ancienne date du message de report se recopie à la main | ✅ Appliquée le 03/12 : date que les inscrits connaissent, tirée du journal |
+| WEB-11 ✅ | 2 · Importante | `/newsletter/modeles` | Le seul modèle de changement est écrit pour un report : il annonce une « nouvelle séance » même en cas d'annulation | ✅ Appliquée le 03/12 : modèle standard « Annulation — séance », installable seul depuis la fiche |
 
 ### 5.2 Corrigé
 
-WEB-1, WEB-2 et WEB-5 (03/12, PR 59), avec les lots W1 à W4 ; WEB-4 (03/12, PR 61) ; WEB-8 (02/12).
+WEB-1, WEB-2 et WEB-5 (03/12, PR 59), avec les lots W1 à W4 ; WEB-4 (03/12, PR 61) ; WEB-8 (02/12) ;
+WEB-9 à WEB-11 (03/12, branche `claude/prevenir-les-inscrits`).
+
+Règles de la proposition (WEB-9) :
+
+- elle ne concerne qu'un webinaire qui a été validé, qui a des inscrits non désabonnés et dont la séance est à venir ;
+- la date connue des inscrits est celle en vigueur à la validation, à la première inscription ou au dernier message de
+  changement ; revenir à cette date fait disparaître la proposition ;
+- seul un message envoyé à **tous les inscrits** compte ; un essai à une adresse saisie ne la fait pas disparaître ;
+- le motif saisi pour l'historique est interne : il n'est jamais repris dans le message.
 
 Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les webinaires, photos et description), PR 39, 40 et 43.
 
 ### 5.3 Reste à faire
 
-Corrections : 3 restantes sur 8.
+Corrections : 3 restantes sur 11.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
@@ -732,8 +746,11 @@ NL-1 ✅ (aucune migration, branche `claude/corrections-critiques`). Détail :
 Corrections : 0 restante sur 7. Lots N0 à N3 : faits. NL-2 à NL-7 : PR 61.
 
 - **Mise en service** : une adresse publique (`PUBLIC_APP_URL`), la limite horaire IONOS, un essai avec un vrai compte Zoom.
-- **Durée du webinaire** : le modèle de confirmation l'emploie ; sans durée, la confirmation n'est pas envoyée (le motif
-  s'affiche, puis « Relancer les échecs »). **Rencontré au premier essai réel le 03/12** : à corriger (rang 2).
+- **Apostrophes** : corrigé le 03/12 (branche `claude/prevenir-les-inscrits`) — l'objet et l'aperçu de boîte de réception
+  affichaient `&#x27;` à la place d'une apostrophe venue d'une valeur (titre, nature du changement).
+- ✅ **Durée du webinaire** (03/12, décision) : **toujours facultative**. Sans durée, la ligne ou la phrase qui ne parle
+  que d'elle est retirée du message (confirmation, rappels, rediffusion, envois à la main) ; une phrase qui porte aussi
+  une autre valeur ou un lien reste, sans la durée. Une réunion Zoom demandée sans durée laisse la fiche sans durée.
 - **Lien d'accès** : le lien personnel n'existe que pour un inscrit transmis à Zoom ; sinon c'est le lien de la réunion,
   alors que le modèle de confirmation parle d'un « lien personnel ».
 - **Publication jointe** (D26) : la colonne et l'API existent, l'écran ne la propose pas.

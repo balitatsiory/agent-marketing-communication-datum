@@ -747,14 +747,18 @@ async def lister_versions(
     ]
 
 
-async def installer_les_standards(session: AsyncSession, par: User) -> list[MailTemplateRead]:
-    """Installe les cinq modèles livrés avec l'application.
+async def installer_les_standards(
+    session: AsyncSession, par: User, fichier: str | None = None
+) -> list[MailTemplateRead]:
+    """Installe les modèles livrés avec l'application, ou seulement celui de `fichier`.
 
     Idempotent : un modèle standard déjà présent n'est ni recréé ni réécrit —
     il a pu être modifié depuis, et l'écraser perdrait ce travail.
     """
     crees: list[int] = []
     for standard in MODELES_STANDARDS:
+        if fichier is not None and standard["fichier"] != fichier:
+            continue
         existe = (
             await session.execute(
                 select(MailTemplate.id_mail_templates).where(
@@ -823,8 +827,8 @@ async def apercu_modele(
     attendues = renderer.variables_de(texte.subject, texte.body_html)
     html_rendu = renderer.rendre_html(texte.body_html, texte.subject, texte.preheader, valeurs)
     return MailTemplatePreviewRead(
-        subject=renderer.substituer(texte.subject, valeurs),
-        preheader=renderer.substituer(texte.preheader or texte.subject, valeurs),
+        subject=renderer.substituer(texte.subject, valeurs, echapper=False),
+        preheader=renderer.substituer(texte.preheader or texte.subject, valeurs, echapper=False),
         html=html_rendu,
         text=renderer.rendre_texte(html_rendu),
         variables=attendues,

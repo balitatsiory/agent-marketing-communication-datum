@@ -27,6 +27,9 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 
+/** Sans valeur, le serveur retire la mention du message : rien ne bloque l'envoi. */
+const VARIABLES_FACULTATIVES: readonly string[] = ['duree'];
+
 /** Libellés des variables d'un message, tels qu'on les demande à l'écran. */
 const LIBELLES_VARIABLES: Readonly<Record<string, string>> = {
   titre_webinaire: 'Titre du webinaire',
@@ -163,6 +166,8 @@ export class SendList implements OnInit {
 
   /** `?webinaire=12` : ouvre le formulaire avec les inscrits de ce webinaire. */
   readonly webinaire = input<string>();
+  /** `?avis=1` : préremplit le message de report ou d'annulation de ce webinaire. */
+  readonly avis = input<string>();
 
   private readonly webinarsApi = inject(WebinarsApi);
   protected readonly webinars = signal<readonly WebinarDto[]>([]);
@@ -218,8 +223,14 @@ export class SendList implements OnInit {
   /** Variables encore vides : elles empêchent l'envoi, jamais une valeur d'exemple. */
   protected readonly emptyVariables = computed(() => {
     const valeurs = this.composer()?.variables ?? {};
-    return this.variablesToFill().filter((nom) => !(valeurs[nom] ?? '').trim());
+    return this.variablesToFill().filter(
+      (nom) => !this.estFacultative(nom) && !(valeurs[nom] ?? '').trim(),
+    );
   });
+
+  protected estFacultative(nom: string): boolean {
+    return VARIABLES_FACULTATIVES.includes(nom);
+  }
 
   protected readonly emptyVariableLabels = computed(() =>
     this.emptyVariables().map((nom) => this.libelleVariable(nom)),
@@ -331,6 +342,27 @@ export class SendList implements OnInit {
     if (demande && this.canSend() && this.canReadAudience()) {
       this.ouvrirComposer();
       await this.chargerInscrits(demande);
+      if (this.avis()) await this.preremplirAvis(Number(demande));
+    }
+  }
+
+  /** Modèle et valeurs du changement à annoncer. Rien ne part : le formulaire reste à valider. */
+  private async preremplirAvis(idWebinars: number): Promise<void> {
+    try {
+      const avis = await this.api.webinarNotice(idWebinars);
+      if (!avis.kind) return;
+      this.composer.update((etat) =>
+        // Un autre webinaire choisi entre-temps garde la main.
+        etat === null || etat.id_webinars !== idWebinars
+          ? etat
+          : {
+              ...etat,
+              id_mail_templates: avis.id_mail_templates ?? etat.id_mail_templates,
+              variables: { ...etat.variables, ...avis.variables },
+            },
+      );
+    } catch (erreur) {
+      this.error.set(toApiError(erreur).message);
     }
   }
 

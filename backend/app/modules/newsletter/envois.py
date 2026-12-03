@@ -35,6 +35,7 @@ from app.modules.newsletter.constants import (
     SEND_STATUS_SCHEDULED,
     SEND_STATUS_SENT,
     VARIABLE_PRENOM,
+    VARIABLES_FACULTATIVES,
 )
 from app.modules.newsletter.models import (
     MailTemplateVersionText,
@@ -128,7 +129,7 @@ def composer(
     Raises:
         ApiError: une variable reste sans valeur. Un « {{variable}} » ne part jamais.
     """
-    sujet = renderer.substituer(texte.subject, valeurs)
+    sujet = renderer.composer_objet(texte.subject, valeurs)
     html_rendu = renderer.rendre_html(texte.body_html, texte.subject, texte.preheader, valeurs)
     # Les commentaires HTML ne s'affichent pas : ce qu'ils citent ne compte pas.
     restantes = renderer.variables_de(sujet, renderer.MOTIF_COMMENTAIRE.sub("", html_rendu))
@@ -317,7 +318,11 @@ async def creer_envoi(
     saisies = {nom: valeur.strip() for nom, valeur in donnees.variables.items() if valeur.strip()}
     communes = {**(service.valeurs_du_webinaire(webinaire) if webinaire else {}), **saisies}
     texte = version.texte()
-    manquantes = [n for n in service.variables_a_renseigner(texte) if n not in communes]
+    manquantes = [
+        n
+        for n in service.variables_a_renseigner(texte)
+        if n not in communes and n not in VARIABLES_FACULTATIVES
+    ]
     if manquantes:
         raise ApiError(
             "missing_variables",
@@ -347,7 +352,7 @@ async def creer_envoi(
         id_mail_categories=categorie.id_mail_categories,
         id_email_accounts=compte.id_email_accounts,
         id_newsletter_send_statuses=(await _statuts(session))[SEND_STATUS_SCHEDULED],
-        subject=renderer.substituer(texte.subject, communes)[:200],
+        subject=renderer.composer_objet(texte.subject, communes)[:200],
         event_title=(donnees.event_title or "").strip()
         or (webinaire.title[:200] if webinaire else None),
         template_name_denormalized=modele.name,
