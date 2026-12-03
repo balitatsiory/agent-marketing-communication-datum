@@ -253,9 +253,19 @@ async def _hydrater_resume(
     for p in publications:
         auteur = utilisateurs.get(p.id_users_author)
         validateur = utilisateurs.get(p.id_users_validator) if p.id_users_validator else None
+        first_media_url = next(
+            (
+                str(item["url"])
+                for item in (p.media_items or [])
+                if isinstance(item, dict) and item.get("url")
+            ),
+            None,
+        )
         resumes.append(
             PublicationSummaryRead(
                 id_publications=p.id_publications,
+                media_url=first_media_url,
+                thumbnail_url=first_media_url,
                 title=p.title,
                 caption=p.caption,
                 format_code=p.format_code,

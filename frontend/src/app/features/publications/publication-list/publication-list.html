@@ -480,13 +480,24 @@
             >
               <div class="pcard-media">
                 @if (previewImage(publication); as imgUrl) {
-                  <img
-                    class="pcard-img"
-                    [src]="imgUrl"
-                    [alt]="publication.title"
-                    loading="lazy"
-                    (error)="onImageError(publication)"
-                  />
+                  @if (isVideoUrl(imgUrl)) {
+                    <video
+                      class="pcard-img"
+                      [src]="imgUrl"
+                      muted
+                      playsinline
+                      preload="metadata"
+                      (error)="onImageError(publication)"
+                    ></video>
+                  } @else {
+                    <img
+                      class="pcard-img"
+                      [src]="imgUrl"
+                      [alt]="publication.title"
+                      loading="lazy"
+                      (error)="onImageError(publication)"
+                    />
+                  }
                 }
                 <span class="pcard-tag">
                   <app-network-logo [network]="primaryNetwork(publication)" />

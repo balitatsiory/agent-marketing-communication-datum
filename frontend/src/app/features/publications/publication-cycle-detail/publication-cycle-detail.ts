@@ -47,6 +47,9 @@ type Pending = 'request_changes' | 'cancel' | 'comment' | null;
   imports: [FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
   templateUrl: './publication-cycle-detail.html',
   styleUrl: './publication-cycle-detail.scss',
+  host: {
+    '(document:keydown)': 'onLightboxKeydown($event)',
+  },
 })
 export class PublicationCycleDetail implements OnInit {
   private readonly api = inject(PublicationsCycleApi);
@@ -73,6 +76,22 @@ export class PublicationCycleDetail implements OnInit {
   protected readonly editingTarget = signal<number | null>(null);
   protected readonly editDescription = signal('');
   protected readonly editDate = signal('');
+
+  /** Visionneuse agrandie / carrousel : index courant dans `viewableMedia()`, ou `null` si fermée. */
+  protected readonly lightboxIndex = signal<number | null>(null);
+
+  protected readonly viewableMedia = computed(() =>
+    (this.publication()?.media ?? []).filter(
+      (m) => !!m.url && (m.kind.startsWith('image') || m.kind.startsWith('video')),
+    ),
+  );
+
+  protected readonly activeLightboxMedia = computed(() => {
+    const idx = this.lightboxIndex();
+    const list = this.viewableMedia();
+    if (idx === null || list.length === 0) return null;
+    return list[Math.min(Math.max(idx, 0), list.length - 1)] ?? null;
+  });
 
   protected readonly trail = computed(() => [
     'Publier',
@@ -173,6 +192,41 @@ export class PublicationCycleDetail implements OnInit {
   /** Les médias se changent tant que le contenu de la publication se modifie. */
   protected canEditMedia(): boolean {
     return this.can('edit');
+  }
+
+  protected openLightbox(idMedia: number): void {
+    const idx = this.viewableMedia().findIndex((m) => m.id_media === idMedia);
+    if (idx >= 0) this.lightboxIndex.set(idx);
+  }
+
+  protected closeLightbox(): void {
+    this.lightboxIndex.set(null);
+  }
+
+  protected selectLightbox(index: number): void {
+    const total = this.viewableMedia().length;
+    if (total === 0) return;
+    this.lightboxIndex.set(((index % total) + total) % total);
+  }
+
+  protected stepLightbox(delta: number): void {
+    const current = this.lightboxIndex();
+    if (current === null) return;
+    this.selectLightbox(current + delta);
+  }
+
+  protected onLightboxKeydown(event: KeyboardEvent): void {
+    if (this.lightboxIndex() === null) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeLightbox();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.stepLightbox(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.stepLightbox(1);
+    }
   }
 
   /** Retire un média : la liste complète est renvoyée, dans l'ordre. */

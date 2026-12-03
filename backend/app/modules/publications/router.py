@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.core.deps import SessionDep
 from app.core.errors import PermissionDeniedError
 from app.core.pagination import Page, PageParams, page_params
+from app.core.storage import Stockage, get_stockage
 from app.modules.publications import service
 from app.modules.publications.constants import (
     DROIT_CREER,
@@ -45,6 +46,7 @@ from app.modules.users.models import User
 router = APIRouter(prefix="/publications", tags=["publications"])
 
 Params = Annotated[PageParams, Depends(page_params)]
+StockageDep = Annotated[Stockage, Depends(get_stockage)]
 
 Redacteur = Annotated[User, Depends(require(DROIT_CREER))]
 Relecteur = Annotated[User, Depends(require(DROIT_RELIRE))]
@@ -122,6 +124,7 @@ async def lister(
     session: SessionDep,
     _: CurrentUser,
     params: Params,
+    stockage: StockageDep,
     statuses: list[str] | None = Query(None, alias="status", description="Filtrer par statut(s)."),
     networks: list[str] | None = Query(
         None, alias="network", description="Filtrer par réseau(x)."
@@ -153,6 +156,12 @@ async def lister(
         q=q,
         sort=sort,
     )
+    for item in items:
+        if item.media_storage_key and not item.media_url:
+            url = stockage.url_publique(item.media_storage_key)
+            item.media_url = url
+            if not item.thumbnail_url:
+                item.thumbnail_url = url
     return Page[PublicationSummaryRead].build(items, total, params)
 
 

@@ -91,6 +91,7 @@ class PublicationSummaryRead(BaseModel):
     permalink: str | None = None
     media_url: str | None = None
     thumbnail_url: str | None = None
+    media_storage_key: str | None = Field(default=None, exclude=True)
     title: str
     caption: str
     format_code: str
