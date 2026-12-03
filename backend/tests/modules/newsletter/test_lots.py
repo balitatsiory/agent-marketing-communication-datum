@@ -40,6 +40,13 @@ class Bureau:
     modeles: dict[str, int]
 
 
+@pytest.fixture(autouse=True)
+def reglages_par_defaut(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Les essais ne dépendent pas du `.env` du poste : chacun active ce qu'il éprouve."""
+    monkeypatch.setattr(get_settings(), "NEWSLETTER_AUTOMATIC_SENDING", False)
+    monkeypatch.setattr(get_settings(), "NEWSLETTER_SIMULATION", False)
+
+
 @pytest.fixture
 async def bureau(client: AsyncClient, fabrique_utilisateur: Any, connexion: Any) -> Bureau:
     personne = await fabrique_utilisateur(

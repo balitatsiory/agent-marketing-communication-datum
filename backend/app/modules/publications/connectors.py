@@ -14,16 +14,21 @@ import httpx
 
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts.models import SocialAccount
+from app.modules.social_accounts.verifier import _traduire_erreur_meta
 
 TIMEOUT_SECONDES = 30.0
 
 
 class EnvoiError(Exception):
-    """Un envoi qui n'a pas abouti. Le message est en français et s'affiche tel quel."""
+    """Un envoi qui n'a pas abouti. Le message est en français et s'affiche tel quel.
 
-    def __init__(self, message: str) -> None:
+    `cause_code` est la cause dans notre vocabulaire, quand le réseau a répondu par une erreur.
+    """
+
+    def __init__(self, message: str, cause_code: str | None = None) -> None:
         super().__init__(message)
         self.message = message
+        self.cause_code = cause_code
 
 
 class EnvoiIncertainError(EnvoiError):
@@ -139,7 +144,15 @@ class ConnecteurFacebook:
                 or reponse.text[:300]
                 or f"HTTP {reponse.status_code}"
             )
-            raise EnvoiError(f"Facebook a refusé la publication : {detail}")
+            code, sous_code = (
+                (erreur.get("code"), erreur.get("error_subcode"))
+                if isinstance(erreur, dict)
+                else (None, None)
+            )
+            raise EnvoiError(
+                f"Facebook a refusé la publication : {detail}",
+                cause_code=_traduire_erreur_meta(code, sous_code)[0],
+            )
 
         identifiant = str(corps.get("post_id") or corps.get("id") or "")
         if not identifiant:

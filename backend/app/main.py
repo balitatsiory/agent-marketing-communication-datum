@@ -102,10 +102,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tache_newsletters = asyncio.create_task(
                 boucle_newsletters(SessionFactory, settings.NEWSLETTER_INTERVAL_SECONDS, arret)
             )
+        tache_releves: asyncio.Task[None] | None = None
+        if settings.SOCIAL_COLLECTION_ENABLED and settings.ENVIRONMENT != "test":
+            from app.modules.social_accounts.collecte import boucle as boucle_releves
+
+            tache_releves = asyncio.create_task(
+                boucle_releves(SessionFactory, settings.SOCIAL_COLLECTION_INTERVAL_SECONDS, arret)
+            )
         try:
             yield
         finally:
             arret.set()
+            if tache_releves is not None:
+                try:
+                    await asyncio.wait_for(tache_releves, timeout=DELAI_ARRET_ENVOI_SECONDES)
+                except TimeoutError:
+                    logger.warning("Un relevé de compte n'a pas fini à l'arrêt du serveur.")
+                except Exception:
+                    logger.exception("Le relevé des comptes s'est arrêté en erreur.")
             if tache_newsletters is not None:
                 try:
                     await asyncio.wait_for(tache_newsletters, timeout=DELAI_ARRET_ENVOI_SECONDES)

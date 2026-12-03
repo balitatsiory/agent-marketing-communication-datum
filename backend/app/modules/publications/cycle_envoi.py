@@ -79,6 +79,7 @@ from app.modules.publications.models_cibles import (
     PublicationTargetHistory,
 )
 from app.modules.referentials.models import Format
+from app.modules.social_accounts import etats
 from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import (
     SocialAccount,
@@ -460,7 +461,9 @@ async def _envoyer_un_compte(
         await enregistrer_envoi(session, id_publication_targets, erreur=err.message, incertain=True)
         return
     except EnvoiError as err:
+        id_compte = compte.id_social_accounts
         await enregistrer_envoi(session, id_publication_targets, erreur=err.message)
+        await _signaler_le_compte(session, id_compte, err)
         return
     except Exception:
         # La requête est peut-être partie : on ne sait pas, donc on ne relance pas.
@@ -482,6 +485,27 @@ async def _envoyer_un_compte(
         permalink=resultat.permalink,
         media_url=medias[0].url if medias else None,
     )
+
+
+async def _signaler_le_compte(session: AsyncSession, id_compte: int, err: EnvoiError) -> None:
+    """Un refus qui met en cause les clés du compte se voit sur sa fiche, et l'équipe le sait.
+
+    Le résultat de l'envoi est déjà enregistré : un échec ici ne le défait pas. Un refus du
+    contenu lui-même (cause « unknown ») ne met pas le compte en cause.
+    """
+    if err.cause_code is None:
+        return
+    try:
+        cause = await etats.cause_par_code(session, err.cause_code)
+        compte = await session.get(
+            SocialAccount, id_compte, with_for_update=True, populate_existing=True
+        )
+        if compte is not None and cause is not None and cause.id_social_account_statuses_target:
+            await etats.appliquer_cause(session, compte, cause, err.message, None)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("État du compte %s non mis à jour après un envoi refusé.", id_compte)
 
 
 async def envoyer_une(

@@ -122,6 +122,26 @@ async def marquer_lues_par_entite(
     return int(res.rowcount or 0)
 
 
+async def marquer_lues_pour_tous(
+    session: AsyncSession,
+    *,
+    notification_type: str,
+    entity_type: str,
+    entity_id: int,
+) -> None:
+    """Solde, chez tous les destinataires, les alertes d'un type sur un objet réglé."""
+    await session.execute(
+        update(Notification)
+        .where(
+            Notification.notification_type == notification_type,
+            Notification.entity_type == entity_type,
+            Notification.entity_id == entity_id,
+            Notification.is_read.is_(False),
+        )
+        .values(is_read=True, read_at=datetime.now(UTC))
+    )
+
+
 async def lister(
     session: AsyncSession,
     id_users: int,
