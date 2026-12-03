@@ -8,6 +8,7 @@ branche `claude/publications-p1`, et le lot P2 (service et routes du cycle de vi
 PR 54 sur `claude/publications-p2`, empilée sur la PR 53 : fusionner la 53 d'abord. Rien d'autre n'est codé. Les décisions
 D1 à D14 sont toutes tranchées (chapitre 9) ; les autres points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
+Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4), décisions D15 à D20 prises le 03/12. Le refus d'une publication qu'elles demandent est le lot P6 ; ses règles (D21) restent à valider.
 
 ## Sources
 
@@ -43,6 +44,7 @@ crée.
 | Webinaires | 19 | 1 | 10 | 8 |
 | Newsletters | 9 | 0 | 6 | 3 |
 | **Total** | **82** | **31** | **21** | **30** |
+| Notifications (module 04, hors des 82) | 6 | 0 | 1 (`notifications`, d'une autre forme) | 5 |
 
 « Même nom » ne veut pas dire « identique » : les écarts de colonnes sont donnés par module. Les
 10 tables de publications au même nom, comme `platform_formats`, n'existent que dans la base locale,
@@ -61,6 +63,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 | 5 | Webinaires (W1 à W4) | S1 ; W3 attend P1 |
 | 6 | Newsletters (N1 à N3) | S1, W1, P1 |
 | 7 | Réseaux et connecteurs (C1) | Avec P4 |
+| 4b | Notifications : NT1 à NT3 (socle), puis NT4 (une émission par lot de module) | S1, P1 ; NT3 après P4 (fait) ; NT4 avec chaque module |
 
 ### Corrections par priorité
 
@@ -450,6 +453,8 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 | W3 | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création | Une publication est rattachée à un webinaire avec son rôle |
 | P4 ✅ (envoi) | Connecteur et planificateur sur les comptes visés ; Facebook d'abord (connecteur existant) | Un compte dû part, son résultat est journalisé, la publication passe à publiée, partiellement publiée ou en échec. **Un post réel sur une page de test reste à faire** |
 | P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
+| P6 | Refus d'une publication (D19, règles D21 à valider) : statut et événement « refusée » semés par une migration, service, route, bouton sur la fiche, liste, notification `PUBLICATION_REFUSEE` | Un relecteur refuse avec un motif, l'auteur est prévenu, la publication ne repart pas |
+| P7 | `review_publications` réunit valider, refuser, publier et demander une correction (D18) : une migration donne ce droit à qui avait `publish_publications` puis retire ce dernier ; contrôles du service (ancien et nouveau), routes, bouton d'import | Plus aucune référence à `publish_publications` ; qui relit programme, reprogramme, relance, annule et importe |
 
 Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
 existantes pointent vers les anciens identifiants : `publication_workflows` est vide en local, à
@@ -718,7 +723,7 @@ Lot C1 : rien n'est commencé.
 |---|---|---|
 | Authentification et droits | Complet ; `user_events` proposé | Ajouter le journal des droits ; garder la suppression logique |
 | Média | Complet | Suppression en cascade des variantes (document) |
-| Notifications | `id_social_accounts` évoqué | À valider |
+| Notifications | Module 04 : six tables, texte non stocké | **Voir le chapitre 10** |
 | Calendrier | Vue calculée | Aucune table |
 | Messagerie | « À explorer » | Garder les 3 tables existantes |
 | Tableau de bord | « À explorer » ; `social_post_statistics` recommandée (document) | Après P4 |
@@ -743,7 +748,7 @@ Lot C1 : rien n'est commencé.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NOT-1 | 2 · Importante | `/notifications` | Seul le module Publications en émet : ajouter webinaires, comptes à reconnecter et messages | Selon les modules |
+| NOT-1 | 2 · Importante | `/notifications` | Seul le module Publications en émet : ajouter webinaires, comptes à reconnecter et messages | Selon les modules (lot NT4, chapitre 10) |
 
 ### 8.4 Corrections : calendrier
 
@@ -805,7 +810,7 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 
 ## 9. Décisions
 
-Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2.
+Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) est **proposée**.
 
 | N° | Question | Décision |
 |---|---|---|
@@ -823,6 +828,98 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D13 ✅ | Date de départ d'une cible (`current_scheduled_at_denormalized`) | Validé : facultative en base (un brouillon n'a pas toujours de date, et l'obliger ferait inventer une date) ; exigée à la soumission par le service (fait en P2). Le plan la voulait obligatoire |
 | D14 ✅ | Auteur d'une publication | Validé : une colonne `id_users_created_by` sur `publications` (migration `0021`), pour ne pas joindre le journal à chaque contrôle de droit |
 | D12 ✅ | Droit pour joindre un fichier à une publication | Aucun droit supplémentaire : joindre un fichier à sa publication ne demande plus `manage_media` (réponse du 02/12 : « aucun droit nécessaire »). ✅ Appliqué : le dépôt (`POST /media`) demande `manage_media` **ou** `create_publications` ; le reste de la Médiathèque garde `manage_media` |
+| D15 ✅ | Notifications : adopter les six tables du module 04, qui ne stockent pas le texte, à la place de la table actuelle | Oui, avec l'état « archivé ». L'écran garde sa forme : titre, texte, bouton et état sont calculés. Reprise des lignes existantes par un type « ancienne notification » |
+| D16 ✅ | Titre, bouton et adresse d'une notification | Colonnes ajoutées au type : `action_label`, `action_route`, `source_scope` ; le titre est le `label` du type |
+| D17 ✅ | Une notification par publication, ou par compte visé ? | Mixte : par compte visé pour un échec ou une confirmation, par publication pour le reste |
+| D18 ✅ | Droits des audiences | `review_publications` réunit **valider, refuser, publier et demander une correction** (`publish_publications` disparaît, lot P7). Il désigne les destinataires de `validators` (sauf l'auteur, prévenu seulement s'il est seul et a `validate_own_publications`), `communication_team` et `administrators`. Les huit alertes techniques (compte à reconnecter, Zoom injoignable, modèle IA indisponible, quota IA atteint, échecs réseau répétés, version d'API en fin de vie, données manquantes, échec d'indexation) vont à tout le monde |
+| D19 ✅ | Types propres à notre cycle | Ajouter `PUBLICATION_A_CORRIGER`, `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE` **et garder `PUBLICATION_REFUSEE`** : 43 types. Le refus est à créer dans Publications (lot P6) |
+| D20 ✅ | Notifications et journal d'activité (`user_events`) | Séparés |
+| D21 ⏳ | Refus d'une publication (suite de D19) | Proposé : depuis « en attente de validation », par qui peut approuver, motif obligatoire, **définitif** (statut « refusée » ; ses comptes sont annulés ; l'auteur en crée une nouvelle). « Demander une correction » reste la voie pour une publication à retravailler |
+
+## 10. Notifications (module 04)
+
+Source : `documentation/04_Notifications/module-04-notifications.md`, version 1.2 du 03/12 (la 1.0 est gardée à côté). Elle met la conception d'accord avec la base et applique D15 à D20 : c'est le texte de référence des colonnes, des 44 types et des exemples. Ce chapitre dit **ce qu'il faut faire et dans quel ordre**. Rien n'est écrit dans le code ni la base : avant NT1, il reste la revue des tables colonne par colonne.
+
+### 10.1 Aujourd'hui
+
+| Constat sur la base et le code | Conséquence |
+|---|---|
+| Une seule table, `notifications` (migration `0012`) : une ligne par destinataire, **titre et texte déjà écrits**, `is_read`/`read_at`, `requires_action`, bouton (`action_label`, `action_url`), lien libre (`entity_type`, `entity_id`), `source_scope`, `platform_code`, type limité à 9 valeurs | Le texte ne se corrige pas après coup ; pas d'état « vu » ni « archivé » ; pas de clé étrangère vers l'objet |
+| Seul le module Publications émet (anciens et nouveaux services, répartiteur, envoi) : validation, correction, approbation, annulation, publication parue, envoi en échec | Trois des neuf types (`message_reply`, `account_alert`, `webinar_reminder`) ne sont jamais émis |
+| Une personne supprimée supprime ses notifications (`ON DELETE CASCADE`) ; `DELETE /notifications/{id}` efface | Le module veut qu'on archive, pas qu'on supprime |
+| L'écran `/notifications` filtre par texte, source, type, plateforme, non lues, action requise ; le compteur de la barre latérale lit `/notifications/stats` | À garder tel quel : il doit marcher avant et après chaque lot |
+| La notification suit l'objet : une demande de validation est marquée lue quand la publication est traitée | À garder (règle 11 du module) |
+| Aucune ligne dans la base de développement | La reprise est simple ici ; à vérifier sur les autres environnements |
+
+### 10.2 Tables cibles
+
+| Table | Rôle | Colonnes propres au module |
+|---|---|---|
+| `notification_priorities` | Urgence : `critical`, `to_process`, `info` | `code`, `label`, `sort_order` |
+| `notification_audiences` | Qui est concerné : `author`, `subject_user`, `validators`, `communication_team`, `administrators`, `all_users` | `code`, `label` |
+| `notification_event_types` | 44 types : modèle de phrase, urgence, audience | `code`, `label`, `message_template`, `source_module`, `source_scope`, priorité, audience, `id_permissions` (vide au départ), `action_label`, `action_route`, `is_active` |
+| `notification_events` | Ce qui s'est passé, une fois | type, acteur, clés vers `webinars`, `publications`, `publication_targets`, `social_accounts`, `newsletter_sends`, `payload_json`, `occurred_at` |
+| `notifications` | Une ligne par destinataire et par événement | événement, utilisateur, dates ; unique (événement, utilisateur) |
+| `notification_views` | Vu, lu, archivé, par destinataire | `seen_at`, `read_at`, `archived_at` ; pas de ligne = jamais affichée |
+
+Le texte est produit à l'affichage par une seule fonction : `message_template.format(**payload_json)`.
+
+### 10.3 Écarts entre le module et notre base
+
+| Sujet | Module (1.0) | Notre base | Retenu dans la 1.1 |
+|---|---|---|---|
+| Webinaires, newsletters | `id_meetings`, `id_newsletter_batches` | `webinars`, `newsletter_sends` | Nos noms (D9) |
+| Auteur d'une publication | Point ouvert | `publications.id_users_created_by` | Utilisé (D14) |
+| Droits | `valider`, `créer`/`publier`, `administrer` | `review_publications`, `publish_publications`, `create_publications`, `manage_users` ; pas de droit `administrer` | `review_publications` réunit valider, refuser, publier, demander une correction ; alertes techniques à tout le monde (D18) |
+| Table `notifications` | Nouvelle | Existe, autre forme | Renommée `notifications_anciennes`, reprise, puis supprimée à P5 |
+| Titre, bouton, adresse | Absents | L'écran les affiche | Ajoutés au type (D16) |
+| Urgence | Priorité seule | `requires_action` | `to_process` ou `critical` remplace `requires_action` |
+| Refus d'une publication | `PUBLICATION_REFUSEE` | Le cycle n'a qu'une demande de correction | Les deux : `PUBLICATION_A_CORRIGER` et `PUBLICATION_REFUSEE` ; le refus est à créer (lot P6, D19) |
+| Approbation, annulation | Absentes | Émises | `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE` (D19) |
+| Granularité | Par cible | Par publication | Par compte visé pour échec et confirmation (D17) |
+| Suppression | Interdite | `DELETE` existe | Route retirée, « archiver » |
+| Recherche | Non dite | Recherche sur le texte stocké | Sur le texte généré, dans le service |
+| Types sans module | Tous actifs | — | Semés inactifs, activés par leur lot |
+
+### 10.4 Les 44 types
+
+| État | Nombre | Types |
+|---|---|---|
+| **Émis aujourd'hui** (activés à NT3) | 6 | `PUBLICATION_A_VALIDER`, `PUBLICATION_A_CORRIGER`, `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE`, `PUBLICATION_ECHOUEE`, `PUBLICATION_CONFIRMEE` |
+| **À activer avec un lot de module** (NT4) | 19 | `PUBLICATION_REFUSEE` (lot P6), `DROITS_MODIFIES`, `IMPORT_REFUSE`, `COMPTE_A_RECONNECTER`, `AUTORISATION_INCOMPLETE`, `PUBLICATIONS_BLOQUEES_COMPTE`, `COMPTE_AJOUTE`, `COMPTE_RETIRE`, `PROPOSITIONS_PRETES`, `GENERATION_ECHOUEE`, `MODELE_IA_INDISPONIBLE`, `PUBLICATION_NON_VALIDEE`, `WEBINAIRE_CREE`, `WEBINAIRE_MODIFIE`, `WEBINAIRE_RETIRE`, `ZOOM_INJOIGNABLE`, `LOT_ENVOYE`, `LIMITE_ENVOI_ATTEINTE`, `DONNEES_MANQUANTES` |
+| **Inactifs : le module n'existe pas encore** | 18 | `INVITATION_ACCEPTEE`, `CONSENTEMENT_IA_MANQUANT`, `QUOTA_IA_ATTEINT`, `ECHEC_RESEAU_REPETE`, `REFUS_PLATEFORME` (couvert par `PUBLICATION_ECHOUEE`), `VERSION_API_FIN_DE_VIE`, `QUOTA_PUBLICATION_PROCHE`, `PUBLICATION_REPORTEE`, `CONFIRMATION_NON_ENVOYEE`, `RAPPEL_NON_ENVOYE`, `LOT_A_VALIDER`, `CONTACTS_AJOUTES`, `MESSAGE_ENTRANT`, `FENETRE_BIENTOT_FERMEE`, `FENETRE_EXPIREE`, `MESSAGE_LINKEDIN_LECTURE_SEULE`, `REPONSE_PROPOSEE_A_VALIDER`, `INDEXATION_ECHOUEE` |
+| **Reprise** | 1 | `NOTIFICATION_ANCIENNE` (inactif) |
+
+Le détail (priorité, audience, modèle de texte, droit) est au § 5 du module.
+
+### 10.5 Lots
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| NT1 | Les trois tables de référence (`notification_priorities`, `notification_audiences`, `notification_event_types`), leurs valeurs de départ (3 priorités, 6 audiences, 44 types dont 6 actifs) | Chaque modèle de phrase se remplit avec un jeu complet de valeurs, et échoue avec un jeu incomplet (test) |
+| NT2 | `notification_events`, nouvelle `notifications`, `notification_views` ; service : `emettre` (événement, résolution de l'audience, une ligne par destinataire, même transaction), fonction du texte, vu/lu/archivé ; transformation de l'ancienne table ; route `DELETE` retirée | Un événement atteint ses destinataires actifs ; un utilisateur désactivé est exclu, et l'auteur aussi quand d'autres personnes relisent ; les anciennes lignes sont reprises |
+| NT3 | Les émetteurs du module Publications (ancien et nouveau service, répartiteur, envoi) passent par `emettre` ; échec et confirmation par compte visé ; la notification suit l'objet par `id_publications` ; l'API garde sa forme et l'écran gagne les filtres « vues » et « archivées », « archiver » à la place de « supprimer » | Le cycle de validation de bout en bout produit les mêmes notifications qu'aujourd'hui, par le nouveau modèle ; `/notifications` marche sans changement visible, sauf l'archivage |
+| NT4 | Un type est activé par le lot de son module, qui écrit l'émission et son test : comptes (C1, RES-3), webinaires (W1, WEB-1), newsletters (N2, N3), génération (G), média, droits (AUT-2), statistiques ; la tâche qui détecte les publications non validées à l'approche de leur date | Chaque lot de module livre ses notifications ; les 18 types sans module restent inactifs |
+
+Ordre : NT1 et NT2 peuvent commencer tout de suite (P1 est fait). NT3 suit P4 (fait). NT4 n'est pas un lot à part : c'est une ligne de plus dans la définition de « fait » des lots W1, N2, N3, C1, G et AUT-2.
+
+### 10.6 Corrections liées
+
+| N° | Priorité | Page | À corriger ou ajouter | Possible |
+|---|---|---|---|---|
+| NOT-1 | 2 · Importante | `/notifications` | Ajouter webinaires, comptes à reconnecter, messages (déjà au chapitre 8) | Lot NT4 |
+| NOT-2 | 2 · Importante | `/notifications` | « Supprimer » efface une notification : archiver à la place | Lot NT3 |
+| NOT-3 | 3 · Confort | Menu latéral | Le compteur de notifications vient de `/notifications/stats` ; il devra compter les lignes sans `notification_views` | Lot NT3 (voir aussi TDB-2) |
+
+NOT-2 et NOT-3 ne sont pas encore comptées dans les 59 corrections.
+
+### 10.7 Reste à valider
+
+D15 à D20 sont tranchées (chapitre 9). Restent : la revue des tables colonne par colonne avant NT1 ; D21 (règles du refus) avant le lot P6 ; la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres environnements (point 8).
+
+### 10.8 Reste à faire
+
+Tout : aucun lot n'est commencé. Prochaine étape : la revue des colonnes, puis NT1.
 
 ## Annexe : les 82 tables de la conception
 
@@ -942,3 +1039,14 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | `newsletter_batches` | Validé | `newsletter_sends` | N2 |
 | `newsletter_batch_recipients` | Validé | `newsletter_send_recipients` | N3 |
 | `history_newsletter_batches` | Validé | absente | N1 |
+
+### Notifications (module 04, hors des 82)
+
+| Table cible | Statut | En base | Lot |
+|---|---|---|---|
+| `notification_priorities` | Adopté (D15), colonnes à revoir | absente | NT1 |
+| `notification_audiences` | Adopté (D15), colonnes à revoir | absente | NT1 |
+| `notification_event_types` | Adopté (D15), colonnes à revoir | absente | NT1 |
+| `notification_events` | Adopté (D15), colonnes à revoir | absente | NT2 |
+| `notifications` | Adopté (D15), colonnes à revoir | `notifications` (une ligne par destinataire, texte stocké) | NT2 : transformée |
+| `notification_views` | Adopté (D15), colonnes à revoir | absente (`is_read` et `read_at` sur `notifications`) | NT2 |
