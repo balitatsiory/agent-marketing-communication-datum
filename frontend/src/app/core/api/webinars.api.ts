@@ -106,15 +106,21 @@ export interface PublicationLinkDto {
   readonly type_label: string;
   readonly platform_code: string | null;
   readonly platform_label: string | null;
-  readonly url: string;
+  /** Adresse externe, ou adresse sur le réseau d'une publication parue. */
+  readonly url: string | null;
+  /** Publication IAGORA liée ; `null` pour une simple adresse. */
+  readonly id_publications: number | null;
+  readonly publication_status_label: string | null;
   readonly label: string | null;
   readonly created_by_name: string | null;
   readonly created_at: string;
 }
 
+/** Une cible et une seule : une adresse, ou une publication IAGORA. */
 export interface PublicationLinkCreate {
   readonly type_code: string;
-  readonly url: string;
+  readonly url?: string | null;
+  readonly id_publications?: number | null;
   readonly platform_code: string | null;
   readonly label: string | null;
 }
@@ -124,7 +130,19 @@ export interface DailyCount {
   readonly count: number;
 }
 
+/** Une ligne du journal : un changement de statut ou un report. */
+export interface WebinarHistoryDto {
+  readonly status_code: string;
+  readonly status_label: string;
+  readonly new_starts_at: string | null;
+  readonly created_at: string;
+  /** Vide : synchronisation ou import. */
+  readonly author_name: string | null;
+  readonly comment: string | null;
+}
+
 export interface WebinarDetailDto extends WebinarDto {
+  readonly history: readonly WebinarHistoryDto[];
   readonly title_en: string | null;
   readonly description: string | null;
   readonly description_en: string | null;
@@ -211,6 +229,8 @@ export interface WebinarInput {
   readonly replay_url?: string | null;
   readonly meeting_settings?: MeetingSettings;
   readonly publication_links?: readonly PublicationLinkCreate[];
+  /** Motif d'un report, gardé au journal. */
+  readonly change_comment?: string | null;
 }
 
 export interface ZoomSyncDto {
@@ -332,6 +352,13 @@ export class WebinarsApi {
 
   update(id: number, donnees: WebinarInput): Promise<WebinarDetailDto> {
     return firstValueFrom(this.http.patch<WebinarDetailDto>(`${this.base}/${id}`, donnees));
+  }
+
+  /** Annule un webinaire en préparation ou programmé. La réunion Zoom n'est pas supprimée. */
+  cancel(id: number, comment: string | null): Promise<WebinarDetailDto> {
+    return firstValueFrom(
+      this.http.post<WebinarDetailDto>(`${this.base}/${id}/cancel`, { comment }),
+    );
   }
 
   archive(id: number): Promise<void> {

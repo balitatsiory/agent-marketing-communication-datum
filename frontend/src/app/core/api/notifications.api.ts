@@ -11,6 +11,7 @@ export type NotificationTypeCode =
   | 'validation_request'
   | 'correction_suggested'
   | 'publication_approved'
+  | 'publication_rejected'
   | 'publication_published'
   | 'publication_failed'
   | 'message_reply'

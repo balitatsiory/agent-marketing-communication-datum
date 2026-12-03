@@ -20,6 +20,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     Numeric,
@@ -27,11 +28,13 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.core.database import Base
 from app.modules.webinars.constants import (
@@ -39,7 +42,6 @@ from app.modules.webinars.constants import (
     ORIGINS,
     PAGE_KINDS,
     REGISTRATION_MODES,
-    REGISTRATION_SOURCES,
 )
 
 
@@ -89,6 +91,15 @@ class WebinarType(Base):
     )
     label: Mapped[str] = mapped_column(String(80), comment="Libelle affiche dans l'interface.")
     sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
+    supports_video_link: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Ce type porte un lien de visioconference."
+    )
+    supports_recording: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Ce type porte un enregistrement."
+    )
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Propose a la saisie."
+    )
     created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
     updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
 
@@ -110,6 +121,9 @@ class WebinarCategory(Base):
     )
     label: Mapped[str] = mapped_column(String(120), comment="Libelle affiche dans l'interface.")
     sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, server_default=func.true(), comment="Proposee a la saisie."
+    )
     created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
     updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
 
@@ -137,6 +151,11 @@ class WebinarPublicationType(Base):
 
 class Webinar(Base):
     """Un webinaire : brouillon, réunion Zoom ou webinaire repris du site."""
+
+    # Non enregistrés : qui change et pourquoi, lus par le journal au prochain flush.
+    __allow_unmapped__ = True
+    journal_par: int | None = None
+    journal_commentaire: str | None = None
 
     __tablename__ = "webinars"
     __table_args__ = (
@@ -255,7 +274,6 @@ class Webinar(Base):
     registration_url: Mapped[str | None] = mapped_column(
         Text, comment="Page d'inscription Zoom ou externe. Vide pour un formulaire IAGORA."
     )
-    replay_url: Mapped[str | None] = mapped_column(Text, comment="Rediffusion.")
     external_site_slug: Mapped[str | None] = mapped_column(
         String(255), comment="Slug de la fiche sur datumacademy.com."
     )
@@ -287,6 +305,30 @@ class Webinar(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="Archivage : la fiche disparait des listes."
     )
+
+    # La rediffusion vit dans `webinar_recordings` (W2) ; `replay_url` reste la façon
+    # de la lire et de l'écrire.
+    recording: Mapped["WebinarRecording | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan"
+    )
+
+    @property
+    def replay_url(self) -> str | None:
+        return self.recording.replay_url if self.recording else None
+
+    @replay_url.setter
+    def replay_url(self, url: str | None) -> None:
+        if url:
+            if self.recording is None:
+                self.recording = WebinarRecording(replay_url=url)
+            else:
+                self.recording.replay_url = url
+        elif self.recording is not None:
+            # Un compte rendu conserve l'enregistrement.
+            if self.recording.summary_text:
+                self.recording.replay_url = None
+            else:
+                self.recording = None
 
 
 class WebinarCategoryLink(Base):
@@ -360,6 +402,9 @@ class WebinarMeetingSpeaker(Base):
     sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
     created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
     updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
+    topic: Mapped[str | None] = mapped_column(
+        String(255), comment="Sujet traite par l'intervenant."
+    )
 
 
 class WebinarRegistrationPage(Base):
@@ -416,12 +461,30 @@ class WebinarRegistrationPage(Base):
     updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
 
 
+class WebinarRegistrationSource(Base):
+    """Origine d'une inscription."""
+
+    __tablename__ = "webinar_registration_sources"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_webinar_registration_sources_code"),
+        {"comment": "Origines d'une inscription a un webinaire."},
+    )
+
+    id_webinar_registration_sources: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    code: Mapped[str] = mapped_column(String(30), comment="Code lu par le code Python.")
+    label: Mapped[str] = mapped_column(String(60), comment="Libelle affiche.")
+    sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
+    created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
+    updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
+
+
 class WebinarRegistration(Base):
     """Un inscrit. Données personnelles : on anonymise, on n'archive pas."""
 
     __tablename__ = "webinar_registrations"
     __table_args__ = (
-        CheckConstraint(f"source IN ({_liste_sql(REGISTRATION_SOURCES)})", name="source"),
         Index(
             "uq_webinar_registrations_adresse",
             "id_webinars",
@@ -456,7 +519,30 @@ class WebinarRegistration(Base):
     )
     first_name: Mapped[str | None] = mapped_column(String(120), comment="Prenom.")
     last_name: Mapped[str | None] = mapped_column(String(120), comment="Nom de famille.")
-    source: Mapped[str] = mapped_column(String(20), comment="iagora_form | manual | zoom_sync.")
+    id_webinar_registration_sources: Mapped[int] = mapped_column(
+        ForeignKey(
+            "webinar_registration_sources.id_webinar_registration_sources",
+            name="fk_webinar_registrations_source",
+        ),
+        comment="Origine de l'inscription.",
+    )
+    origine: Mapped[WebinarRegistrationSource] = relationship(lazy="joined")
+    is_present: Mapped[bool | None] = mapped_column(
+        Boolean, comment="Presence, renseignee apres la seance."
+    )
+    unsubscribed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Desabonnement (UTC)."
+    )
+    id_languages: Mapped[int | None] = mapped_column(
+        ForeignKey("languages.id_languages", name="fk_webinar_registrations_language"),
+        comment="Langue de l'inscrit, le cas echeant.",
+    )
+
+    @property
+    def source(self) -> str:
+        """Code de l'origine : iagora_form, manual ou zoom_sync."""
+        return self.origine.code
+
     has_newsletter_consent: Mapped[bool] = mapped_column(
         Boolean,
         server_default=func.false(),
@@ -493,11 +579,19 @@ class WebinarRegistration(Base):
 
 
 class WebinarPublicationLink(Base):
-    """Une publication associée à un webinaire, désignée par son adresse."""
+    """Une publication associée à un webinaire : une publication IAGORA ou une adresse."""
 
     __tablename__ = "webinar_publication_links"
     __table_args__ = (
         UniqueConstraint("id_webinars", "url", name="uq_webinar_publication_links_id_webinars"),
+        CheckConstraint("url IS NOT NULL OR id_publications IS NOT NULL", name="cible"),
+        Index(
+            "uq_webinar_publication_links_publication",
+            "id_webinars",
+            "id_publications",
+            unique=True,
+            postgresql_where=text("id_publications IS NOT NULL"),
+        ),
         {
             "comment": (
                 "Publications liees a un webinaire, par leur adresse. Une cle vers "
@@ -531,7 +625,15 @@ class WebinarPublicationLink(Base):
         ),
         comment="Reseau ou la publication est parue.",
     )
-    url: Mapped[str] = mapped_column(String(1024), comment="Adresse de la publication.")
+    url: Mapped[str | None] = mapped_column(String(1024), comment="Adresse de la publication.")
+    id_publications: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "publications.id_publications",
+            name="fk_webinar_publication_links_publication",
+            ondelete="CASCADE",
+        ),
+        comment="Publication IAGORA liee. Vide pour une adresse externe.",
+    )
     label: Mapped[str | None] = mapped_column(String(200), comment="Intitule libre.")
     id_users_created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id_users", name="fk_webinar_publication_links_id_users_created_by_users"),
@@ -539,3 +641,232 @@ class WebinarPublicationLink(Base):
     )
     created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
     updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
+
+
+class WebinarHistory(Base):
+    """Journal d'un webinaire : un changement de statut ou un report par ligne. En ajout seul."""
+
+    __tablename__ = "history_webinars"
+    __table_args__ = (
+        Index("ix_history_webinars_webinaire", "id_webinars"),
+        {"comment": "Journal des webinaires : statuts et reports. En ajout seul."},
+    )
+
+    id_history_webinars: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_webinars: Mapped[int] = mapped_column(
+        ForeignKey("webinars.id_webinars", name="fk_history_webinars_webinar"),
+        comment="Webinaire.",
+    )
+    id_webinar_statuses: Mapped[int] = mapped_column(
+        ForeignKey("webinar_statuses.id_webinar_statuses", name="fk_history_webinars_status"),
+        comment="Statut du webinaire apres le changement.",
+    )
+    new_starts_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Nouvelle date, pour un report. Vide : la date n'a pas change.",
+    )
+    created_at: Mapped[datetime] = _horodatage("Date du changement (UTC).")
+    id_users_changed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id_users", name="fk_history_webinars_user"),
+        comment="Personne qui a agi. Vide : synchronisation ou import.",
+    )
+    commentaires_users: Mapped[str | None] = mapped_column(
+        Text, comment="Motif saisi, le cas echeant."
+    )
+    webinaire: Mapped[Webinar] = relationship()
+
+
+@event.listens_for(Session, "before_flush")
+def _journaliser_les_webinaires(session: Session, *_: Any) -> None:
+    """Écrit une ligne de journal quand le statut ou la date d'un webinaire change.
+
+    Un seul point de passage pour la saisie, l'annulation, Zoom et l'import. La personne et le
+    motif viennent de `journal_par` et `journal_commentaire`, posés par le service sur l'objet.
+    """
+    nouveaux = [o for o in session.new if isinstance(o, Webinar)]
+    modifies = [o for o in session.dirty if isinstance(o, Webinar)]
+    for webinaire in [*nouveaux, *modifies]:
+        etat = inspect(webinaire)
+        statuts = etat.attrs.id_webinar_statuses.history
+        statut_change = webinaire in nouveaux or statuts.has_changes()
+        date_change = etat.attrs.starts_at.history.has_changes()
+        if not (statut_change or date_change):
+            continue
+        session.add(
+            WebinarHistory(
+                webinaire=webinaire,
+                id_webinar_statuses=webinaire.id_webinar_statuses,
+                new_starts_at=webinaire.starts_at if date_change else None,
+                id_users_changed_by=webinaire.__dict__.pop("journal_par", None),
+                commentaires_users=webinaire.__dict__.pop("journal_commentaire", None),
+            )
+        )
+
+
+@event.listens_for(Webinar, "init")
+def _sans_enregistrement(target: Webinar, args: Any, kwargs: dict[str, Any]) -> None:
+    """Une fiche neuve n'a pas d'enregistrement : le dire évite une relecture après le flush."""
+    if "replay_url" not in kwargs:
+        kwargs.setdefault("recording", None)
+
+
+class WebinarResourceType(Base):
+    """Nature d'un support : un fichier ou un lien."""
+
+    __tablename__ = "webinar_resource_types"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_webinar_resource_types_code"),
+        {"comment": "Natures d'un support de webinaire : fichier ou lien."},
+    )
+
+    id_webinar_resource_types: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    code: Mapped[str] = mapped_column(String(30), comment="Code lu par le code Python.")
+    label: Mapped[str] = mapped_column(String(60), comment="Libelle affiche.")
+    is_media_required: Mapped[bool] = mapped_column(Boolean, comment="Fichier exige.")
+    is_external_url_required: Mapped[bool] = mapped_column(Boolean, comment="Adresse exigee.")
+    created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
+    updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
+
+
+class WebinarResource(Base):
+    """Un support d'un webinaire : un fichier de la Médiathèque ou une adresse externe."""
+
+    __tablename__ = "webinar_resources"
+    __table_args__ = (
+        CheckConstraint("(id_media IS NULL) <> (external_resource_url IS NULL)", name="cible"),
+        Index("ix_webinar_resources_webinaire", "id_webinars"),
+        {"comment": "Supports d'un webinaire : un fichier ou une adresse."},
+    )
+
+    id_webinar_resources: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_webinars: Mapped[int] = mapped_column(
+        ForeignKey("webinars.id_webinars", name="fk_webinar_resources_webinar"),
+        comment="Webinaire.",
+    )
+    id_webinar_resource_types: Mapped[int] = mapped_column(
+        ForeignKey(
+            "webinar_resource_types.id_webinar_resource_types", name="fk_webinar_resources_type"
+        ),
+        comment="Nature du support.",
+    )
+    id_media: Mapped[int | None] = mapped_column(
+        ForeignKey("media.id_media", name="fk_webinar_resources_media", ondelete="CASCADE"),
+        comment="Fichier de la Mediatheque.",
+    )
+    external_resource_url: Mapped[str | None] = mapped_column(
+        String(1024), comment="Adresse externe."
+    )
+    label: Mapped[str | None] = mapped_column(String(200), comment="Libelle affiche.")
+    sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
+
+
+class WebinarRecording(Base):
+    """La rediffusion d'un webinaire : au plus une."""
+
+    __tablename__ = "webinar_recordings"
+    __table_args__ = (
+        UniqueConstraint("id_webinars", name="uq_webinar_recordings_webinaire"),
+        {"comment": "Rediffusion d'un webinaire : au plus une par webinaire."},
+    )
+    # Les valeurs posées par la base reviennent avec l'insertion : pas de relecture tardive.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id_webinar_recordings: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_webinars: Mapped[int] = mapped_column(
+        ForeignKey("webinars.id_webinars", name="fk_webinar_recordings_webinar"),
+        comment="Webinaire.",
+    )
+    replay_url: Mapped[str | None] = mapped_column(Text, comment="Adresse de la rediffusion.")
+    summary_text: Mapped[str | None] = mapped_column(Text, comment="Compte rendu, le cas echeant.")
+    fetched_at: Mapped[datetime] = _horodatage("Date de recuperation (UTC).")
+    available_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Disponible jusqu'a (UTC)."
+    )
+
+
+class WebinarStatisticType(Base):
+    """Un indicateur mesurable d'un webinaire."""
+
+    __tablename__ = "webinar_statistic_types"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_webinar_statistic_types_code"),
+        {"comment": "Indicateurs mesurables d'un webinaire."},
+    )
+
+    id_webinar_statistic_types: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    code: Mapped[str] = mapped_column(String(40), comment="Code lu par le code Python.")
+    label: Mapped[str] = mapped_column(String(80), comment="Libelle affiche.")
+    description: Mapped[str | None] = mapped_column(
+        String(255), comment="Ce que mesure l'indicateur."
+    )
+    nature: Mapped[str] = mapped_column(String(20), comment="count | duration.")
+    is_summable: Mapped[bool] = mapped_column(Boolean, comment="Peut s'additionner.")
+    sort_order: Mapped[int] = mapped_column(SmallInteger, comment="Ordre d'affichage.")
+    created_at: Mapped[datetime] = _horodatage("Date de creation (UTC).")
+    updated_at: Mapped[datetime] = _horodatage("Date de derniere modification (UTC).")
+
+
+class WebinarStatistic(Base):
+    """Un relevé daté : chaque collecte en ajoute un."""
+
+    __tablename__ = "webinar_statistics"
+    __table_args__ = (
+        Index("ix_webinar_statistics_webinaire", "id_webinars"),
+        {"comment": "Releves statistiques d'un webinaire : un par collecte."},
+    )
+
+    id_webinar_statistics: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_webinars: Mapped[int] = mapped_column(
+        ForeignKey("webinars.id_webinars", name="fk_webinar_statistics_webinar"),
+        comment="Webinaire.",
+    )
+    collected_at: Mapped[datetime] = _horodatage("Date de la collecte (UTC).")
+    raw_response_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, comment="Reponse recue, sans donnee personnelle."
+    )
+
+
+class WebinarStatisticValue(Base):
+    """La valeur d'un indicateur dans un relevé."""
+
+    __tablename__ = "webinar_statistic_values"
+    __table_args__ = (
+        UniqueConstraint(
+            "id_webinar_statistics",
+            "id_webinar_statistic_types",
+            name="uq_webinar_statistic_values_releve_type",
+        ),
+        {"comment": "Valeurs d'un releve."},
+    )
+
+    id_webinar_statistic_values: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True, comment="Identifiant."
+    )
+    id_webinar_statistics: Mapped[int] = mapped_column(
+        ForeignKey(
+            "webinar_statistics.id_webinar_statistics",
+            name="fk_webinar_statistic_values_releve",
+            ondelete="CASCADE",
+        ),
+        comment="Releve.",
+    )
+    id_webinar_statistic_types: Mapped[int] = mapped_column(
+        ForeignKey(
+            "webinar_statistic_types.id_webinar_statistic_types",
+            name="fk_webinar_statistic_values_type",
+        ),
+        comment="Indicateur.",
+    )
+    value: Mapped[Decimal] = mapped_column(Numeric(14, 2), comment="Valeur mesuree.")

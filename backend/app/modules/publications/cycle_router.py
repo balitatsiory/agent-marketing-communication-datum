@@ -1,9 +1,8 @@
 """Routes du cycle de vie des publications (lot P2), sous `/publications-v2`.
 
-Le préfixe est provisoire : tant que `publication_workflows` existe, `/publications` lui appartient.
-Le lot P5 retire l'ancien module et reprend le chemin `/publications`. Les droits fins (auteur,
-relecteur, programmeur) sont contrôlés par le service : la route n'exige que la connexion, sauf la
-création.
+`/publications` porte la liste (`catalogue_router.py`) ; le cycle garde son préfixe.
+`/publications` porte la liste (`catalogue_router.py`), le cycle garde son préfixe.
+la connexion, sauf la création.
 
 L'adresse publique des médias se pose ici, d'après le stockage de la requête : le service ne
 connaît pas le stockage.
@@ -155,6 +154,23 @@ async def demander_correction(
     return _avec_adresses(
         await service.demander_correction(session, id_publications, utilisateur, data.comment),
         stockage,
+    )
+
+
+@router.post(
+    "/{id_publications}/reject",
+    response_model=PublicationCycleRead,
+    summary="Refuser une publication en relecture (définitif)",
+)
+async def refuser(
+    id_publications: int,
+    data: CommentaireInput,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+    stockage: StockageDep,
+) -> PublicationCycleRead:
+    return _avec_adresses(
+        await service.refuser(session, id_publications, utilisateur, data.comment), stockage
     )
 
 

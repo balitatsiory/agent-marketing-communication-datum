@@ -191,6 +191,19 @@
             <label for="we-time">Heure (GMT)</label>
             <input class="input" id="we-time" type="time" [class.is-invalid]="scheduleError() !== null" [value]="time()" (input)="time.set($any($event.target).value)" />
           </div>
+          @if (isDateChanged()) {
+            <div class="field">
+              <label for="we-reason">Motif du report (gardé à l'historique)</label>
+              <input
+                class="input"
+                id="we-reason"
+                type="text"
+                maxlength="2000"
+                [value]="changeReason()"
+                (input)="changeReason.set($any($event.target).value)"
+              />
+            </div>
+          }
           <div class="field">
             <label for="we-timezone">Fuseau affiché sur Zoom</label>
             <select class="select" id="we-timezone" (change)="timezone.set($any($event.target).value)">

@@ -1,14 +1,12 @@
 # Plan par modules
 
-**Mise à jour du 02/12.** Sont fusionnés dans `main` : les corrections IA-1, IA-2, IA-5, IA-6 (PR 44, migration `0017`),
-GEN-1 à GEN-10 et l'historique des générations (PR 45, `0018`), PUB-1 à PUB-10 (PR 46, `0019`), SOC-1 et G1 (PR 47, `0020`),
-NL-1, CAL-1, CAL-2 et TDB-1 (PR 50) et le plafond de style de la compilation de production (PR 51). Deux lots attendent la
-fusion : le lot P1 (les neuf tables cibles de Publications, migration `0021`, avec la colonne auteur D14), PR 53 sur la
-branche `claude/publications-p1`, et le lot P2 (service et routes du cycle de vie sous `/publications-v2`, aucune migration),
-PR 54 sur `claude/publications-p2`, empilée sur la PR 53 : fusionner la 53 d'abord. Rien d'autre n'est codé. Les décisions
-D1 à D14 sont toutes tranchées (chapitre 9) ; les autres points marqués « proposé » restent des propositions de conception.
-✅ marque une correction, un lot ou une décision appliquée ou validée.
-Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4), décisions D15 à D20 prises le 03/12. Le refus d'une publication qu'elles demandent est le lot P6 ; ses règles (D21) restent à valider.
+**Mise à jour du 03/12.** Sont fusionnés dans `main` : les corrections des modules IA, génération et publications
+(PR 44 à 51), les lots P1 à P4 (PR 53 à 55), les corrections de la PR 56 et le chapitre Notifications (PR 57). La base de
+`main` est à la migration `0022`. **Les lots P5, P6, P7, W1 à W4 et les corrections WEB-1, WEB-2 et WEB-5 sont écrits et
+testés sur la branche `claude/p5-p7-webinaires` (migrations `0023` à `0029`), non fusionnés** ; détail :
+[le rapport](rapport-publications-p5-p7-webinaires.md). Les décisions D1 à D20 sont tranchées (chapitre 9) ; D21 (règles
+du refus) a été appliquée telle que proposée et **reste à confirmer**. Les autres points marqués « proposé » restent des
+propositions de conception. ✅ marque une correction, un lot ou une décision appliquée ou validée.
 
 ## Sources
 
@@ -68,7 +66,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 59 au total), « Corrigé » et
-« Reste à faire ». Vingt-neuf corrections sont appliquées (✅) : quatre le 01/12, vingt-cinq le 02/12. Les
+« Reste à faire ». Trente-deux corrections sont appliquées (✅) : quatre le 01/12, vingt-cinq le 02/12, trois le 03/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -76,9 +74,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 13 | 18 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 31 | 16 | 15 |
 | 3 · Confort | Finition et nettoyage | 17 | 5 | 12 |
-| **Total** | | **59** | **29** | **30** |
+| **Total** | | **59** | **32** | **27** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -450,11 +448,11 @@ Une seule fonction de service écrit la ligne et le journal, dans la même trans
 | P2 ✅ | Service et routes, notifications conservées | Tests des scénarios A à D du document (le document n'en contient pas d'autres) |
 | P3a ✅ | Création par compte visé et détail de validation sur `/publications-v2` ; liste du nouveau cycle (`/publications/cycle`) | Une publication créée arrive en validation, s'approuve, se corrige et s'annule depuis l'écran |
 | P3b ✅ | Liste générale (avec les posts importés), statistiques, calendrier, tableau de bord, bouton du générateur (migration `0022`) | Un texte généré arrive en validation avec son visuel |
-| W3 | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création | Une publication est rattachée à un webinaire avec son rôle |
+| W3 ✅ | Lien d'un webinaire vers une publication du cycle (`meeting_publications`), et événement lié dans l'écran de création (migration `0027`) | Une publication est rattachée à un webinaire avec son rôle |
 | P4 ✅ (envoi) | Connecteur et planificateur sur les comptes visés ; Facebook d'abord (connecteur existant) | Un compte dû part, son résultat est journalisé, la publication passe à publiée, partiellement publiée ou en échec. **Un post réel sur une page de test reste à faire** |
-| P5 | Retrait de `publication_workflows` et de son journal | Plus aucune référence |
-| P6 | Refus d'une publication (D19, règles D21 à valider) : statut et événement « refusée » semés par une migration, service, route, bouton sur la fiche, liste, notification `PUBLICATION_REFUSEE` | Un relecteur refuse avec un motif, l'auteur est prévenu, la publication ne repart pas |
-| P7 | `review_publications` réunit valider, refuser, publier et demander une correction (D18) : une migration donne ce droit à qui avait `publish_publications` puis retire ce dernier ; contrôles du service (ancien et nouveau), routes, bouton d'import | Plus aucune référence à `publish_publications` ; qui relit programme, reprogramme, relance, annule et importe |
+| P5 ✅ | Retrait de `publication_workflows` et de son journal (migration `0023`) | Plus aucune référence |
+| P6 ✅ | Refus d'une publication (D19, règles D21 **à confirmer**) : statut et événement « refusée », service, route, bouton sur la fiche, liste, notification (migration `0025`) | Un relecteur refuse avec un motif, l'auteur est prévenu, la publication ne repart pas |
+| P7 ✅ | `review_publications` réunit valider, refuser, publier et demander une correction (D18, migration `0024`) | Plus aucune référence à `publish_publications` ; qui relit programme, reprogramme, relance, annule et importe |
 
 Jusqu'à P4, l'écran indique que rien n'est envoyé. Les notifications
 existantes pointent vers les anciens identifiants : `publication_workflows` est vide en local, à
@@ -468,7 +466,7 @@ vérifier ailleurs avant P5.
 | PUB-2 ✅ | 1 · Critique | `/publications/:id`, API de modification | L'API laisse modifier une publication approuvée ou programmée sans changer son statut : la renvoyer en validation | ✅ Appliquée le 02/12 (branche `claude/publications-corrections`, non fusionnée) : modifier le contenu d'une publication approuvée, programmée ou en échec la renvoie en validation |
 | PUB-3 ✅ | 1 · Critique | `/publications/nouvelle` | Les fichiers ajoutés ne sont pas envoyés : les déposer dans la Médiathèque et garder leur identifiant | ✅ Appliquée le 02/12 : fichiers déposés dans la Médiathèque, `id_media` gardé ; le lien définitif (`publication_media`) est fait (P3a) |
 | PUB-4 ✅ | 1 · Critique | `/publications/:id` | La confirmation passe la publication à « publiée » sans envoi aux réseaux : indiquer clairement que rien n'est envoyé | ✅ Appliquée le 02/12 : plus aucun message « publiée » sans envoi ; l'écran dit ce qui s'est passé (envoi activé ou non) |
-| PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; le lien définitif attend W3 |
+| PUB-5 ✅ | 1 · Critique | `/publications/nouvelle`, événement lié | La liste des webinaires est fictive et le choix n'est pas enregistré : retirer le champ, ou lire les vrais webinaires et enregistrer le lien | ✅ Appliquée le 02/12 : vrais webinaires et rôle de la publication, lien enregistré ; lien définitif fait par W3 le 03/12 |
 | PUB-6 ✅ | 2 · Importante | `/publications/nouvelle`, réseaux | La liste est fictive : proposer les comptes réellement raccordés | ✅ Appliquée le 02/12 : seuls les réseaux raccordés sont proposés, avec le nom du compte ; les cibles par compte sont faites (P3a) |
 | PUB-7 ✅ | 2 · Importante | `/publications/nouvelle`, programmation | La date par défaut (12/10/2026) est passée et rien ne la contrôle : exiger une date future, à l'écran et dans l'API | ✅ Appliquée le 02/12 : date future exigée à l'écran et dans l'API ; la date par défaut est demain |
 | PUB-8 ✅ | 2 · Importante | `/publications/:id` | Aucune action ne permet d'annuler ou de retirer une publication | ✅ Appliquée le 02/12 : retrait de la publication entière, avec motif ; le retrait par cible attend P2 |
@@ -558,8 +556,9 @@ Corrections : 0 restante sur 10.
 
 Ce qui n'a pas été fait du lot P, volontairement :
 
-- **P3** : fait (P3a et P3b). `publication_workflow_deliveries` reste la première version, par réseau et non par compte, tant que
-  P4 (départ réel) et P5 (retrait de l'ancien circuit) ne sont pas faits. Le lien vers les webinaires (W3) reste à faire.
+- **P3, P5, P6, P7** : faits. L'ancien circuit est retiré ; les routes du cycle gardent le préfixe `/publications-v2`, la liste
+  générale, les statistiques et l'import restent sous `/publications`. La migration `0023` refuse de passer s'il reste des
+  lignes dans les anciennes tables.
 - **P4** : l'envoi est écrit sur les comptes visés (voir 4.7). Seul Facebook est branché (texte, une image, une vidéo ; le carrousel est refusé). Instagram,
   LinkedIn et TikTok échouent avec un message qui le dit, ils ne sont jamais simulés. Aucun essai sur une page réelle ; le retrait après envoi (`removed`) n'est pas fait.
 - **Envoi** : désactivé par défaut. Pour l'activer : `PUBLICATION_SENDING_ENABLED=true`. La boucle tourne dans le
@@ -571,7 +570,7 @@ Ce qui n'a pas été fait du lot P, volontairement :
 - **Autres écrans** : les boutons « Créer une publication » du tableau de bord, du calendrier et des notifications
   sont masqués sans le droit ; le calendrier et le tableau de bord lisent désormais l'API (CAL-1 ✅, TDB-1 ✅).
 
-Lots P1 à P5 : P1, P2, P3 et P4 (envoi, Facebook, réseaux simulés) sont faits ; il reste un essai sur une page Facebook réelle, le retrait après envoi, et P5 (retrait de l'ancien circuit).
+Lots P1 à P7 : faits (P5 à P7 non fusionnés) ; il reste un essai sur une page Facebook réelle et le retrait après envoi.
 
 ## 5. Webinaires
 
@@ -580,10 +579,10 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 
 | Lot | Ajouts (nom de la conception) | Terminé quand |
 |---|---|---|
-| W1 | `history_meetings` ; `registration_sources` à la place de la colonne `source` ; sur les inscriptions `is_present`, `unsubscribed_at`, `id_languages` ; sur les types `supports_video_link`, `supports_recording`, `is_enabled` ; sur les catégories `is_enabled` ; `topic` sur le lien d'intervenant | Chaque changement de statut ou report est journalisé |
-| W2 | `meeting_resource_types`, `meeting_resources`, `meeting_recordings` (la colonne `replay_url` est reprise) | Un support fichier ou lien s'ajoute à un webinaire |
-| W3 | `meeting_publications` avec `id_publications`, à la place de l'adresse seule (aucun lien en base aujourd'hui) | Une publication est rattachée avec son rôle |
-| W4 | `meeting_statistic_types`, `meeting_statistics`, `meeting_statistic_values` | Un relevé Zoom est conservé sans écraser le précédent |
+| W1 ✅ | `history_webinars`, `webinar_registration_sources` à la place de la colonne `source` ; présence, désabonnement et langue sur les inscriptions ; drapeaux sur les types et catégories ; sujet de l'intervenant (migration `0026`) | Chaque changement de statut ou report est journalisé |
+| W2 ✅ | `webinar_resource_types`, `webinar_resources`, `webinar_recordings` (la colonne `replay_url` est reprise) (migration `0028`) ; API seulement, l'écran est WEB-6 | Un support fichier ou lien s'ajoute à un webinaire |
+| W3 ✅ | `webinar_publication_links` reçoit `id_publications` ; une publication ou une adresse (migration `0027`) | Une publication est rattachée avec son rôle |
+| W4 ✅ | `webinar_statistic_types`, `webinar_statistics`, `webinar_statistic_values` (migration `0029`) ; API seulement, l'écran est WEB-7. `id_tools_platforms` non créé : `tools_platforms` n'est pas validée | Un relevé Zoom est conservé sans écraser le précédent |
 
 Écarts conservés (proposé) :
 
@@ -597,37 +596,35 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| WEB-1 | 2 · Importante | `/webinaires`, fiche | Ajouter « Annuler le webinaire » : le statut existe, aucune action ne le pose | Maintenant ; journalisé après W1 |
-| WEB-2 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Journaliser les reports et changements de statut, et les afficher | Après W1 |
+| WEB-1 ✅ | 2 · Importante | `/webinaires`, fiche | Ajouter « Annuler le webinaire » : le statut existe, aucune action ne le pose | ✅ Appliquée le 03/12 : brouillon ou programmé, motif facultatif au journal ; la réunion Zoom n'est pas supprimée, les inscrits ne sont pas prévenus |
+| WEB-2 ✅ | 2 · Importante | `/webinaires/:id/modifier`, fiche | Journaliser les reports et changements de statut, et les afficher | ✅ Appliquée le 03/12 : journal en ajout seul, motif du report, historique sur la fiche |
 | WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Ajouter la présence et le désabonnement | Après W1 |
 | WEB-4 | 2 · Importante | `/inscription/:slug` | IAGORA n'envoie ni confirmation ni rappel : vérifier ce que le site DATUM envoie déjà avant de l'ajouter | Après N2 |
-| WEB-5 | 2 · Importante | Fiche, onglet publications | Choisir une publication existante au lieu de saisir une adresse | Après P1 (W3) |
+| WEB-5 ✅ | 2 · Importante | Fiche, onglet publications | Choisir une publication existante au lieu de saisir une adresse | ✅ Appliquée le 03/12 : choix dans la liste (PR 56), lien par identifiant depuis W3 |
 | WEB-6 | 3 · Confort | Fiche, détail | Ajouter les supports (fichier ou lien) et le compte rendu | Après W2 |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Conserver des relevés datés | Après W4 |
 | WEB-8 | 3 · Confort | Menu « Webinaires (démo) » | Retirer `/webinaires_prototype` et ses formulaires | Maintenant |
 
 ### 5.2 Corrigé
 
-Aucune correction de ce module n'est appliquée pour l'instant.
+WEB-1, WEB-2 et WEB-5 (03/12, branche `claude/p5-p7-webinaires`, non fusionnée), avec les lots W1 à W4.
 
 Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les webinaires, photos et description), PR 39, 40 et 43.
 
 ### 5.3 Reste à faire
 
-Corrections : 8 restantes sur 8.
+Corrections : 5 restantes sur 8.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| WEB-1 | 2 · Importante | `/webinaires`, fiche | Maintenant ; journalisé après W1 |
-| WEB-2 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Après W1 |
-| WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Après W1 |
+| WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Maintenant (colonnes créées par W1 ; API et écran à écrire) |
 | WEB-4 | 2 · Importante | `/inscription/:slug` | Après N2 |
-| WEB-5 | 2 · Importante | Fiche, onglet publications | Après P1 (W3) |
-| WEB-6 | 3 · Confort | Fiche, détail | Après W2 |
-| WEB-7 | 3 · Confort | `/webinaires`, statistiques | Après W4 |
+| WEB-6 | 3 · Confort | Fiche, détail | Maintenant (supports : API prête ; compte rendu : aucune saisie ni lecture Zoom) |
+| WEB-7 | 3 · Confort | `/webinaires`, statistiques | Maintenant (API prête) |
 | WEB-8 | 3 · Confort | Menu « Webinaires (démo) » | Maintenant |
 
-Lots W1 à W4 : rien n'est commencé.
+Lots W1 à W4 : faits. Les droits Zoom de lecture des participants (`meeting:read:list_past_participants:admin`) ne sont pas
+exigés à la vérification d'un compte : sans eux, le relevé garde les inscrits et signale le refus.
 
 ## 6. Newsletters
 
@@ -810,7 +807,7 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 
 ## 9. Décisions
 
-Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) est **proposée**.
+Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) a été appliquée avec P6 et **reste à confirmer**.
 
 | N° | Question | Décision |
 |---|---|---|
@@ -834,7 +831,7 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D18 ✅ | Droits des audiences | `review_publications` réunit **valider, refuser, publier et demander une correction** (`publish_publications` disparaît, lot P7). Il désigne les destinataires de `validators` (sauf l'auteur, prévenu seulement s'il est seul et a `validate_own_publications`), `communication_team` et `administrators`. Les huit alertes techniques (compte à reconnecter, Zoom injoignable, modèle IA indisponible, quota IA atteint, échecs réseau répétés, version d'API en fin de vie, données manquantes, échec d'indexation) vont à tout le monde |
 | D19 ✅ | Types propres à notre cycle | Ajouter `PUBLICATION_A_CORRIGER`, `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE` **et garder `PUBLICATION_REFUSEE`** : 43 types. Le refus est à créer dans Publications (lot P6) |
 | D20 ✅ | Notifications et journal d'activité (`user_events`) | Séparés |
-| D21 ⏳ | Refus d'une publication (suite de D19) | Proposé : depuis « en attente de validation », par qui peut approuver, motif obligatoire, **définitif** (statut « refusée » ; ses comptes sont annulés ; l'auteur en crée une nouvelle). « Demander une correction » reste la voie pour une publication à retravailler |
+| D21 ⏳ | Refus d'une publication (suite de D19) | **Appliquée telle que proposée avec P6, à confirmer** : depuis « en attente de validation », par qui peut approuver, motif obligatoire, **définitif** (statut « refusée » ; ses comptes sont annulés ; l'auteur en crée une nouvelle). « Demander une correction » reste la voie pour une publication à retravailler |
 
 ## 10. Notifications (module 04)
 
@@ -915,7 +912,7 @@ NOT-2 et NOT-3 ne sont pas encore comptées dans les 59 corrections.
 
 ### 10.7 Reste à valider
 
-D15 à D20 sont tranchées (chapitre 9). Restent : la revue des tables colonne par colonne avant NT1 ; D21 (règles du refus) avant le lot P6 ; la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres environnements (point 8).
+D15 à D20 sont tranchées (chapitre 9). Restent : la revue des tables colonne par colonne avant NT1 ; la confirmation de D21 (règles du refus, appliquées avec P6) ; la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres environnements (point 8).
 
 ### 10.8 Reste à faire
 
@@ -1006,25 +1003,25 @@ Tout : aucun lot n'est commencé. Prochaine étape : la revue des colonnes, puis
 
 | Table cible | Statut dans la conception | En base | Lot |
 |---|---|---|---|
-| `meeting_types` | Validé | `webinar_types` | W1 |
+| `meeting_types` | Validé | `webinar_types` | W1 ✅ |
 | `meeting_statuses` | Validé | `webinar_statuses` | Gardé tel quel |
-| `meeting_theme_categories` | Validé | `webinar_categories` | W1 |
-| `registration_sources` | Validé | absente | W1 |
-| `meeting_resource_types` | Validé | absente | W2 |
+| `meeting_theme_categories` | Validé | `webinar_categories` | W1 ✅ |
+| `registration_sources` | Validé | `webinar_registration_sources` | W1 ✅ |
+| `meeting_resource_types` | Validé | `webinar_resource_types` | W2 ✅ |
 | `meeting_publication_types` | Validé | `webinar_publication_types` | Gardé tel quel |
-| `meetings` | Validé | `webinars` | W1 |
-| `history_meetings` | Validé | absente | W1 |
+| `meetings` | Validé | `webinars` | W1 ✅ |
+| `history_meetings` | Validé | `history_webinars` | W1 ✅ |
 | `meeting_category_multiple` | Validé | `webinar_category_links` | Gardé tel quel |
 | `meeting_platform_links` | Validé | `webinars` | Gardé tel quel |
-| `meeting_registrations` | Validé | `webinar_registrations` | W1 |
-| `meeting_recordings` | Validé | absente | W2 |
-| `meeting_resources` | Validé | absente | W2 |
+| `meeting_registrations` | Validé | `webinar_registrations` | W1 ✅ |
+| `meeting_recordings` | Validé | `webinar_recordings` | W2 ✅ |
+| `meeting_resources` | Validé | `webinar_resources` | W2 ✅ |
 | `meeting_speakers` | Validé | même nom | Gardé tel quel |
 | `meeting_speaker_media` | Validé | `meeting_speakers` | Gardé tel quel |
-| `meeting_publications` | Validé | `webinar_publication_links` | W3 |
-| `meeting_statistics` | Validé | absente | W4 |
-| `meeting_statistic_values` | Validé | absente | W4 |
-| `meeting_statistic_types` | Validé | absente | W4 |
+| `meeting_publications` | Validé | `webinar_publication_links` | W3 ✅ |
+| `meeting_statistics` | Validé | `webinar_statistics` | W4 ✅ |
+| `meeting_statistic_values` | Validé | `webinar_statistic_values` | W4 ✅ |
+| `meeting_statistic_types` | Validé | `webinar_statistic_types` | W4 ✅ |
 
 ### Newsletters
 

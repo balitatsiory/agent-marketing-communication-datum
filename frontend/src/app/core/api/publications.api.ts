@@ -6,73 +6,7 @@ import { environment } from '../../../environments/environment';
 import { PublicationFormat, PublicationStatus } from '../models/publication';
 import { Page, PageQuery } from './page';
 
-export interface ValidatorOptionDto {
-  readonly id_users: number;
-  readonly full_name: string;
-  readonly initials: string;
-  readonly email: string;
-  readonly is_self: boolean;
-}
-
-export interface PublicationEventDto {
-  readonly id_publication_events: number;
-  readonly id_publications: number;
-  readonly kind: string;
-  readonly label: string;
-  readonly comment: string | null;
-  readonly id_users_author: number | null;
-  readonly author_name: string;
-  readonly author_initials: string;
-  readonly created_at: string;
-}
-
-/**
- * Un média d'une publication. À l'envoi, seul `id_media` compte : le fichier doit d'abord
- * être déposé dans la Médiathèque. Le serveur relit le reste (nom, genre, taille).
- */
-export interface PublicationMediaItemDto {
-  /** Absent sur un ancien brouillon, d'avant la Médiathèque : voir `legacy` côté édition. */
-  readonly id_media?: number;
-  readonly name?: string;
-  readonly kind?: string;
-  readonly size_label?: string;
-  readonly duration_label?: string | null;
-  readonly width?: number | null;
-  readonly height?: number | null;
-  readonly duration_seconds?: number | null;
-}
-
-export type DeliveryStatus =
-  | 'pending'
-  | 'sending'
-  | 'published'
-  | 'failed'
-  | 'unknown'
-  | 'cancelled';
-
-/** Résultat de l'envoi sur un réseau. */
-export interface PublicationDeliveryDto {
-  readonly platform_code: string;
-  readonly status_code: DeliveryStatus;
-  readonly external_post_id: string | null;
-  readonly permalink: string | null;
-  readonly error_message: string | null;
-  readonly attempts: number;
-  readonly last_attempt_at: string | null;
-  readonly published_at: string | null;
-}
-
-/** Gestes que le serveur permet à l'utilisateur connecté, pour cette publication. */
-export type PublicationAction =
-  | 'comment'
-  | 'edit'
-  | 'submit'
-  | 'reschedule'
-  | 'request_changes'
-  | 'approve'
-  | 'publish_now'
-  | 'retry'
-  | 'withdraw';
+/** Liste générale, statistiques, import et options. Le cycle de vie : `publications-cycle.api.ts`. */
 
 export interface AccountOptionDto {
   readonly id_social_accounts: number;
@@ -106,8 +40,11 @@ export interface PublicationOptionsDto {
   readonly webinar_roles: readonly WebinarRoleOptionDto[];
 }
 
-export type PublicationSource = 'workflow' | 'cycle' | 'platform';
+/** « cycle » : créée dans IAGORA ; « platform » : post importé d'un réseau. */
+export type PublicationSource = 'cycle' | 'platform';
+
 export type PublicationPeriod = 'all' | '7d' | '30d' | '90d' | '365d';
+
 export type PublicationApiSort = 'recent' | 'views' | 'reactions' | 'comments';
 
 export interface PublicationSummaryDto {
@@ -191,52 +128,6 @@ export interface PublicationListQuery extends PageQuery {
   readonly sort?: PublicationApiSort;
 }
 
-export interface PublicationDetailDto extends PublicationSummaryDto {
-  readonly captions_by_platform: Readonly<Record<string, string>> | null;
-  readonly media_items: readonly PublicationMediaItemDto[] | null;
-  readonly events: readonly PublicationEventDto[];
-  readonly id_webinars: number | null;
-  readonly webinar_title: string | null;
-  readonly webinar_role_code: string | null;
-  readonly webinar_role_label: string | null;
-  readonly deliveries: readonly PublicationDeliveryDto[];
-  readonly sending_enabled: boolean;
-  readonly allowed_actions: readonly PublicationAction[];
-}
-
-export interface PublicationCreateInput {
-  readonly title: string;
-  readonly caption: string;
-  readonly captions_by_platform?: Readonly<Record<string, string>> | null;
-  readonly format_code: PublicationFormat;
-  readonly platform_codes: readonly string[];
-  readonly hashtags?: readonly string[];
-  readonly media_items?: readonly PublicationMediaItemDto[] | null;
-  readonly scheduled_at?: string | null;
-  readonly id_users_validator?: number | null;
-  readonly id_webinars?: number | null;
-  readonly webinar_role_code?: string | null;
-  readonly submit_for_validation: boolean;
-}
-
-/**
- * Champs modifiables. Un champ absent reste tel quel ; `scheduled_at`, `id_webinars` et
- * `webinar_role_code` présents (même à `null`) remplacent la valeur.
- */
-export interface PublicationUpdateInput {
-  readonly title?: string;
-  readonly caption?: string;
-  readonly captions_by_platform?: Readonly<Record<string, string>> | null;
-  readonly format_code?: PublicationFormat;
-  readonly platform_codes?: readonly string[];
-  readonly hashtags?: readonly string[];
-  readonly media_items?: readonly PublicationMediaItemDto[];
-  readonly scheduled_at?: string | null;
-  readonly id_users_validator?: number | null;
-  readonly id_webinars?: number | null;
-  readonly webinar_role_code?: string | null;
-}
-
 @Injectable({ providedIn: 'root' })
 export class PublicationsApi {
   private readonly http = inject(HttpClient);
@@ -244,10 +135,6 @@ export class PublicationsApi {
 
   options(): Promise<PublicationOptionsDto> {
     return firstValueFrom(this.http.get<PublicationOptionsDto>(`${this.base}/options`));
-  }
-
-  validators(): Promise<readonly ValidatorOptionDto[]> {
-    return firstValueFrom(this.http.get<ValidatorOptionDto[]>(`${this.base}/validators`));
   }
 
   stats(): Promise<PublicationStatsDto> {
@@ -279,57 +166,5 @@ export class PublicationsApi {
     if (query.q && query.q.trim()) params = params.set('q', query.q.trim());
     if (query.sort) params = params.set('sort', query.sort);
     return firstValueFrom(this.http.get<Page<PublicationSummaryDto>>(this.base, { params }));
-  }
-
-  get(id: number): Promise<PublicationDetailDto> {
-    return firstValueFrom(this.http.get<PublicationDetailDto>(`${this.base}/${id}`));
-  }
-
-  create(payload: PublicationCreateInput): Promise<PublicationDetailDto> {
-    return firstValueFrom(this.http.post<PublicationDetailDto>(this.base, payload));
-  }
-
-  update(id: number, payload: PublicationUpdateInput): Promise<PublicationDetailDto> {
-    return firstValueFrom(this.http.patch<PublicationDetailDto>(`${this.base}/${id}`, payload));
-  }
-
-  submit(
-    id: number,
-    payload: { readonly id_users_validator?: number | null; readonly comment?: string | null } = {},
-  ): Promise<PublicationDetailDto> {
-    return firstValueFrom(this.http.post<PublicationDetailDto>(`${this.base}/${id}/submit`, payload));
-  }
-
-  requestChanges(id: number, comment: string): Promise<PublicationDetailDto> {
-    return firstValueFrom(
-      this.http.post<PublicationDetailDto>(`${this.base}/${id}/request-changes`, { comment }),
-    );
-  }
-
-  addComment(id: number, comment: string): Promise<PublicationDetailDto> {
-    return firstValueFrom(
-      this.http.post<PublicationDetailDto>(`${this.base}/${id}/comments`, { comment }),
-    );
-  }
-
-  approve(
-    id: number,
-    payload: { readonly publish_now: boolean; readonly comment?: string | null },
-  ): Promise<PublicationDetailDto> {
-    return firstValueFrom(
-      this.http.post<PublicationDetailDto>(`${this.base}/${id}/approve`, payload),
-    );
-  }
-
-  /** Abandonne une publication avant son envoi. Définitif. */
-  withdraw(id: number, comment?: string | null): Promise<PublicationDetailDto> {
-    return firstValueFrom(
-      this.http.post<PublicationDetailDto>(`${this.base}/${id}/withdraw`, { comment }),
-    );
-  }
-
-  /** Remet en file les réseaux dont l'envoi a échoué. */
-  retry(id: number): Promise<PublicationDetailDto> {
-    return firstValueFrom(this.http.post<PublicationDetailDto>(`${this.base}/${id}/retry`, {}));
   }
 }

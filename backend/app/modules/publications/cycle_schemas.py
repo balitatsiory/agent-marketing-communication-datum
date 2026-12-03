@@ -35,6 +35,10 @@ class PublicationCycleCreate(BaseModel):
     )
     targets: list[CibleCreate] = Field(min_length=1, max_length=MAX_CIBLES)
     submit: bool = Field(default=False, description="Vrai : envoyée à la validation tout de suite.")
+    id_webinars: int | None = Field(
+        default=None, description="Webinaire auquel rattacher la publication (W3)."
+    )
+    webinar_role_code: str | None = Field(default=None, max_length=40)
 
 
 class PublicationCycleUpdate(BaseModel):

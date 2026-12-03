@@ -9,13 +9,7 @@ Neuf tables, selon la conception (« Module Publications ») :
 - journaux en ajout seul : `history_publications` et `history_publication_targets`. Un
   déclencheur (`refuser_reecriture`, migration 0009) refuse toute modification ou suppression.
 
-Ces tables vivent à côté de `publication_workflows` (modèle `Publication`, module actuel) jusqu'au
-lot P5, qui retire l'ancien. Les classes portent donc d'autres noms (`PublicationRecord`, …) : P5
-les renommera quand l'ancienne table aura disparu.
-
-Les contraintes et commentaires sont déclarés ici À L'IDENTIQUE de la migration 0021 :
-`alembic check` échoue sur le moindre écart. Les noms de clés étrangères sont donnés à la main :
-la convention dépasse 63 caractères sur plusieurs tables.
+Les tables de l'ancien circuit (`publication_workflows`) ont été retirées au lot P5.
 """
 
 from datetime import datetime

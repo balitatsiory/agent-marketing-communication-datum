@@ -211,3 +211,18 @@ pas `.env` (utiliser `up -d --force-recreate`), et `up -d` masque les journaux (
 Voir `IAdocs/tasks.md` §6. Les plus structurantes : le partage des rôles avec le site Datum pour les
 webinaires, les droits des utilisateurs, le fournisseur LLM et la génération d'images, et le choix
 des indicateurs du tableau de bord.
+
+## 9. 3 décembre 2026 : Publications P5 à P7 et Webinaires W1 à W4
+
+Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
+`docs/plans/rapport-publications-p5-p7-webinaires.md`.
+
+| Décision | Raison |
+|---|---|
+| L'ancien circuit (`publication_workflows`) est retiré ; la migration refuse s'il reste des lignes | Un seul modèle de publication, sans perte silencieuse |
+| `review_publications` réunit relire et publier (D18) | Un seul droit pour la même équipe |
+| Refus définitif, avec motif, par qui peut approuver (D21 proposée, **à confirmer**) | « Demander une correction » couvre déjà la reprise |
+| Les tables de webinaires gardent le préfixe `webinar_`, les journaux `history_` | D9 : ne rien renommer |
+| Les relevés Zoom sont gardés sans donnée personnelle | Un effacement d'inscrit ne doit pas laisser de copie |
+| `tools_platforms` n'est pas créée avec W4 | Table non validée dans la conception |
+

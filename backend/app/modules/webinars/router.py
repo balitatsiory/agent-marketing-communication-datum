@@ -17,6 +17,7 @@ from app.modules.webinars import (
     registration_export,
     registration_service,
     service,
+    statistics_service,
     zoom_service,
 )
 from app.modules.webinars.constants import (
@@ -44,8 +45,12 @@ from app.modules.webinars.schemas import (
     RegistrationPageRead,
     RegistrationRead,
     RegistrationUpdate,
+    ResourceCreate,
+    ResourceRead,
     SortDirection,
     SortKey,
+    StatisticRead,
+    WebinarCancel,
     WebinarCategoryCreate,
     WebinarCreate,
     WebinarDetailRead,
@@ -303,6 +308,21 @@ async def archive_webinar(
 
 
 @router.post(
+    "/{id_webinars}/cancel",
+    response_model=WebinarDetailRead,
+    summary="Annuler un webinaire en préparation ou programmé",
+)
+async def cancel_webinar(
+    id_webinars: int,
+    corps: WebinarCancel,
+    session: SessionDep,
+    stockage: StockageDep,
+    par: GestionnaireWebinaires,
+) -> WebinarDetailRead:
+    return await service.cancel_webinar(session, stockage, id_webinars, corps.comment, par)
+
+
+@router.post(
     "/{id_webinars}/schedule",
     response_model=WebinarDetailRead,
     summary="Valider un brouillon : crée la réunion Zoom si le lien est automatique",
@@ -370,6 +390,65 @@ async def upload_flyer(
 )
 async def remove_flyer(id_webinars: int, session: SessionDep, par: GestionnaireWebinaires) -> None:
     await flyers.remove_flyer(session, id_webinars, par)
+
+
+# --- relevés statistiques (W4) ---------------------------------------------
+
+
+@router.get(
+    "/{id_webinars}/statistics",
+    response_model=list[StatisticRead],
+    summary="Relevés statistiques, du plus récent au plus ancien",
+)
+async def list_statistics(
+    id_webinars: int, session: SessionDep, _: CurrentUser
+) -> list[StatisticRead]:
+    return await statistics_service.list_statistics(session, id_webinars)
+
+
+@router.post(
+    "/{id_webinars}/statistics",
+    response_model=StatisticRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Relever les chiffres sur Zoom",
+)
+async def collect_statistics(
+    id_webinars: int, session: SessionDep, zoom: ZoomDep, _: GestionnaireWebinaires
+) -> StatisticRead:
+    return await statistics_service.collect(session, zoom, id_webinars)
+
+
+# --- supports (W2) ---------------------------------------------------------
+
+
+@router.post(
+    "/{id_webinars}/resources",
+    response_model=list[ResourceRead],
+    status_code=status.HTTP_201_CREATED,
+    summary="Ajouter un support (fichier ou lien)",
+)
+async def add_resource(
+    id_webinars: int,
+    corps: ResourceCreate,
+    session: SessionDep,
+    stockage: StockageDep,
+    _: GestionnaireWebinaires,
+) -> list[ResourceRead]:
+    return await service.add_resource(session, stockage, id_webinars, corps)
+
+
+@router.delete(
+    "/{id_webinars}/resources/{id_webinar_resources}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Retirer un support",
+)
+async def remove_resource(
+    id_webinars: int,
+    id_webinar_resources: int,
+    session: SessionDep,
+    _: GestionnaireWebinaires,
+) -> None:
+    await service.remove_resource(session, id_webinars, id_webinar_resources)
 
 
 # --- publications liées ----------------------------------------------------

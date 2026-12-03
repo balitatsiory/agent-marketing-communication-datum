@@ -31,6 +31,7 @@ class FauxZoom:
         self.refuser_le_prochain_jeton = False
         self.reunions: dict[int, dict[str, Any]] = {}
         self.inscrits: dict[int, list[dict[str, Any]]] = {}
+        self.participants: dict[int, list[dict[str, Any]]] = {}
         self.appels: list[tuple[str, str]] = []
         self.corps: list[dict[str, Any]] = []
         self.refus: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
@@ -77,6 +78,10 @@ class FauxZoom:
         reunion = self.reunions.get(int(morceaux[1]))
         if reunion is None:
             return httpx.Response(404, json={"code": 3001, "message": "Meeting does not exist."})
+        if morceaux[0] == "past_meetings":
+            return httpx.Response(
+                200, json={"participants": self.participants.get(reunion["id"], [])}
+            )
         if len(morceaux) == 2:
             return httpx.Response(200, json=reunion)
         return self._inscrits(requete, reunion, corps)

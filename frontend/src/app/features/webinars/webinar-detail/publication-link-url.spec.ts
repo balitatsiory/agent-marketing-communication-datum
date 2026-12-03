@@ -1,31 +1,23 @@
-import { publicationPageUrl } from './publication-link-url';
+import { publicationLinkTarget } from './publication-link-url';
 
-describe('publicationPageUrl', () => {
-  const base = 'https://iagora.test/';
-
-  it('mène à la fiche du nouveau cycle pour une publication du cycle', () => {
-    expect(publicationPageUrl({ id_publications: 5, source: 'cycle' }, base)).toBe(
-      'https://iagora.test/publications/cycle/5',
-    );
+describe('publicationLinkTarget', () => {
+  it('désigne une publication du cycle par son identifiant, parue ou non', () => {
+    expect(publicationLinkTarget({ id_publications: 5, source: 'cycle' })).toEqual({
+      id_publications: 5,
+    });
   });
 
-  it("garde l'ancienne fiche pour l'ancien circuit, distincte du même numéro", () => {
-    expect(publicationPageUrl({ id_publications: 5, source: 'workflow' }, base)).toBe(
-      'https://iagora.test/publications/5',
-    );
-  });
-
-  it("préfère l'adresse sur le réseau", () => {
+  it("désigne un post importé par son adresse sur le réseau", () => {
     const permalink = 'https://www.facebook.com/123_456';
     expect(
-      publicationPageUrl({ id_publications: -3, source: 'platform', permalink }, base),
-    ).toBe(permalink);
+      publicationLinkTarget({ id_publications: -3, source: 'platform', permalink }),
+    ).toEqual({ url: permalink });
   });
 
-  it('refuse un post importé sans adresse : il n\'a aucune page', () => {
-    expect(publicationPageUrl({ id_publications: -3, source: 'platform' }, base)).toBeNull();
+  it("refuse un post importé sans adresse : il n'a aucune page", () => {
+    expect(publicationLinkTarget({ id_publications: -3, source: 'platform' })).toBeNull();
     expect(
-      publicationPageUrl({ id_publications: -3, source: 'platform', permalink: ' ' }, base),
+      publicationLinkTarget({ id_publications: -3, source: 'platform', permalink: ' ' }),
     ).toBeNull();
   });
 });

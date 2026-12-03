@@ -1,16 +1,22 @@
-"""Tests du cycle complet : publication A -> validation B -> correction -> approbation -> envoi."""
+"""Notifications du cycle complet : A soumet, B demande une correction puis approuve."""
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.modules.media.models import Media
 from tests.conftest import entete
+from tests.modules.publications.test_cycle_p2 import _compte
+
+BASE = "/api/v1/publications-v2"
 
 
 async def test_cycle_validation_et_notifications(
     client: AsyncClient,
+    session: AsyncSession,
     fabrique_utilisateur,  # type: ignore[no-untyped-def]
     connexion,  # type: ignore[no-untyped-def]
     monkeypatch: pytest.MonkeyPatch,
@@ -30,25 +36,43 @@ async def test_cycle_validation_et_notifications(
     headers_a = entete(await connexion(user_a.email))
     headers_b = entete(await connexion(user_b.email))
 
-    # 1. Utilisateur A crée une publication programmée et l'envoie à validation à B.
+    image = Media(
+        storage_key="essai/notif.png",
+        file_type="image/png",
+        source="upload",
+        display_name="notif.png",
+        size_bytes=2048,
+        width=10,
+        height=10,
+    )
+    session.add(image)
+    await session.flush()
+    cibles = [
+        {
+            "id_social_accounts": await _compte(session, reseau, f"NOTIF-{reseau}"),
+            "description": "Rejoignez-nous jeudi pour notre masterclass ! #IA",
+            "scheduled_at": demain,
+        }
+        for reseau in ("instagram", "linkedin")
+    ]
+
+    # 1. Utilisateur A crée une publication et l'envoie à la validation.
     res_create = await client.post(
-        "/api/v1/publications",
+        BASE,
         headers=headers_a,
         json={
             "title": "Lancement Masterclass IA",
-            "caption": "Rejoignez-nous jeudi pour notre masterclass ! #DatumAcademy #IA",
             "format_code": "image",
-            "platform_codes": ["instagram", "linkedin"],
-            "scheduled_at": demain,
-            "id_users_validator": user_b.id_users,
-            "submit_for_validation": True,
+            "media_ids": [image.id_media],
+            "targets": cibles,
+            "submit": True,
         },
     )
     assert res_create.status_code == 201, res_create.text
     pub = res_create.json()
     pub_id = pub["id_publications"]
-    assert pub["status_code"] == "review"
-    assert len(pub["events"]) == 2
+    assert pub["status_code"] == "pending_review"
+    fiche = f"/publications/cycle/{pub_id}"
 
     # 2. Utilisateur B reçoit la notification interne pointant vers /publications/{id}.
     res_stats_b = await client.get("/api/v1/notifications/stats", headers=headers_b)
@@ -71,7 +95,7 @@ async def test_cycle_validation_et_notifications(
     items_b = res_list_b.json()["items"]
     assert len(items_b) == 1
     notif_b = items_b[0]
-    assert notif_b["action_url"] == f"/publications/{pub_id}"
+    assert notif_b["action_url"] == fiche
     assert notif_b["requires_action"] is True
 
     # Filtrer sur platform ne renvoie rien pour le moment.
@@ -84,17 +108,14 @@ async def test_cycle_validation_et_notifications(
 
     # 3. Utilisateur B suggère une correction en commentaire.
     res_changes = await client.post(
-        f"/api/v1/publications/{pub_id}/request-changes",
+        f"{BASE}/{pub_id}/request-changes",
         headers=headers_b,
         json={"comment": "Merci de préciser l'heure en GMT et ajouter le lien d'inscription."},
     )
     assert res_changes.status_code == 200, res_changes.text
     pub_changes = res_changes.json()
-    assert pub_changes["status_code"] == "changes_requested"
-    assert any(
-        ev["kind"] == "changes_requested" and "GMT" in (ev["comment"] or "")
-        for ev in pub_changes["events"]
-    )
+    assert pub_changes["status_code"] == "needs_correction"
+    assert "GMT" in pub_changes["events"][-1]["comment"]
 
     # La notification de validation de B a été marquée lue automatiquement.
     stats_b_after = (await client.get("/api/v1/notifications/stats", headers=headers_b)).json()
@@ -107,26 +128,20 @@ async def test_cycle_validation_et_notifications(
     items_a = res_list_a.json()["items"]
     assert len(items_a) == 1
     assert items_a[0]["notification_type"] == "correction_suggested"
-    assert items_a[0]["action_url"] == f"/publications/{pub_id}"
+    assert items_a[0]["action_url"] == fiche
     assert "GMT" in items_a[0]["body"]
 
     # 5. Utilisateur A corrige la publication et renvoie à validation.
     res_patch = await client.patch(
-        f"/api/v1/publications/{pub_id}",
+        f"{BASE}/{pub_id}/targets/{pub['targets'][0]['id_publication_targets']}",
         headers=headers_a,
-        json={
-            "caption": "Rejoignez-nous jeudi à 15h30 GMT ! Lien en bio. #DatumAcademy #IA",
-        },
+        json={"description": "Rejoignez-nous jeudi à 15h30 GMT ! #IA"},
     )
-    assert res_patch.status_code == 200
+    assert res_patch.status_code == 200, res_patch.text
 
-    res_resubmit = await client.post(
-        f"/api/v1/publications/{pub_id}/submit",
-        headers=headers_a,
-        json={"comment": "Heure GMT ajoutée."},
-    )
-    assert res_resubmit.status_code == 200
-    assert res_resubmit.json()["status_code"] == "review"
+    res_resubmit = await client.post(f"{BASE}/{pub_id}/submit", headers=headers_a)
+    assert res_resubmit.status_code == 200, res_resubmit.text
+    assert res_resubmit.json()["status_code"] == "pending_review"
 
     # B reçoit la nouvelle demande de validation.
     stats_b_resubmit = (await client.get("/api/v1/notifications/stats", headers=headers_b)).json()
@@ -135,17 +150,17 @@ async def test_cycle_validation_et_notifications(
 
     # 6. Utilisateur B approuve. L'envoi n'est pas activé : la publication est
     # programmée, jamais « publiée », et la notification le dit.
+    version = (await client.get(f"{BASE}/{pub_id}", headers=headers_b)).json()["version"]
     res_approve = await client.post(
-        f"/api/v1/publications/{pub_id}/approve",
+        f"{BASE}/{pub_id}/approve",
         headers=headers_b,
-        json={"comment": "Parfait, on programme."},
+        json={"version": version, "comment": "Parfait, on programme."},
     )
     assert res_approve.status_code == 200, res_approve.text
     pub_done = res_approve.json()
     assert pub_done["status_code"] == "scheduled"
-    assert pub_done["published_at"] is None
     assert pub_done["sending_enabled"] is False
-    assert [d["status_code"] for d in pub_done["deliveries"]] == ["pending", "pending"]
+    assert [c["status_code"] for c in pub_done["targets"]] == ["scheduled", "scheduled"]
 
     # Utilisateur A reçoit une notification d'approbation, pas de publication.
     stats_a_final = (await client.get("/api/v1/notifications/stats", headers=headers_a)).json()

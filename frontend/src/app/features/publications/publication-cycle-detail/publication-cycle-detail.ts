@@ -33,7 +33,7 @@ import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 
 /** Geste qui demande un texte avant de partir. */
-type Pending = 'request_changes' | 'cancel' | 'comment' | null;
+type Pending = 'request_changes' | 'reject' | 'cancel' | 'comment' | null;
 
 /**
  * Détail d'une publication du nouveau cycle (lot P3a).
@@ -318,6 +318,9 @@ export class PublicationCycleDetail implements OnInit {
         () => this.api.requestChanges(pub.id_publications, value),
         'Correction demandée.',
       );
+    } else if (kind === 'reject') {
+      if (!value) return;
+      void this.run(() => this.api.reject(pub.id_publications, value), 'Publication refusée.');
     } else if (kind === 'comment') {
       if (!value) return;
       void this.run(() => this.api.addComment(pub.id_publications, value), 'Commentaire ajouté.');

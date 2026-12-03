@@ -1,6 +1,6 @@
 """Envoi des publications du cycle vers les réseaux : planificateur et connecteurs (lot P4).
 
-Même principe que l'ancien répartiteur (`dispatcher.py`), sur les comptes visés :
+Une boucle (`boucle`) tourne dans le serveur quand `PUBLICATION_SENDING_ENABLED` est vrai :
 
 1. **Préparer** : la publication est verrouillée (`FOR UPDATE SKIP LOCKED`), les envois
    interrompus sont repris, chaque compte dû passe à `publishing` (« en cours »), le journal reçoit
@@ -19,6 +19,7 @@ Le journal ne porte aucune personne pour ces lignes : c'est le planificateur et 
 """
 
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import Callable
@@ -564,3 +565,20 @@ async def envoyer_les_dues(
                 await session.rollback()
                 logger.exception("Envoi de la publication du cycle %s interrompu.", id_publications)
     return traitees
+
+
+async def boucle(
+    fabrique_sessions: async_sessionmaker[AsyncSession],
+    intervalle: float,
+    arret: asyncio.Event | None = None,
+) -> None:
+    """Appelle `envoyer_les_dues` jusqu'à ce que `arret` soit posé (arrêt du serveur)."""
+    arret = arret or asyncio.Event()
+    logger.info("Envoi automatique des publications activé (toutes les %s s).", intervalle)
+    while not arret.is_set():
+        try:
+            await envoyer_les_dues(fabrique_sessions, arret=arret)
+        except Exception:
+            logger.exception("Passage du répartiteur de publications en erreur.")
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(arret.wait(), timeout=intervalle)
