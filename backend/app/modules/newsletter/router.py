@@ -241,9 +241,10 @@ async def lister_envois(
     category_code: Annotated[str | None, Query(max_length=40)] = None,
     status_code: Annotated[str | None, Query(max_length=40)] = None,
     recherche: Annotated[str | None, Query(alias="search", max_length=120)] = None,
+    id_webinars: Annotated[int | None, Query(ge=1, le=2_147_483_647)] = None,
 ) -> Page[NewsletterSendRead]:
     return await service.lister_envois(
-        session, params, id_email_accounts, category_code, status_code, recherche
+        session, params, id_email_accounts, category_code, status_code, recherche, id_webinars
     )
 
 

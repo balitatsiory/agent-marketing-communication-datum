@@ -49,6 +49,15 @@
             }
           </button>
         }
+        @if (canSeeSends()) {
+          <button class="wd-tab" type="button" role="tab" [attr.aria-selected]="tab() === 'sends'" [class.is-on]="tab() === 'sends'" (click)="setTab('sends')">
+            <app-icon name="send" size="sm" />
+            Envois
+            @if (sendsTotal()) {
+              <span class="n">{{ sendsTotal() }}</span>
+            }
+          </button>
+        }
         <button class="wd-tab" type="button" role="tab" [attr.aria-selected]="tab() === 'publications'" [class.is-on]="tab() === 'publications'" (click)="setTab('publications')">
           <app-icon name="megaphone" size="sm" />
           Publications
@@ -487,6 +496,18 @@
         }
 
         <!-- ================= publications ================= -->
+        @if (tab() === 'sends') {
+          <app-webinar-sends
+            [webinarId]="fiche.id_webinars"
+            [sends]="sends()"
+            [total]="sendsTotal()"
+            [loading]="sendsLoading()"
+            [canSend]="canSend()"
+            [automaticSending]="automaticSending()"
+            (refresh)="actualiserEnvois()"
+          />
+        }
+
         @if (tab() === 'publications') {
           <div class="tab-anim pane">
             @if (!fiche.publication_links.length) {

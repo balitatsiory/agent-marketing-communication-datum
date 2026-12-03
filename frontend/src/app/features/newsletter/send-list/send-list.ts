@@ -26,6 +26,7 @@ import { NewsletterAudienceDto, WebinarDto, WebinarsApi } from '../../../core/ap
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
+import { sendStatusClass } from '../send-status';
 
 /** Sans valeur, le serveur retire la mention du message : rien ne bloque l'envoi. */
 const VARIABLES_FACULTATIVES: readonly string[] = ['duree'];
@@ -168,6 +169,8 @@ export class SendList implements OnInit {
   readonly webinaire = input<string>();
   /** `?avis=1` : préremplit le message de report ou d'annulation de ce webinaire. */
   readonly avis = input<string>();
+  /** `?detail=7` : ouvre la fiche de cet envoi. */
+  readonly detail = input<string>();
 
   private readonly webinarsApi = inject(WebinarsApi);
   protected readonly webinars = signal<readonly WebinarDto[]>([]);
@@ -338,6 +341,7 @@ export class SendList implements OnInit {
       this.error.set(toApiError(erreur).message);
     }
     await this.recharger();
+    if (this.detail()) await this.ouvrirParId(Number(this.detail()));
     const demande = this.webinaire();
     if (demande && this.canSend() && this.canReadAudience()) {
       this.ouvrirComposer();
@@ -448,11 +452,15 @@ export class SendList implements OnInit {
   // Détail d'un envoi
   // -------------------------------------------------------------------------
 
-  protected async ouvrir(envoi: NewsletterSendDto): Promise<void> {
+  protected ouvrir(envoi: NewsletterSendDto): Promise<void> {
+    return this.ouvrirParId(envoi.id_newsletter_sends);
+  }
+
+  private async ouvrirParId(idEnvoi: number): Promise<void> {
     this.error.set(null);
     const vue = ++this.view;
     try {
-      const fiche = await this.api.send(envoi.id_newsletter_sends);
+      const fiche = await this.api.send(idEnvoi);
       if (vue === this.view) this.opened.set(fiche);
     } catch (erreur) {
       this.error.set(toApiError(erreur).message);
@@ -677,21 +685,7 @@ export class SendList implements OnInit {
   // Affichage
   // -------------------------------------------------------------------------
 
-  protected statutModifier(code: string): string {
-    switch (code) {
-      case 'sent':
-        return 'status-published';
-      case 'scheduled':
-        return 'status-scheduled';
-      case 'in_progress':
-        return 'status-review';
-      case 'failed':
-      case 'partial':
-        return 'status-failed';
-      default:
-        return 'status-draft';
-    }
-  }
+  protected readonly statutModifier = sendStatusClass;
 
   /** Vrai quand l'envoi a réellement été tenté : sinon ni remis ni rejets. */
   protected tente(envoi: NewsletterSendDto): boolean {

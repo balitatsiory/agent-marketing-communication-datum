@@ -210,6 +210,7 @@ export interface SendQuery extends PageQuery {
   readonly category_code?: string | null;
   readonly status_code?: string | null;
   readonly search?: string | null;
+  readonly id_webinars?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -352,6 +353,7 @@ export class NewsletterApi {
     if (query.category_code) params = params.set('category_code', query.category_code);
     if (query.status_code) params = params.set('status_code', query.status_code);
     if (query.search) params = params.set('search', query.search);
+    if (query.id_webinars) params = params.set('id_webinars', String(query.id_webinars));
     return firstValueFrom(this.http.get<Page<NewsletterSendDto>>(`${this.base}/sends`, { params }));
   }
 

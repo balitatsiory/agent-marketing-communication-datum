@@ -547,3 +547,30 @@ async def test_la_liste_suit_la_version_affichee(client: AsyncClient, bureau: Bu
     assert modele not in await trouves(search="est confirmée")
     assert await trouves(status="publshed") == []
 
+
+async def test_la_liste_se_limite_aux_envois_d_un_webinaire(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    premier = await webinaire(client, bureau, timedelta(days=3))
+    second = await webinaire(client, bureau, timedelta(days=4))
+    demain = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    for fiche in (premier, second):
+        reponse = await envoyer(
+            client, bureau, id_webinars=fiche["id_webinars"], scheduled_at=demain
+        )
+        assert reponse.status_code == 201, reponse.text
+    # Un envoi sans webinaire ne se rattache à aucune fiche.
+    with patch(SMTP, smtp()):
+        assert (await envoyer(client, bureau)).status_code == 201
+
+    liste = (
+        await client.get(
+            f"{NL}/sends", headers=bureau.entetes, params={"id_webinars": premier["id_webinars"]}
+        )
+    ).json()
+
+    assert liste["total"] == 1
+    assert [e["id_webinars"] for e in liste["items"]] == [premier["id_webinars"]]
+    assert liste["items"][0]["status_code"] == "scheduled"
+    assert (await client.get(f"{NL}/sends", headers=bureau.entetes)).json()["total"] == 3
+
