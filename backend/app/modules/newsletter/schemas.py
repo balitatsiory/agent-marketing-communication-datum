@@ -77,6 +77,9 @@ class MailTemplateRead(BaseModel):
     preheader: str | None
     body_html: str
     variables: list[str]
+    uses_first_name: bool = Field(
+        default=False, description="La version qui partirait s'adresse à chacun par son prénom."
+    )
     variables_to_fill: list[str] = Field(
         default_factory=list,
         description=(
@@ -203,6 +206,7 @@ class NewsletterSendRecipientRead(BaseModel):
     attempts: int = 0
     is_rejected: bool = False
     retry_after: datetime | None = None
+    sending_until: datetime | None = Field(default=None, description="Départ en cours.")
 
 
 class NewsletterSendRead(BaseModel):

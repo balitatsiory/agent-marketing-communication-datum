@@ -474,7 +474,8 @@ class PublicRegistrationCreate(RegistrationCreate):
     # Champ leurre, invisible dans le formulaire : seul un robot le remplit.
     website: str | None = Field(default=None, max_length=200)
     resubscribe: bool = Field(
-        default=False, description="Réactive les e-mails d'une adresse désabonnée (D23)."
+        default=False,
+        description="Demande un lien de réabonnement, envoyé à l'adresse (D23).",
     )
 
 

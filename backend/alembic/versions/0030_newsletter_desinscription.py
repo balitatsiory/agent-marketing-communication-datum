@@ -49,6 +49,11 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             comment="Reabonnement demande (UTC). Vide : l'adresse est desabonnee.",
         ),
+        sa.Column(
+            "resubscribe_requested_at",
+            sa.DateTime(timezone=True),
+            comment="Dernier lien de reabonnement envoye (UTC).",
+        ),
         sa.UniqueConstraint(
             "email_fingerprint", name=op.f("uq_newsletter_unsubscriptions_empreinte")
         ),

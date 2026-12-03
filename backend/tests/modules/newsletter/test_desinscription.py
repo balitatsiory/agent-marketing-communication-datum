@@ -8,7 +8,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.newsletter import desinscription
+from app.modules.newsletter import desinscription, envois
 from app.modules.newsletter.constants import MANAGE_MAIL_TEMPLATES, SEND_NEWSLETTERS
 from app.modules.newsletter.models import NewsletterUnsubscription
 from tests.conftest import entete
@@ -100,5 +100,31 @@ async def test_un_jeton_falsifie_est_refuse(client: AsyncClient) -> None:
     bon = desinscription.jeton("aina@exemple.fr")
     autre = desinscription.jeton("bao@exemple.fr")
     melange = bon.split(".")[0] + "." + autre.split(".")[1]
-    for mauvais in (melange, bon.split(".")[0], "abc.def"):
+    for mauvais in (melange, bon.split(".")[0], "abc.def", "abc.é", bon.upper()):
         assert (await client.get(f"{PUBLIC}/{mauvais}")).status_code == 404, mauvais
+
+
+async def test_le_formulaire_ne_reabonne_pas_sans_le_titulaire_de_l_adresse(
+    client: AsyncClient,
+    session: AsyncSession,
+    expediteur: tuple[dict[str, str], int, int],
+) -> None:
+    """Quiconque connaît une adresse peut remplir le formulaire : il ne réabonne rien."""
+    adresse = "aina@exemple.fr"
+    jeton = desinscription.jeton(adresse)
+    await client.post(f"{PUBLIC}/{jeton}")
+
+    faux = AsyncMock(side_effect=lambda _, messages: [ACCEPTE] * len(messages))
+    with patch("app.modules.email_accounts.smtp_client.send_messages", new=faux):
+        await envois.envoyer_lien_de_reabonnement(session, adresse)
+        await envois.envoyer_lien_de_reabonnement(session, adresse)  # pas deux dans l'heure
+        await envois.envoyer_lien_de_reabonnement(session, "jamais.desabonnee@exemple.fr")
+    assert faux.await_count == 1
+    [message] = faux.await_args.args[1]
+    assert message["To"].addresses[0].addr_spec == adresse
+    assert desinscription.lien(adresse) in message.get_body(("html",)).get_content()
+    # Toujours désabonnée tant que le lien n'a pas servi.
+    assert (await client.get(f"{PUBLIC}/{jeton}")).json() == {"is_unsubscribed": True}
+    await client.post(f"{PUBLIC}/{jeton}/resubscribe")
+    assert (await client.get(f"{PUBLIC}/{jeton}")).json() == {"is_unsubscribed": False}
+

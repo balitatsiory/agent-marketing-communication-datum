@@ -18,8 +18,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.pagination import Page, PageParams
@@ -35,6 +36,7 @@ from app.modules.newsletter.constants import (
     SEND_STATUS_PARTIAL,
     SEND_STATUS_SCHEDULED,
     SEND_STATUS_SENT,
+    TEMPLATE_STATUS_DRAFT,
     TEMPLATE_STATUS_PUBLISHED,
     VALEURS_EXEMPLE,
     VARIABLE_PRENOM,
@@ -138,24 +140,35 @@ class Version:
         return self.textes.get(langue or LANGUE_PAR_DEFAUT) or self.textes[LANGUE_PAR_DEFAUT]
 
 
-async def versions_de(session: AsyncSession, identifiants: list[int]) -> dict[int, list[Version]]:
-    """Les versions de ces modèles, de la première à la dernière."""
+async def versions_de(
+    session: AsyncSession, identifiants: list[int], utiles: bool = False
+) -> dict[int, list[Version]]:
+    """Les versions de ces modèles, de la première à la dernière.
+
+    Args:
+        utiles: seulement la dernière et celle en service, ce qu'affiche une liste. L'historique
+            complet ne se charge que pour qui le demande.
+    """
     if not identifiants:
         return {}
-    lignes = (
-        await session.execute(
-            select(MailTemplateVersion, MailTemplateVersionText, Language.code)
-            .join(
-                MailTemplateVersionText,
-                MailTemplateVersionText.id_mail_template_versions
-                == MailTemplateVersion.id_mail_template_versions,
-            )
-            .join(Language, Language.id_languages == MailTemplateVersionText.id_languages)
-            .where(MailTemplateVersion.id_mail_templates.in_(identifiants))
-            .order_by(MailTemplateVersion.version_number)
-            .execution_options(populate_existing=True)
+    requete = (
+        select(MailTemplateVersion, MailTemplateVersionText, Language.code)
+        .join(
+            MailTemplateVersionText,
+            MailTemplateVersionText.id_mail_template_versions
+            == MailTemplateVersion.id_mail_template_versions,
         )
-    ).all()
+        .join(Language, Language.id_languages == MailTemplateVersionText.id_languages)
+        .where(MailTemplateVersion.id_mail_templates.in_(identifiants))
+        .order_by(MailTemplateVersion.version_number)
+        .execution_options(populate_existing=True)
+    )
+    if utiles:
+        requete = requete.where(
+            MailTemplateVersion.is_in_service.is_(True)
+            | (MailTemplateVersion.version_number == _dernier_numero())
+        )
+    lignes = (await session.execute(requete)).all()
     par_version: dict[int, Version] = {}
     resultat: dict[int, list[Version]] = {}
     for ligne, texte, langue in lignes:
@@ -166,6 +179,17 @@ async def versions_de(session: AsyncSession, identifiants: list[int]) -> dict[in
             resultat.setdefault(ligne.id_mail_templates, []).append(version)
         version.textes[langue] = texte
     return resultat
+
+
+def _dernier_numero() -> Any:
+    """Le numéro de la dernière version du modèle de la ligne courante."""
+    autre = aliased(MailTemplateVersion)
+    return (
+        select(func.max(autre.version_number))
+        .where(autre.id_mail_templates == MailTemplateVersion.id_mail_templates)
+        .correlate(MailTemplateVersion)
+        .scalar_subquery()
+    )
 
 
 def en_service(versions: list[Version]) -> Version | None:
@@ -275,6 +299,12 @@ def _modele_to_read(
         body_html=texte.body_html,
         variables=renderer.variables_de(texte.subject, texte.body_html),
         variables_to_fill=variables_a_renseigner(reference.texte()),
+        uses_first_name=VARIABLE_PRENOM
+        in renderer.variables_de(
+            reference.texte().subject,
+            reference.texte().preheader or "",
+            reference.texte().body_html,
+        ),
         status="published" if service else "draft",
         version_label=f"v{reference.numero}",
         latest_version=derniere.numero,
@@ -343,7 +373,7 @@ async def _fiche_modele(
     modele, categorie, auteur = await charger_modele(session, id_mail_templates)
     await session.refresh(modele)
     usages = await _usages_par_modele(session)
-    versions = await versions_de(session, [id_mail_templates])
+    versions = await versions_de(session, [id_mail_templates], utiles=True)
     rappels = await _rappels_par_modele(session)
     return _modele_to_read(
         modele,
@@ -372,14 +402,30 @@ async def lister_modeles(
             MailTemplateVersion.id_mail_templates == MailTemplate.id_mail_templates,
             MailTemplateVersion.is_in_service.is_(True),
         )
-        conditions.append(en_service_existe if status == "published" else ~en_service_existe)
+        if status == TEMPLATE_STATUS_PUBLISHED:
+            conditions.append(en_service_existe)
+        elif status == TEMPLATE_STATUS_DRAFT:
+            conditions.append(~en_service_existe)
+        else:
+            conditions.append(false())
     if recherche:
         motif = f"%{recherche.strip().lower()}%"
-        objet = exists().where(
-            MailTemplateVersion.id_mail_templates == MailTemplate.id_mail_templates,
-            MailTemplateVersionText.id_mail_template_versions
-            == MailTemplateVersion.id_mail_template_versions,
-            func.lower(MailTemplateVersionText.subject).like(motif),
+        # Le sujet affiché dans la liste : dernière version, en français.
+        objet = exists(
+            select(MailTemplateVersion.id_mail_template_versions)
+            .join(
+                MailTemplateVersionText,
+                MailTemplateVersionText.id_mail_template_versions
+                == MailTemplateVersion.id_mail_template_versions,
+            )
+            .join(Language, Language.id_languages == MailTemplateVersionText.id_languages)
+            .where(
+                MailTemplateVersion.id_mail_templates == MailTemplate.id_mail_templates,
+                MailTemplateVersion.version_number == _dernier_numero(),
+                Language.code == LANGUE_PAR_DEFAUT,
+                func.lower(MailTemplateVersionText.subject).like(motif),
+            )
+            .correlate(MailTemplate)
         )
         conditions.append(func.lower(MailTemplate.name).like(motif) | objet)
 
@@ -406,7 +452,9 @@ async def lister_modeles(
         )
     ).all()
     usages = await _usages_par_modele(session)
-    versions = await versions_de(session, [m.id_mail_templates for m, _, _ in lignes])
+    versions = await versions_de(
+        session, [m.id_mail_templates for m, _, _ in lignes], utiles=True
+    )
     rappels = await _rappels_par_modele(session)
     items = [
         _modele_to_read(
@@ -438,10 +486,11 @@ async def _refuser_nom_pris(session: AsyncSession, nom: str, sauf: int | None = 
         raise ConflictError(f"Un modèle porte déjà le nom « {nom} ».")
 
 
-async def _langues(session: AsyncSession) -> dict[str, int]:
-    lignes = await session.execute(
-        select(Language.code, Language.id_languages).where(Language.is_enabled.is_(True))
-    )
+async def _langues(session: AsyncSession, toutes: bool = False) -> dict[str, int]:
+    requete = select(Language.code, Language.id_languages)
+    if not toutes:
+        requete = requete.where(Language.is_enabled.is_(True))
+    lignes = await session.execute(requete)
     return dict(lignes.all())
 
 
@@ -463,7 +512,8 @@ async def _ajouter_version(
     )
     session.add(version)
     await session.flush()
-    langues = await _langues(session)
+    # Toutes les langues : une langue désactivée garde ses textes d'une version à l'autre.
+    langues = await _langues(session, toutes=True)
     for code, (objet, preheader, corps) in textes.items():
         session.add(
             MailTemplateVersionText(
@@ -476,6 +526,15 @@ async def _ajouter_version(
         )
     await session.flush()
     return version
+
+
+async def _verrouiller_modele(session: AsyncSession, id_mail_templates: int) -> None:
+    """Une écriture à la fois par modèle : numéros de version et mise en service."""
+    await session.execute(
+        select(MailTemplate.id_mail_templates)
+        .where(MailTemplate.id_mail_templates == id_mail_templates)
+        .with_for_update(key_share=True)
+    )
 
 
 async def _mettre_en_service(
@@ -538,6 +597,7 @@ async def modifier_modele(
     mise en service. `status` « published » met la dernière version en service, « draft » n'en
     laisse aucune.
     """
+    await _verrouiller_modele(session, id_mail_templates)
     modele, categorie, _ = await charger_modele(session, id_mail_templates)
     champs = donnees.model_dump(exclude_unset=True)
     langue = donnees.language_code
@@ -598,6 +658,7 @@ async def activer_version(
     session: AsyncSession, id_mail_templates: int, numero: int, par: User
 ) -> MailTemplateRead:
     """Met une version en service, la dernière ou une plus ancienne."""
+    await _verrouiller_modele(session, id_mail_templates)
     modele, _, _ = await charger_modele(session, id_mail_templates)
     versions = (await versions_de(session, [id_mail_templates]))[id_mail_templates]
     if numero not in [v.numero for v in versions]:
@@ -906,7 +967,37 @@ async def lister_envois(
     return Page.build(items, int(total), params)
 
 
+async def _empreinte_envoi(session: AsyncSession, id_newsletter_sends: int) -> Any:
+    return (
+        await session.execute(
+            select(
+                NewsletterSend.id_newsletter_send_statuses,
+                NewsletterSend.updated_at,
+                func.count(NewsletterSendHistory.id_history_newsletter_sends),
+            )
+            .outerjoin(
+                NewsletterSendHistory,
+                NewsletterSendHistory.id_newsletter_sends == NewsletterSend.id_newsletter_sends,
+            )
+            .where(NewsletterSend.id_newsletter_sends == id_newsletter_sends)
+            .group_by(NewsletterSend.id_newsletter_sends)
+        )
+    ).first()
+
+
 async def obtenir_envoi(
+    session: AsyncSession, id_newsletter_sends: int
+) -> NewsletterSendDetailRead:
+    """La fiche d'un envoi, relue si le serveur l'a changée pendant la lecture."""
+    for _ in range(3):
+        avant = await _empreinte_envoi(session, id_newsletter_sends)
+        fiche = await _lire_envoi(session, id_newsletter_sends)
+        if await _empreinte_envoi(session, id_newsletter_sends) == avant:
+            break
+    return fiche
+
+
+async def _lire_envoi(
     session: AsyncSession, id_newsletter_sends: int
 ) -> NewsletterSendDetailRead:
     """Un envoi et le sort de chacun de ses destinataires."""
@@ -915,6 +1006,7 @@ async def obtenir_envoi(
             _jointures(select(NewsletterSend, MailCategory, NewsletterSendStatus, User))
             .outerjoin(User, User.id_users == NewsletterSend.id_users_created_by)
             .where(NewsletterSend.id_newsletter_sends == id_newsletter_sends)
+            .execution_options(populate_existing=True)
         )
     ).first()
     if ligne is None:
@@ -948,7 +1040,13 @@ async def obtenir_envoi(
         .where(NewsletterSendHistory.id_newsletter_sends == id_newsletter_sends)
         .order_by(NewsletterSendHistory.id_history_newsletter_sends)
     )
-    en_echec = any(r.sent_at and not r.is_delivered for r in lignes_destinataires)
+    maintenant = datetime.now(UTC)
+    en_echec = any(
+        r.sent_at
+        and not r.is_delivered
+        and not (r.sending_until and r.sending_until > maintenant)
+        for r in lignes_destinataires
+    )
     return NewsletterSendDetailRead(
         **fiche.model_dump(),
         recipients=lignes_destinataires,

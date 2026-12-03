@@ -489,6 +489,10 @@ class NewsletterSendRecipient(Base):
     retry_after: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="Prochain essai automatique (UTC)."
     )
+    sending_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        comment="Depart en cours : aucun autre envoi de ce message avant cette date.",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), comment="Date de creation (UTC)."
     )
@@ -515,6 +519,9 @@ class NewsletterUnsubscription(Base):
     resubscribed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         comment="Reabonnement demande (UTC). Vide : l'adresse est desabonnee.",
+    )
+    resubscribe_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Dernier lien de reabonnement envoye (UTC)."
     )
 
 

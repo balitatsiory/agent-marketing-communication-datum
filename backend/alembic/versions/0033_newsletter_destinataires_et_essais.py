@@ -56,6 +56,14 @@ def upgrade() -> None:
             "retry_after", sa.DateTime(timezone=True), comment="Prochain essai automatique (UTC)."
         ),
     )
+    op.add_column(
+        TABLE,
+        sa.Column(
+            "sending_until",
+            sa.DateTime(timezone=True),
+            comment="Depart en cours : aucun autre envoi de ce message avant cette date.",
+        ),
+    )
     op.create_foreign_key(
         op.f("fk_newsletter_send_recipients_registration"),
         TABLE,
@@ -71,5 +79,12 @@ def downgrade() -> None:
     op.drop_constraint(
         op.f("fk_newsletter_send_recipients_registration"), TABLE, type_="foreignkey"
     )
-    for colonne in ("retry_after", "is_rejected", "attempts", "id_webinar_registrations"):
+    colonnes = (
+        "sending_until",
+        "retry_after",
+        "is_rejected",
+        "attempts",
+        "id_webinar_registrations",
+    )
+    for colonne in colonnes:
         op.drop_column(TABLE, colonne)

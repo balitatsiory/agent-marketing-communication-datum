@@ -8,7 +8,7 @@ import contextlib
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
@@ -39,6 +39,9 @@ from app.modules.webinars.models import Webinar, WebinarRegistration, WebinarSta
 from app.modules.zoom_accounts.zoom_client import ZoomClient, get_zoom_client
 
 logger = logging.getLogger(__name__)
+
+# Espace des verrous consultatifs de ce module.
+_VERROU_CONFIRMATION = 7301
 
 
 def _utc(quand: datetime) -> datetime:
@@ -379,12 +382,19 @@ async def _ajouter_a_la_confirmation(
     adresse = inscription.email.lower()
     if await desinscription.desabonnees(session, [adresse]):
         return
+    # Deux inscriptions simultanées : l'une attend que l'autre ait validé le lot.
+    await session.execute(
+        select(func.pg_advisory_xact_lock(_VERROU_CONFIRMATION, webinaire.id_webinars))
+    )
     lot = (
         await session.execute(
-            select(NewsletterSend).where(
+            select(NewsletterSend)
+            .where(
                 NewsletterSend.id_webinars == webinaire.id_webinars,
                 NewsletterSend.is_registration_confirmation.is_(True),
             )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if lot is None:
@@ -429,5 +439,10 @@ async def _ajouter_a_la_confirmation(
     )
     await session.flush()
     await envois.poser_statut(session, lot, SEND_STATUS_IN_PROGRESS)
-    lot.recipient_count += 1
+    # Compté sur les lignes, jamais incrémenté.
+    lot.recipient_count = await session.scalar(  # type: ignore[assignment]
+        select(func.count())
+        .select_from(NewsletterSendRecipient)
+        .where(NewsletterSendRecipient.id_newsletter_sends == lot.id_newsletter_sends)
+    )
     await session.flush()

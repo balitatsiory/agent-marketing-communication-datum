@@ -33,6 +33,8 @@ export interface MailTemplateDto {
   readonly variables: readonly string[];
   /** Variables à renseigner pour envoyer ce modèle (sans la coquille ni le prénom). */
   readonly variables_to_fill: readonly string[];
+  /** La version qui partirait salue chacun par son prénom. */
+  readonly uses_first_name: boolean;
   readonly status: MailTemplateStatus;
   readonly version_label: string;
   readonly latest_version: number;
@@ -99,6 +101,8 @@ export interface NewsletterRecipientDto {
   readonly attempts: number;
   readonly is_rejected: boolean;
   readonly retry_after: string | null;
+  /** Départ en cours chez le serveur d'envoi. */
+  readonly sending_until: string | null;
 }
 
 export interface NewsletterSendDto {

@@ -2,7 +2,7 @@
 
 3 décembre 2026. Branche `claude/newsletters`, partie de `main`.
 
-**État : écrit et testé. Rien n'est commité ni poussé. Votre base de développement n'a pas été touchée** (elle est à `0029`).
+**État : écrit, testé et proposé dans la PR 61, non fusionnée. Votre base de développement n'a pas été touchée** (elle est à `0029`).
 
 ## 1. Résumé
 
@@ -43,6 +43,9 @@
 alembic upgrade head
 ```
 
+**Avant d'activer les confirmations**, mettez à jour le modèle de confirmation **déjà installé** : il garde son texte
+(« deux heures avant ») tant qu'une nouvelle version n'est pas mise en service. Réglez aussi `PUBLIC_APP_URL`.
+
 Puis, pour essayer sans rien envoyer, dans `backend/.env` :
 
 ```
@@ -50,7 +53,8 @@ NEWSLETTER_SIMULATION=true
 NEWSLETTER_AUTOMATIC_SENDING=true
 ```
 
-Les messages sont écrits en `.eml` dans `backend/var/courriels`.
+Les messages sont écrits en `.eml` dans `var/courriels`, relatif au dossier d'où le serveur est lancé
+(`backend/var/courriels` s'il démarre depuis `backend/`) ; un chemin absolu est possible.
 
 Les retours arrière perdent les désinscriptions (`0030`), les textes autres que français et le journal (`0031`), les
 programmations et délais (`0032`), les essais (`0033`).
@@ -64,19 +68,40 @@ programmations et délais (`0032`), les essais (`0033`).
 | Rappel annulé à la main | Il n'est pas recréé, sauf si la séance change de date |
 | Interruption pendant un envoi | Le destinataire est marqué « résultat inconnu » et ne repart que par « Relancer » |
 | Confirmation et envoi désactivé | Aucune confirmation n'est mise en attente : rien ne partira en retard à l'activation |
-| Réabonnement par le formulaire | Quelqu'un pourrait réabonner l'adresse d'autrui en l'inscrivant ; accepté avec D23, à revoir si gênant |
+| Réabonnement par le formulaire | La case envoie un lien à l'adresse (un par heure au plus) ; seul ce lien réabonne |
 
 ## 7. Vérifications
 
 | Contrôle | Résultat |
 |---|---|
-| Tests du serveur (suite complète) | 582 réussis, 2 échecs connus dans `tests/test_config.py` (votre `.env`) ; newsletters et webinaires relancés après les dernières retouches : 117 réussis |
+| Tests du serveur (suite complète, après la relecture) | 587 réussis, 2 échecs connus dans `tests/test_config.py` (votre `.env`) |
 | Migrations | Montées et descendues sur une **copie** de votre base : les 5 modèles gardent le même contenu |
 | Style et types | `ruff` et `mypy` sans erreur sur les fichiers touchés |
 | Frontend | Compilation de production et 17 tests réussis |
 | À l'écran (base jetable, simulation) | Rappel réglé, webinaire, inscription, confirmation écrite en fichier après relance, désinscription, nouvelle version hors service ; aucune erreur dans la console |
 
-## 8. Pas fait
+## 8. Relecture de la PR 61 (CodeRabbit)
+
+24 remarques, toutes vérifiées dans le code.
+
+| Sujet | Correction |
+|---|---|
+| Relance pendant un départ : doublon possible | Chaque départ est marqué pour 15 minutes ; la relance le laisse |
+| Résultat tardif qui effaçait une annulation | Statut relu sous verrou après le transport ; une annulation reste |
+| Réabonnement sans preuve | Lien envoyé à l'adresse |
+| Langue désactivée bloquant les modifications | Ses textes sont repris d'une version à l'autre |
+| Confirmations simultanées : perte ou mauvais compte | Une préparation à la fois par webinaire ; nombre compté sur les lignes |
+| Versions et mise en service simultanées | Verrou sur le modèle |
+| Liste, recherche, statut, prénom, jeton, fiche d'envoi | Corrigés (liste : dernière version et version en service seulement) |
+| Écrans : langue, délais, fiche refermée | Corrigés |
+| Retour arrière `0031` | La liste des variables est reconstituée |
+| Clé `TOKEN_ENCRYPTION_KEY` | Règle écrite dans `.env.example` : ne pas la changer sans plan |
+| Documentation | Mise à jour |
+
+La colonne `resubscribe_requested_at` (`0030`) et `sending_until` (`0033`) ont été ajoutées à ces migrations, non encore
+appliquées à votre base.
+
+## 9. Pas fait
 
 - Aucun message réellement envoyé par IONOS, aucun essai avec Zoom.
 - Le rappel déclenché à son heure n'a été vérifié que par les tests, pas à l'écran jusqu'au fichier.

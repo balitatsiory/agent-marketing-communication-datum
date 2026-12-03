@@ -702,7 +702,7 @@ Suivi de la conception sans nouvelle décision : une version ne se modifie pas (
 par modèle ; les variables se déduisent du texte ; le statut d'un envoi se calcule depuis ses destinataires.
 
 À fournir : **une adresse publique de l'application** (le lien de désinscription d'un e-mail ne peut pas viser votre poste ;
-aucun réglage n'existe encore) et **la limite d'envoi horaire du compte IONOS**.
+le réglage `PUBLIC_APP_URL` vaut `http://localhost:4200` par défaut) et **la limite d'envoi horaire du compte IONOS**.
 
 ### 6.1 Corrections
 

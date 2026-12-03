@@ -462,8 +462,9 @@ async def register_from_public_page(
 
     email = str(donnees.email).lower()
     if donnees.resubscribe:
-        # Demande explicite (D23) : la réponse reste la même dans tous les cas.
-        await desinscription.reabonner(session, desinscription.empreinte(email))
+        # Demande explicite (D23). Le formulaire est public : le réabonnement n'a lieu que
+        # par le lien envoyé à l'adresse. La réponse reste la même dans tous les cas.
+        await envois.envoyer_lien_de_reabonnement(session, email)
     if await _trouver(session, webinaire.id_webinars, email) is None:
         inscription = WebinarRegistration(
             id_webinars=webinaire.id_webinars,

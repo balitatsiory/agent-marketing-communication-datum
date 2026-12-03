@@ -13,9 +13,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.errors import ConflictError
 from app.modules.newsletter import automatisation, envois
 from app.modules.newsletter.constants import MANAGE_MAIL_TEMPLATES, SEND_NEWSLETTERS
 from app.modules.newsletter.models import NewsletterSend, NewsletterSendRecipient
+from app.modules.users.models import User
 from app.modules.webinars.models import Webinar, WebinarRegistration
 from tests.conftest import entete
 from tests.modules.newsletter.test_newsletter import (
@@ -444,3 +446,97 @@ async def test_zoom_confirme_ou_non(session: AsyncSession) -> None:
     # Inscription refusée par Zoom : Zoom n'enverra rien.
     inscrit.external_zoom_registrant_id = None
     assert not automatisation.zoom_confirme(fiche, inscrit)
+
+
+# --- remarques de relecture (PR 61) -----------------------------------------
+
+
+async def _utilisateur(session: AsyncSession) -> User:
+    return (await session.execute(select(User).order_by(User.id_users.desc()))).scalars().first()
+
+
+async def test_une_relance_pendant_le_depart_ne_double_rien(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    quand = datetime.now(UTC) + timedelta(hours=1)
+    prevu = await envoyer(client, bureau, scheduled_at=quand.isoformat())
+    identifiant = prevu.json()["id_newsletter_sends"]
+    par = await _utilisateur(session)
+    refus: list[str] = []
+
+    async def serveur(_: Any, messages: list[Any]) -> list[Any]:
+        # Pendant que le serveur d'envoi travaille, quelqu'un clique « Relancer ».
+        try:
+            await envois.relancer(session, identifiant, par)
+        except ConflictError as erreur:
+            refus.append(erreur.message)
+        return [ACCEPTE] * len(messages)
+
+    with patch(SMTP, new=(faux := AsyncMock(side_effect=serveur))):
+        await envois.traiter(session, identifiant, quand + timedelta(minutes=1))
+    assert faux.await_count == 1
+    assert refus and "en cours" in refus[0]
+
+
+async def test_un_resultat_tardif_ne_defait_pas_l_annulation(
+    client: AsyncClient,
+    session: AsyncSession,
+    bureau: Bureau,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "NEWSLETTER_AUTOMATIC_SENDING", True)
+    quand = datetime.now(UTC) + timedelta(hours=1)
+    prevu = await envoyer(client, bureau, scheduled_at=quand.isoformat())
+    identifiant = prevu.json()["id_newsletter_sends"]
+    par = await _utilisateur(session)
+
+    async def serveur(_: Any, messages: list[Any]) -> list[Any]:
+        await envois.annuler(session, identifiant, par, "Trop tard")
+        return [REFUSE] * len(messages)
+
+    with patch(SMTP, new=(faux := AsyncMock(side_effect=serveur))):
+        await envois.traiter(session, identifiant, quand + timedelta(minutes=1))
+        await automatisation.traiter_les_dus(session, quand + timedelta(hours=3))
+    assert faux.await_count == 1
+    fiche = await statut(client, bureau, identifiant)
+    assert fiche["status_code"] == "cancelled"
+    assert fiche["recipients"][0]["retry_after"] is None
+    assert fiche["recipients"][0]["sending_until"] is None
+
+
+async def test_une_langue_desactivee_n_empeche_pas_de_modifier_le_francais(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    adresse = f"{NL}/mail-templates/{bureau.modeles['registration_confirmation']}"
+    await client.patch(
+        adresse,
+        headers=bureau.entetes,
+        json={"language_code": "en", "subject": "Registered", "body_html": "<p>Hi</p>"},
+    )
+    await session.execute(text("UPDATE languages SET is_enabled = false WHERE code = 'en'"))
+    modifie = await client.patch(adresse, headers=bureau.entetes, json={"subject": "Bonjour"})
+    assert modifie.status_code == 200, modifie.text
+    assert modifie.json()["languages"] == ["en", "fr"]
+
+
+async def test_la_liste_suit_la_version_affichee(client: AsyncClient, bureau: Bureau) -> None:
+    modele = bureau.modeles["registration_confirmation"]
+    adresse = f"{NL}/mail-templates"
+    avant = (await client.get(f"{adresse}/{modele}", headers=bureau.entetes)).json()
+    assert avant["uses_first_name"] is True
+    apres = await client.patch(
+        f"{adresse}/{modele}",
+        headers=bureau.entetes,
+        json={"subject": "Objet tout neuf", "body_html": "<p>Sans prénom</p>"},
+    )
+    # La version en service salue encore par le prénom, pas le brouillon.
+    assert apres.json()["uses_first_name"] is True
+
+    async def trouves(**parametres: str) -> list[int]:
+        reponse = await client.get(adresse, headers=bureau.entetes, params=parametres)
+        return [m["id_mail_templates"] for m in reponse.json()["items"]]
+
+    assert modele in await trouves(search="tout neuf")
+    assert modele not in await trouves(search="est confirmée")
+    assert await trouves(status="publshed") == []
+

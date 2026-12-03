@@ -92,6 +92,7 @@ export class TemplateLibrary {
   protected readonly canManage = computed(() => this.session.has('manage_mail_templates'));
   /** Saisie des délais de rappel, en minutes, séparés par des virgules. */
   protected readonly reminders = signal('');
+  private languageRequest = 0;
 
   protected readonly selected = computed(() => {
     const id = this.selectedId();
@@ -181,6 +182,8 @@ export class TemplateLibrary {
     this.selectedId.set(id);
     this.versions.set([]);
     this.preview.set(null);
+    // Avant tout chargement : jamais les délais du modèle précédent sous le nouveau.
+    this.reminders.set((this.selected()?.reminder_minutes ?? []).join(', '));
     await this.chargerDetail(id);
   }
 
@@ -231,6 +234,7 @@ export class TemplateLibrary {
 
   protected ouvrirCreation(): void {
     if (this.busy()) return;
+    this.languageRequest += 1;
     this.editing.set(null);
     this.draft.set({
       category_code: this.categoryFilter() ?? this.categories()[0]?.code ?? '',
@@ -247,6 +251,7 @@ export class TemplateLibrary {
 
   protected ouvrirModification(modele: MailTemplateDto): void {
     if (this.busy()) return;
+    this.languageRequest += 1;
     this.editing.set(modele.id_mail_templates);
     this.draft.set({
       category_code: modele.category_code,
@@ -268,9 +273,12 @@ export class TemplateLibrary {
   protected async choisirLangue(code: string): Promise<void> {
     const id = this.editing();
     if (id === null) return;
+    // Seule la réponse à la dernière demande du formulaire ouvert compte.
+    const numero = ++this.languageRequest;
     this.error.set(null);
     try {
       const texte = await this.api.template(id, code);
+      if (numero !== this.languageRequest || this.editing() !== id) return;
       this.draft.update((brouillon) =>
         brouillon === null
           ? brouillon
@@ -283,7 +291,7 @@ export class TemplateLibrary {
             },
       );
     } catch (erreur) {
-      this.error.set(toApiError(erreur).message);
+      if (numero === this.languageRequest) this.error.set(toApiError(erreur).message);
     }
   }
 
@@ -295,6 +303,7 @@ export class TemplateLibrary {
 
   protected fermerFormulaire(): void {
     if (this.busy()) return;
+    this.languageRequest += 1;
     this.draft.set(null);
     this.editing.set(null);
   }
@@ -374,10 +383,20 @@ export class TemplateLibrary {
   }
 
   protected enregistrerRappels(modele: MailTemplateDto): Promise<void> {
-    const minutes = this.reminders()
+    const saisies = this.reminders()
       .split(/[,; ]+/)
-      .map(Number)
-      .filter((valeur) => Number.isInteger(valeur) && valeur > 0 && valeur <= 43200);
+      .filter((valeur) => valeur !== '');
+    const refusees = saisies.filter(
+      (valeur) => !/^\d+$/.test(valeur) || Number(valeur) < 1 || Number(valeur) > 43200,
+    );
+    if (refusees.length) {
+      // Rien n'est enregistré : filtrer en silence désactiverait un rappel.
+      this.error.set(
+        `Délai non valide : ${refusees.join(', ')}. Saisissez des minutes entre 1 et 43200.`,
+      );
+      return Promise.resolve();
+    }
+    const minutes = saisies.map(Number);
     return this.ecrire(() => this.api.setReminders(modele.id_mail_templates, minutes));
   }
 

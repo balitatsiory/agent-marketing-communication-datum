@@ -64,7 +64,7 @@
           </label>
           <label class="check">
             <input type="checkbox" [checked]="resubscribe()" (change)="resubscribe.set($any($event.target).checked)" />
-            Je m’étais désabonné : je souhaite recevoir à nouveau vos e-mails.
+            Je m’étais désabonné : envoyez-moi un lien pour recevoir à nouveau vos e-mails.
           </label>
           @if (error(); as texte) {
             <p class="failure" role="alert">{{ texte }}</p>

@@ -16,6 +16,8 @@ Révision : 0031
 Révision précédente : 0030
 """
 
+import json
+import re
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -258,6 +260,24 @@ def upgrade() -> None:
     )
 
 
+def _reconstituer_les_variables() -> None:
+    """`variables_json` : les « {{nom}} » de l'objet puis du corps, sans doublon."""
+    motif = re.compile(r"\{\{\s*([a-z0-9_]+)\s*\}\}")
+    connexion = op.get_bind()
+    lignes = connexion.execute(
+        sa.text("SELECT id_mail_templates, subject, body_html FROM mail_templates")
+    ).all()
+    for identifiant, objet, corps in lignes:
+        noms = list(dict.fromkeys(motif.findall(objet or "") + motif.findall(corps or "")))
+        connexion.execute(
+            sa.text(
+                "UPDATE mail_templates SET variables_json = CAST(:v AS jsonb) "
+                "WHERE id_mail_templates = :i"
+            ),
+            {"v": json.dumps(noms), "i": identifiant},
+        )
+
+
 def downgrade() -> None:
     op.drop_table("history_newsletter_sends")
     codes = ", ".join(f"'{code}'" for code, _, _ in STATUTS)
@@ -312,6 +332,7 @@ def downgrade() -> None:
         """
     )
     op.drop_table("mail_template_version_texts")
+    _reconstituer_les_variables()
     for colonne in ("subject", "body_html"):
         op.alter_column("mail_templates", colonne, nullable=False)
     for colonne in ("label", "subject", "body_html"):

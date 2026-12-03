@@ -9,8 +9,9 @@ une URL.
 """
 
 import hmac
+import re
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -22,6 +23,9 @@ from app.core.security import fingerprint
 from app.modules.newsletter.models import NewsletterUnsubscription
 
 _LONGUEUR_SIGNATURE = 32
+_FORME_JETON = re.compile(rf"[0-9a-f]{{64}}\.[0-9a-f]{{{_LONGUEUR_SIGNATURE}}}")
+# Un même destinataire ne reçoit pas plus d'un lien de réabonnement par intervalle.
+_ENTRE_DEUX_LIENS = timedelta(hours=1)
 
 
 def empreinte(adresse: str) -> str:
@@ -49,7 +53,8 @@ def lire_jeton(recu: str) -> str:
         NotFoundError: jeton absent, tronqué ou falsifié.
     """
     valeur, _, signature = recu.partition(".")
-    if not valeur or not hmac.compare_digest(signature, _signature(valeur)):
+    # Format vérifié avant la comparaison, qui n'accepte que de l'ASCII.
+    if not _FORME_JETON.fullmatch(recu) or not hmac.compare_digest(signature, _signature(valeur)):
         raise NotFoundError("Ce lien de désinscription n'est pas valable.")
     return valeur
 
@@ -106,3 +111,28 @@ async def reabonner(session: AsyncSession, valeur_empreinte: str) -> None:
     if ligne is not None and ligne.resubscribed_at is None:
         ligne.resubscribed_at = datetime.now(UTC)
         await session.flush()
+
+
+async def noter_demande_de_reabonnement(session: AsyncSession, valeur_empreinte: str) -> bool:
+    """Vrai s'il faut envoyer un lien de réabonnement à cette adresse.
+
+    Seulement si elle est désabonnée, et pas deux fois dans l'heure : le formulaire est public.
+    Le réabonnement lui-même ne se fait que par ce lien, donc par le titulaire de l'adresse.
+    """
+    ligne = (
+        await session.execute(
+            select(NewsletterUnsubscription)
+            .where(NewsletterUnsubscription.email_fingerprint == valeur_empreinte)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if ligne is None or ligne.resubscribed_at is not None:
+        return False
+    maintenant = datetime.now(UTC)
+    precedente = ligne.resubscribe_requested_at
+    if precedente is not None and maintenant - precedente < _ENTRE_DEUX_LIENS:
+        return False
+    ligne.resubscribe_requested_at = maintenant
+    await session.flush()
+    return True

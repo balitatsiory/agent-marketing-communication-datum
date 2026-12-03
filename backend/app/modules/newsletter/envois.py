@@ -53,6 +53,8 @@ from app.modules.webinars.models import Webinar, WebinarRegistration, WebinarSta
 logger = logging.getLogger(__name__)
 
 RESULTAT_INCONNU = "Envoi interrompu : résultat inconnu."
+# Temps pendant lequel un départ est réputé en cours : au-delà, il est abandonné.
+DUREE_DU_DEPART = timedelta(minutes=15)
 
 
 @dataclass
@@ -396,6 +398,11 @@ async def _lignes(session: AsyncSession, id_newsletter_sends: int) -> list[Newsl
     )
 
 
+def en_depart(ligne: NewsletterSendRecipient, maintenant: datetime) -> bool:
+    """Le message est entre les mains du serveur d'envoi : ne pas le reprendre."""
+    return ligne.sending_until is not None and _utc(ligne.sending_until) > maintenant
+
+
 def condition_a_envoyer(maintenant: datetime):  # type: ignore[no-untyped-def]
     """Jamais parti, ou nouvel essai dont l'heure est venue."""
     return or_(
@@ -425,6 +432,9 @@ async def recalculer(session: AsyncSession, envoi: NewsletterSend, maintenant: d
         ouvert = bool(webinaire and webinaire.starts_at and _utc(webinaire.starts_at) > maintenant)
     attente = any(ligne.sent_at is None and not ligne.is_rejected for ligne in lignes)
     commentaire = None
+    # Une annulation est définitive : les résultats tardifs ne la remplacent pas.
+    if await code_statut(session, envoi) == SEND_STATUS_CANCELLED:
+        return
     if ouvert or attente:
         code = SEND_STATUS_IN_PROGRESS
     elif not lignes:
@@ -595,17 +605,29 @@ async def _traiter_un_paquet(
         ligne.attempts += 1
         ligne.retry_after = None
         ligne.error_message = RESULTAT_INCONNU
+        ligne.sending_until = datetime.now(UTC) + DUREE_DU_DEPART
     await poser_statut(session, envoi, SEND_STATUS_IN_PROGRESS)
     await session.commit()
 
-    resultats = (
-        await transport.envoyer(session, compte.id_email_accounts, messages) if messages else []
-    )
+    try:
+        resultats = (
+            await transport.envoyer(session, compte.id_email_accounts, messages) if messages else []
+        )
+    except Exception:
+        # La tentative est finie : le résultat reste inconnu, mais la relance redevient possible.
+        for ligne in partants:
+            ligne.sending_until = None
+        await session.commit()
+        raise
+    # Relu sous verrou : une annulation a pu être posée pendant le transport.
+    envoi = await _verrouiller(session, id_newsletter_sends)
+    annule = await code_statut(session, envoi) == SEND_STATUS_CANCELLED
     automatique = get_settings().NEWSLETTER_AUTOMATIC_SENDING
     for ligne, resultat in zip(partants, resultats, strict=True):
         ligne.is_delivered = resultat.ok
         ligne.error_message = None if resultat.ok else resultat.message
-        if not resultat.ok:
+        ligne.sending_until = None
+        if not resultat.ok and not annule:
             if ligne.attempts >= ESSAIS_MAX:
                 ligne.is_rejected = True
             elif automatique:
@@ -629,7 +651,7 @@ async def _traiter_un_paquet(
         sum(1 for r in resultats if r.ok),
         len(messages),
     )
-    return bool(reste)
+    return bool(reste) and not annule
 
 
 # ---------------------------------------------------------------------------
@@ -674,12 +696,17 @@ async def relancer(
     envoi = await _verrouiller(session, id_newsletter_sends)
     if await code_statut(session, envoi) == SEND_STATUS_CANCELLED:
         raise ConflictError("Un envoi annulé ne se relance pas.")
-    en_echec = [
+    maintenant = datetime.now(UTC)
+    non_remis = [
         ligne
         for ligne in await _lignes(session, id_newsletter_sends)
         if ligne.sent_at is not None and not ligne.is_delivered
     ]
+    # Un départ en cours n'est pas un échec : le renvoyer ferait un doublon.
+    en_echec = [ligne for ligne in non_remis if not en_depart(ligne, maintenant)]
     if not en_echec:
+        if non_remis:
+            raise ConflictError("L'envoi est en cours : attendez son résultat avant de relancer.")
         raise ConflictError("Aucun destinataire en échec.")
     for ligne in en_echec:
         ligne.sent_at = None
@@ -719,3 +746,43 @@ async def oublier_inscrit(
         if ligne.sent_at is None:
             ligne.is_rejected = True
     await session.flush()
+
+
+async def envoyer_lien_de_reabonnement(session: AsyncSession, adresse: str) -> None:
+    """Écrit au titulaire d'une adresse désabonnée qui demande à recevoir à nouveau.
+
+    Le réabonnement se fait sur la page du lien : seul qui lit cette boîte peut l'activer.
+    Un échec est journalisé, jamais montré : la réponse du formulaire reste la même.
+    """
+    empreinte_adresse = desinscription.empreinte(adresse)
+    if not await desinscription.noter_demande_de_reabonnement(session, empreinte_adresse):
+        return
+    compte = await comptes_envoi.trouver_compte_par_defaut(session)
+    if compte is None:
+        logger.warning("Lien de réabonnement non envoyé : aucun compte d'envoi actif.")
+        return
+    texte = MailTemplateVersionText(
+        subject="Confirmez votre réabonnement",
+        preheader="Un clic suffit pour recevoir à nouveau nos messages.",
+        body_html=(
+            '<tr><td class="px" style="padding:32px;font-family:Arial,sans-serif;font-size:15px;'
+            'line-height:24px;color:#44525A;">Une inscription a été faite avec votre adresse, '
+            "avec la demande de recevoir à nouveau nos messages. Si c'est vous, "
+            '<a href="{{lien_reabonnement}}">confirmez votre réabonnement</a>. Sinon, ignorez ce '
+            "message : rien ne change.</td></tr>"
+        ),
+    )
+    destinataire = Destinataire(adresse.strip().lower(), None)
+    valeurs = {
+        "lien_desinscription": desinscription.lien(destinataire.email),
+        "lien_reabonnement": desinscription.lien(destinataire.email),
+    }
+    try:
+        resultats = await transport.envoyer(
+            session, compte.id_email_accounts, [composer(compte, texte, valeurs, destinataire)]
+        )
+    except Exception:
+        logger.exception("Lien de réabonnement non envoyé.")
+        return
+    if not all(resultat.ok for resultat in resultats):
+        logger.warning("Lien de réabonnement refusé par le serveur d'envoi.")

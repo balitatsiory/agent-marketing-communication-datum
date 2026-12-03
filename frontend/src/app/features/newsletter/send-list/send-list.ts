@@ -156,6 +156,8 @@ export class SendList implements OnInit {
   protected readonly audienceCount = computed(() => this.audience()?.items.length ?? 0);
   protected readonly cancelling = signal(false);
   protected readonly cancelReason = signal('');
+  /** Change à chaque ouverture ou fermeture d'une fiche d'envoi. */
+  private view = 0;
 
   /* ---------- destinataires repris d'un webinaire ---------- */
 
@@ -203,7 +205,8 @@ export class SendList implements OnInit {
 
   /** Le message s'adresse-t-il à chacun par son prénom ? */
   protected readonly usesFirstName = computed(
-    () => this.selectedTemplate()?.variables.includes('prenom') ?? false,
+    // La version qui partirait, pas le brouillon en cours d'édition.
+    () => this.selectedTemplate()?.uses_first_name ?? false,
   );
 
   protected readonly unnamedRecipients = computed<readonly { email: string }[]>(() =>
@@ -415,14 +418,17 @@ export class SendList implements OnInit {
 
   protected async ouvrir(envoi: NewsletterSendDto): Promise<void> {
     this.error.set(null);
+    const vue = ++this.view;
     try {
-      this.opened.set(await this.api.send(envoi.id_newsletter_sends));
+      const fiche = await this.api.send(envoi.id_newsletter_sends);
+      if (vue === this.view) this.opened.set(fiche);
     } catch (erreur) {
       this.error.set(toApiError(erreur).message);
     }
   }
 
   protected fermer(): void {
+    this.view += 1;
     this.opened.set(null);
     this.cancelling.set(false);
     this.cancelReason.set('');
@@ -450,8 +456,11 @@ export class SendList implements OnInit {
     if (envoi === null || this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
+    const vue = this.view;
     try {
-      this.opened.set(await action(envoi.id_newsletter_sends));
+      const fiche = await action(envoi.id_newsletter_sends);
+      // Fermée ou remplacée entre-temps : la réponse ne la rouvre pas.
+      if (vue === this.view) this.opened.set(fiche);
       await this.recharger();
     } catch (erreur) {
       this.error.set(toApiError(erreur).message);
@@ -462,6 +471,9 @@ export class SendList implements OnInit {
 
   protected etatDestinataire(ligne: NewsletterSendDetailDto['recipients'][number]): string {
     if (ligne.is_delivered) return 'Accepté';
+    if (ligne.sending_until && new Date(ligne.sending_until).getTime() > Date.now()) {
+      return 'Envoi en cours';
+    }
     if (ligne.retry_after) return 'Nouvel essai prévu';
     if (!ligne.sent_at) return ligne.is_rejected ? 'Écarté' : 'En attente';
     return ligne.is_rejected ? 'Abandonné' : 'Refusé';
@@ -469,7 +481,9 @@ export class SendList implements OnInit {
 
   protected classeDestinataire(ligne: NewsletterSendDetailDto['recipients'][number]): string {
     if (ligne.is_delivered) return 'status-published';
-    return ligne.sent_at && !ligne.retry_after ? 'status-failed' : 'status-scheduled';
+    const enDepart =
+      !!ligne.sending_until && new Date(ligne.sending_until).getTime() > Date.now();
+    return ligne.sent_at && !ligne.retry_after && !enDepart ? 'status-failed' : 'status-scheduled';
   }
 
   protected majOption(champ: 'webinar_audience' | 'is_scheduled', valeur: boolean): void {
