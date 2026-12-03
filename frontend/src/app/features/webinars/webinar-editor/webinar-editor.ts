@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   OnInit,
   computed,
   inject,
@@ -31,6 +32,9 @@ import { VisualPicker } from '../visual-picker/visual-picker';
 import { longSchedule } from '../webinar-format';
 
 const DUREES = [30, 45, 60, 90] as const;
+/** Délai minimal (en minutes) avant le début d'un webinaire. */
+const MIN_WEBINAR_LEAD_MINUTES = 60;
+const MIN_WEBINAR_LEAD_MS = MIN_WEBINAR_LEAD_MINUTES * 60_000;
 /** Fuseaux affichés par Zoom ; l'heure saisie, elle, est toujours en GMT. */
 const FUSEAUX = [
   'UTC',
@@ -160,10 +164,44 @@ export class WebinarEditor implements OnInit {
     this.isEditing() ? 'Modifier' : 'Nouveau webinaire',
   ]);
 
+  private readonly now = signal(Date.now());
+
+  private readonly earliestUtcParts = computed(() => {
+    const earliestMs = Math.ceil((this.now() + MIN_WEBINAR_LEAD_MS) / 60_000) * 60_000;
+    const iso = new Date(earliestMs).toISOString();
+    return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+  });
+
+  protected readonly minDate = computed(() => this.earliestUtcParts().date);
+
+  protected readonly minTime = computed(() =>
+    this.date() === this.earliestUtcParts().date ? this.earliestUtcParts().time : null,
+  );
+
   protected readonly startsAt = computed(() => {
     if (!this.date() || !this.time()) return null;
     const instant = new Date(`${this.date()}T${this.time()}:00Z`);
     return Number.isNaN(instant.getTime()) ? null : instant;
+  });
+
+  private readonly scheduleTimingError = computed<string | null>(() => {
+    if (this.lockedByZoom()) return null;
+    const dateVal = this.date().trim();
+    const debut = this.startsAt();
+    const nowMs = this.now();
+    if (debut) {
+      if (debut.getTime() <= nowMs) {
+        return "La date et l'heure ne peuvent pas être dans le passé.";
+      }
+      if (debut.getTime() < nowMs + MIN_WEBINAR_LEAD_MS) {
+        return "L'heure du webinaire doit être au moins 1 heure après l'heure actuelle.";
+      }
+      return null;
+    }
+    if (dateVal && dateVal < this.minDate()) {
+      return 'La date ne peut pas être dans le passé.';
+    }
+    return null;
   });
 
   protected readonly localLabel = computed(() => {
@@ -186,6 +224,9 @@ export class WebinarEditor implements OnInit {
   protected readonly saveBlockers = computed<readonly string[]>(() => {
     const manque: string[] = [];
     if (!this.title().trim()) manque.push('un titre');
+    if (this.scheduleTimingError()) {
+      manque.push('une date et une heure à au moins 1 heure de maintenant');
+    }
     if (this.blockingPasscode()) manque.push('un code secret valide');
     return manque;
   });
@@ -205,8 +246,12 @@ export class WebinarEditor implements OnInit {
     if (!this.title().trim()) manque.push('un titre');
     if (!this.categories().size) manque.push('au moins une catégorie');
     const debut = this.startsAt();
+    const nowMs = this.now();
     if (!debut) manque.push('une date et une heure');
-    else if (debut.getTime() <= Date.now()) manque.push('une date dans le futur');
+    else if (debut.getTime() <= nowMs) manque.push('une date dans le futur');
+    else if (debut.getTime() < nowMs + MIN_WEBINAR_LEAD_MS) {
+      manque.push('une date à au moins 1 heure de maintenant');
+    }
     if (this.linkMode() === 'manual') {
       if (!/^https:\/\/\S+$/.test(this.joinUrl().trim())) {
         manque.push('un lien de visioconférence en https');
@@ -250,17 +295,15 @@ export class WebinarEditor implements OnInit {
   );
 
   protected readonly scheduleError = computed<string | null>(() => {
-    const debut = this.startsAt();
-    if (debut && debut.getTime() <= Date.now()) {
-      return "La date et l'heure doivent être dans le futur.";
-    }
+    const timingErr = this.scheduleTimingError();
+    if (timingErr) return timingErr;
     if ((this.date() !== '' && this.time() === '') || (this.date() === '' && this.time() !== '')) {
       if (this.showSaveValidation() || this.showValidation()) {
         return "Indiquez à la fois la date et l'heure.";
       }
       return null;
     }
-    if (!debut && this.isDraft() && this.showValidation()) {
+    if (!this.startsAt() && this.isDraft() && this.showValidation()) {
       return "Indiquez une date et une heure pour valider.";
     }
     return null;
@@ -315,6 +358,11 @@ export class WebinarEditor implements OnInit {
         external: 'Page existante',
       })[this.registrationMode()],
   );
+
+  constructor() {
+    const clock = setInterval(() => this.now.set(Date.now()), 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -400,6 +448,16 @@ export class WebinarEditor implements OnInit {
     } finally {
       this.creatingCategory.set(false);
     }
+  }
+
+  protected setDate(valeur: string): void {
+    this.now.set(Date.now());
+    this.date.set(valeur);
+  }
+
+  protected setTime(valeur: string): void {
+    this.now.set(Date.now());
+    this.time.set(valeur);
   }
 
   protected setDuration(valeur: string): void {
@@ -531,6 +589,7 @@ export class WebinarEditor implements OnInit {
 
   protected openSummary(): void {
     if (this.loading() || this.busy()) return;
+    this.now.set(Date.now());
     if (!this.canValidate()) {
       this.showValidation.set(true);
       this.scrollToFirstBlocker('validate');
@@ -545,12 +604,13 @@ export class WebinarEditor implements OnInit {
     if (!this.title().trim()) {
       targetId = 'sec-info';
     } else if (mode === 'save') {
-      if (this.blockingPasscode()) targetId = 'sec-visio';
+      if (this.scheduleTimingError()) targetId = 'sec-schedule';
+      else if (this.blockingPasscode()) targetId = 'sec-visio';
     } else {
       const debut = this.startsAt();
       if (!this.categories().size) {
         targetId = 'sec-categories';
-      } else if (!debut || debut.getTime() <= Date.now()) {
+      } else if (!debut || this.scheduleTimingError() !== null) {
         targetId = 'sec-schedule';
       } else if (
         (this.linkMode() === 'manual' && !/^https:\/\/\S+$/.test(this.joinUrl().trim())) ||
@@ -569,6 +629,7 @@ export class WebinarEditor implements OnInit {
 
   protected async save(): Promise<void> {
     if (this.loading() || this.busy()) return;
+    this.now.set(Date.now());
     if (!this.canSave()) {
       this.showSaveValidation.set(true);
       this.scrollToFirstBlocker('save');
@@ -598,6 +659,7 @@ export class WebinarEditor implements OnInit {
   }
 
   protected async validate(): Promise<void> {
+    this.now.set(Date.now());
     if (this.missing().length || this.needsZoomRight() || this.busy()) return;
     this.busy.set(true);
     this.error.set(null);

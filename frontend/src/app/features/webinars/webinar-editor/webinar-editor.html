@@ -185,11 +185,29 @@
         <div class="row">
           <div class="field">
             <label for="we-date">Date</label>
-            <input class="input" id="we-date" type="date" [class.is-invalid]="scheduleError() !== null" [value]="date()" (input)="date.set($any($event.target).value)" />
+            <input
+              class="input"
+              id="we-date"
+              type="date"
+              [attr.min]="minDate()"
+              [class.is-invalid]="scheduleError() !== null"
+              [attr.aria-invalid]="scheduleError() !== null ? 'true' : null"
+              [value]="date()"
+              (input)="setDate($any($event.target).value)"
+            />
           </div>
           <div class="field">
             <label for="we-time">Heure (GMT)</label>
-            <input class="input" id="we-time" type="time" [class.is-invalid]="scheduleError() !== null" [value]="time()" (input)="time.set($any($event.target).value)" />
+            <input
+              class="input"
+              id="we-time"
+              type="time"
+              [attr.min]="minTime()"
+              [class.is-invalid]="scheduleError() !== null"
+              [attr.aria-invalid]="scheduleError() !== null ? 'true' : null"
+              [value]="time()"
+              (input)="setTime($any($event.target).value)"
+            />
           </div>
           @if (isDateChanged()) {
             <div class="field">
