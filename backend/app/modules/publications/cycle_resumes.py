@@ -12,6 +12,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.media.models import Media
 from app.modules.platforms.models import SocialPlatform
 from app.modules.publications.catalogue_schemas import PublicationSummaryRead
 from app.modules.publications.constants import (
@@ -44,6 +45,7 @@ from app.modules.publications.cycle_constants import (
 from app.modules.publications.models_cibles import (
     DeliveryEventType,
     DeliveryStatus,
+    PublicationMedia,
     PublicationRecord,
     PublicationStatus,
     PublicationTarget,
@@ -201,6 +203,28 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
         ).all()
     }
 
+    # Premier média visuel de chaque publication (image en priorité, sinon premier fichier).
+    visuels: dict[int, str] = {}
+    premier_media: dict[int, str] = {}
+    medias_lignes = (
+        await session.execute(
+            select(PublicationMedia.id_publications, Media.storage_key, Media.file_type)
+            .join(Media, Media.id_media == PublicationMedia.id_media)
+            .where(
+                PublicationMedia.id_publications.in_(identifiants),
+                Media.deleted_at.is_(None),
+            )
+            .order_by(PublicationMedia.id_publications, PublicationMedia.carousel_position)
+        )
+    ).all()
+    for id_pub, storage_key, file_type in medias_lignes:
+        if not storage_key:
+            continue
+        if id_pub not in premier_media:
+            premier_media[id_pub] = storage_key
+        if id_pub not in visuels and (file_type or "").startswith("image/"):
+            visuels[id_pub] = storage_key
+
     resumes: list[PublicationSummaryRead] = []
     for pub, statut, format_code, auteur in lignes:
         vues, reactions, commentaires, partages, synchro = mesures.get(
@@ -212,6 +236,8 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
             PublicationSummaryRead(
                 id_publications=pub.id_publications,
                 source=SOURCE_CYCLE,
+                media_storage_key=visuels.get(pub.id_publications)
+                or premier_media.get(pub.id_publications),
                 title=pub.title,
                 caption=legende,
                 format_code=format_code,

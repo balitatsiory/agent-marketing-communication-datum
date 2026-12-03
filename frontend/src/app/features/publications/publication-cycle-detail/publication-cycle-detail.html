@@ -247,7 +247,24 @@
             @for (media of pub.media; track media.id_media) {
               <figure>
                 @if (media.url && media.kind.startsWith('image')) {
-                  <img [src]="media.url" [alt]="media.name" />
+                  <button
+                    class="media-thumb-btn"
+                    type="button"
+                    [attr.aria-label]="'Agrandir ' + media.name"
+                    (click)="openLightbox(media.id_media)"
+                  >
+                    <img [src]="media.url" [alt]="media.name" />
+                  </button>
+                } @else if (media.url && media.kind.startsWith('video')) {
+                  <button
+                    class="media-thumb-btn"
+                    type="button"
+                    [attr.aria-label]="'Lire ' + media.name"
+                    (click)="openLightbox(media.id_media)"
+                  >
+                    <video [src]="media.url" muted playsinline preload="metadata"></video>
+                    <span class="media-badge">vidéo</span>
+                  </button>
                 }
                 <figcaption>{{ media.position }}. {{ media.name }}</figcaption>
                 @if (canEditMedia()) {
@@ -296,3 +313,88 @@
     </div>
   }
 </div>
+
+<!-- ---------- visionneuse carrousel ---------- -->
+@if (activeLightboxMedia(); as current) {
+  <div
+    class="lightbox-back"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="current.name"
+    (click)="closeLightbox()"
+  >
+    <div class="lightbox" (click)="$event.stopPropagation()">
+      <header class="lightbox-head">
+        <div class="lightbox-meta">
+          <span class="lightbox-counter num">
+            {{ (lightboxIndex() ?? 0) + 1 }} / {{ viewableMedia().length }}
+          </span>
+          <strong class="lightbox-title">{{ current.name }}</strong>
+        </div>
+        <button
+          class="btn btn-icon btn-ghost lightbox-close"
+          type="button"
+          aria-label="Fermer la visionneuse"
+          (click)="closeLightbox()"
+        >
+          <app-icon name="close" size="sm" />
+        </button>
+      </header>
+
+      <div class="lightbox-stage">
+        @if (viewableMedia().length > 1) {
+          <button
+            class="lightbox-nav lightbox-prev"
+            type="button"
+            aria-label="Média précédent"
+            (click)="stepLightbox(-1)"
+          >
+            ‹
+          </button>
+        }
+
+        <div class="lightbox-frame">
+          @if (current.kind.startsWith('video')) {
+            <video [src]="current.url" controls autoplay playsinline></video>
+          } @else {
+            <img [src]="current.url" [alt]="current.name" />
+          }
+        </div>
+
+        @if (viewableMedia().length > 1) {
+          <button
+            class="lightbox-nav lightbox-next"
+            type="button"
+            aria-label="Média suivant"
+            (click)="stepLightbox(1)"
+          >
+            ›
+          </button>
+        }
+      </div>
+
+      @if (viewableMedia().length > 1) {
+        <div class="lightbox-thumbs" role="tablist" aria-label="Autres médias">
+          @for (item of viewableMedia(); track item.id_media; let i = $index) {
+            <button
+              class="lightbox-thumb"
+              type="button"
+              role="tab"
+              [class.is-active]="i === lightboxIndex()"
+              [attr.aria-selected]="i === lightboxIndex()"
+              [attr.aria-label]="item.position + '. ' + item.name"
+              (click)="selectLightbox(i)"
+            >
+              @if (item.kind.startsWith('video')) {
+                <video [src]="item.url" muted playsinline preload="metadata"></video>
+              } @else {
+                <img [src]="item.url" [alt]="item.name" />
+              }
+              <span class="num">{{ i + 1 }}</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}

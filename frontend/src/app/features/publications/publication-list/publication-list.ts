@@ -456,6 +456,10 @@ export class PublicationList implements OnInit, OnDestroy {
     return pub.thumbnail_url || pub.media_url || null;
   }
 
+  protected isVideoUrl(url: string): boolean {
+    return /\.(mp4|mov|webm|m4v)(\?.*)?$/i.test(url);
+  }
+
   protected onImageError(pub: PublicationSummaryDto): void {
     this.brokenMediaIds.update((cur) => {
       const next = new Set(cur);

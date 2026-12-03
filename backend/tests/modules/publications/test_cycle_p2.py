@@ -1148,6 +1148,10 @@ async def test_la_liste_generale_montre_les_publications_du_cycle(
     assert ligne["caption"].startswith("Légende facebook")
     assert ligne["hashtags"] == ["#IA"]
     assert ligne["scheduled_at"] is not None
+    # L'aperçu : le premier visuel, en adresse lisible, sans exposer la clé de stockage.
+    assert ligne["media_url"].endswith("essai/logo.png")
+    assert ligne["thumbnail_url"] == ligne["media_url"]
+    assert "media_storage_key" not in ligne
 
     await approuver(client, equipe, pub["id_publications"])
     apres = (await client.get("/api/v1/publications?source=cycle", headers=equipe.h_paul)).json()
