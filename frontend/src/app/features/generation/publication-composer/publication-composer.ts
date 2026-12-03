@@ -13,7 +13,12 @@ import { RouterLink } from '@angular/router';
 import { toApiError } from '../../../core/api/api-error';
 import { MediaApi } from '../../../core/api/media.api';
 import { CycleCreateInput, PublicationsCycleApi } from '../../../core/api/publications-cycle.api';
-import { PublicationOptionsDto, PublicationsApi } from '../../../core/api/publications.api';
+import {
+  PublicationOptionsDto,
+  PublicationsApi,
+  WebinarOptionDto,
+  WebinarRoleOptionDto,
+} from '../../../core/api/publications.api';
 import { SOCIAL_NETWORKS } from '../../../core/data/social-networks.data';
 import { PUBLICATION_FORMAT_LABELS, PublicationFormat } from '../../../core/models/publication';
 import { FormatsStore, MediaKind } from '../../../core/services/formats-store';
@@ -50,6 +55,10 @@ class DepositError extends Error {}
 
 /** Décalage d'Antananarivo par rapport à GMT, en heures. */
 const LOCAL_UTC_OFFSET = 3;
+
+/** Rôles qu'une publication peut jouer avant la séance, puis après. */
+const UPCOMING_ROLES: readonly string[] = ['promotion', 'other'];
+const PAST_ROLES: readonly string[] = ['summary', 'replay', 'other'];
 
 /** Date du jour à Antananarivo (AAAA-MM-JJ), décalée de `offsetDays` jours. */
 function localToday(offsetDays = 0): string {
@@ -514,6 +523,66 @@ export class PublicationComposer implements OnInit {
   protected readonly successMessage = signal<string | null>(null);
   protected readonly draftMessage = signal<string | null>(null);
 
+  /* ---------- événement lié ---------- */
+
+  /**
+   * Facultatif. Le rôle n'a de sens qu'avec un événement, et ses valeurs dépendent du statut
+   * de l'événement : promotion avant la séance, compte rendu ou rediffusion après.
+   */
+  protected readonly webinarOptions = computed<readonly WebinarOptionDto[]>(() =>
+    (this.options()?.webinars ?? []).filter((webinar) => webinar.status_code !== 'cancelled'),
+  );
+  protected readonly linkedWebinarId = signal<number | null>(null);
+  /** Code du rôle (`promotion`, `summary`, `replay`, `other`). */
+  protected readonly linkedType = signal<string | null>(null);
+
+  protected readonly linkedWebinar = computed<WebinarOptionDto | null>(() => {
+    const id = this.linkedWebinarId();
+    return this.webinarOptions().find((webinar) => webinar.id_webinars === id) ?? null;
+  });
+
+  /** Valeur de la liste déroulante, qui ne manipule que des chaînes. */
+  protected readonly linkedWebinarKey = computed(() => String(this.linkedWebinarId() ?? ''));
+
+  private rolesFor(webinar: WebinarOptionDto | null): readonly WebinarRoleOptionDto[] {
+    if (!webinar) return [];
+    const allowed = webinar.status_code === 'past' ? PAST_ROLES : UPCOMING_ROLES;
+    return (this.options()?.webinar_roles ?? []).filter((role) => allowed.includes(role.code));
+  }
+
+  protected readonly availableTypes = computed<readonly WebinarRoleOptionDto[]>(() =>
+    this.rolesFor(this.linkedWebinar()),
+  );
+
+  protected readonly linkedTypeLabel = computed(
+    () => this.availableTypes().find((role) => role.code === this.linkedType())?.label ?? '—',
+  );
+
+  protected chooseWebinar(value: string): void {
+    const id = value === '' ? null : Number(value);
+    this.linkedWebinarId.set(id);
+    const types = this.rolesFor(this.linkedWebinar());
+    // Un seul type possible : il est présélectionné. Sinon, l'utilisateur choisit.
+    this.linkedType.set(types.length === 1 ? types[0].code : null);
+  }
+
+  protected chooseType(value: string): void {
+    this.linkedType.set(value === '' ? null : value);
+  }
+
+  protected webinarOptionLabel(webinar: WebinarOptionDto): string {
+    const when = webinar.starts_at
+      ? new Date(webinar.starts_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+      : 'sans date';
+    const state =
+      webinar.status_code === 'draft'
+        ? ' (brouillon)'
+        : webinar.status_code === 'past'
+          ? ' (passé)'
+          : '';
+    return `${webinar.title} — ${when}${state}`;
+  }
+
   protected readonly canSubmit = computed(() => this.blockers().length === 0);
 
   /** Ce qui manque encore, listé sous le bouton d'envoi. */
@@ -533,6 +602,9 @@ export class PublicationComposer implements OnInit {
       missing.push('une légende pour chaque réseau');
     }
     if (this.hasCaptionOverLimit()) missing.push('des légendes sous la limite');
+    if (this.linkedWebinarId() !== null && this.linkedType() === null) {
+      missing.push("le type de publication pour l'événement");
+    }
     if (!this.isScheduleInFuture()) missing.push('une date de publication dans le futur');
     return missing;
   });
@@ -631,6 +703,11 @@ export class PublicationComposer implements OnInit {
       return;
     }
 
+    if (this.linkedWebinarId() !== null && this.linkedType() === null) {
+      this.draftMessage.set('Choisissez le type de publication pour l’événement lié.');
+      return;
+    }
+
     this.isSending.set(true);
     this.sendError.set(null);
     this.successMessage.set(null);
@@ -712,7 +789,17 @@ export class PublicationComposer implements OnInit {
       })),
     );
 
-    return { title: derivedTitle, format_code: format, media_ids: mediaIds, targets, submit };
+    const webinarId = this.linkedWebinarId();
+
+    return {
+      title: derivedTitle,
+      format_code: format,
+      media_ids: mediaIds,
+      targets,
+      submit,
+      id_webinars: webinarId,
+      webinar_role_code: webinarId === null ? null : this.linkedType(),
+    };
   }
 }
 

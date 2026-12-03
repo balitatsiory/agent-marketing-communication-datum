@@ -87,7 +87,7 @@
                   </a>
                 }
 
-                @for (publication of day.publications; track (publication.source ?? 'workflow') + publication.id) {
+                @for (publication of day.publications; track (publication.source ?? 'cycle') + publication.id) {
                   <button
                     class="cal-item"
                     type="button"
@@ -146,7 +146,7 @@
                 <app-icon name="video" size="sm" />
               </a>
             }
-            @for (publication of monthPublications(); track (publication.source ?? 'workflow') + publication.id) {
+            @for (publication of monthPublications(); track (publication.source ?? 'cycle') + publication.id) {
               <button class="up-row" type="button" (click)="select(publication)">
                 <span class="up-when num">{{ timeOf(publication) }}</span>
                 <span class="up-title">{{ publication.title }}</span>
@@ -172,7 +172,7 @@
           </header>
 
           <div class="col-body">
-            @for (publication of column.publications; track (publication.source ?? 'workflow') + publication.id) {
+            @for (publication of column.publications; track (publication.source ?? 'cycle') + publication.id) {
               <a class="kcard" [routerLink]="link(publication)">
                 <h3>{{ publication.title }}</h3>
                 <p class="meta">

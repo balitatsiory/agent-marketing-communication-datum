@@ -280,6 +280,7 @@ async def schedule_webinar(
         }
         logger.info("Webinaire %s : réunion Zoom créée", id_webinars)
 
+    webinaire.journal_par = par.id_users
     webinaire.id_webinar_statuses = await service.id_statut(session, STATUS_SCHEDULED)
     webinaire.id_users_changed_by = par.id_users
     await session.flush()

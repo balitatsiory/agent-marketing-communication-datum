@@ -86,7 +86,7 @@ export class PublicationList implements OnInit, OnDestroy {
   protected readonly networks = SOCIAL_NETWORKS;
   /** Créer et importer demandent leur droit : sans lui, le bouton n'est pas proposé. */
   protected readonly canCreate = computed(() => this.session.has('create_publications'));
-  protected readonly canImport = computed(() => this.session.has('publish_publications'));
+  protected readonly canImport = computed(() => this.session.has('review_publications'));
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly statusLabels = PUBLICATION_STATUS_LABELS;
   protected readonly sortLabels = SORT_LABELS;
@@ -435,9 +435,9 @@ export class PublicationList implements OnInit, OnDestroy {
     return this.stats()?.by_source[source] ?? 0;
   }
 
-  /** Créées dans IAGORA : l'ancien circuit et le nouveau cycle. */
+  /** Créées dans IAGORA. */
   protected countInternal(): number {
-    return this.countForSource('workflow') + this.countForSource('cycle');
+    return this.countForSource('cycle');
   }
 
   /* ---------- médias & helpers ---------- */
@@ -509,12 +509,8 @@ export class PublicationList implements OnInit, OnDestroy {
   /* ---------- détail & actions ---------- */
 
   protected open(pub: PublicationSummaryDto): void {
-    if (pub.source === 'workflow' || pub.source === 'cycle') {
-      void this.router.navigate(
-        pub.source === 'cycle'
-          ? ['/publications/cycle', pub.id_publications]
-          : ['/publications', pub.id_publications],
-      );
+    if (pub.source === 'cycle') {
+      void this.router.navigate(['/publications/cycle', pub.id_publications]);
       return;
     }
     this.openedPublication.set(pub);

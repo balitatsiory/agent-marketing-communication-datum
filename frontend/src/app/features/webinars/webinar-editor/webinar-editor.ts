@@ -116,6 +116,11 @@ export class WebinarEditor implements OnInit {
   protected readonly speakerIds = signal<readonly number[]>([]);
   protected readonly date = signal('');
   protected readonly time = signal('');
+  /** Motif d'un report, demandé quand la date d'une fiche existante change. */
+  protected readonly changeReason = signal('');
+  protected readonly isDateChanged = computed(
+    () => this.isEditing() && `${this.date()}T${this.time()}` !== this.loadedDate(),
+  );
   protected readonly duration = signal<number | null>(null);
   protected readonly timezone = signal<string>('UTC');
   protected readonly linkMode = signal<LinkMode>('zoom_auto');
@@ -125,14 +130,16 @@ export class WebinarEditor implements OnInit {
   protected readonly registrationMode = signal<RegistrationMode>('none');
   protected readonly registrationUrl = signal('');
   protected readonly replayUrl = signal('');
-  protected readonly links = signal<readonly PublicationLinkCreate[]>([]);
+  /** À la création, seules des adresses se saisissent. */
+  protected readonly links = signal<readonly (PublicationLinkCreate & { url: string })[]>([]);
   protected readonly linkDraft = signal({ type_code: 'promotion', platform_code: '', url: '' });
   /** Visuel choisi, ou retrait demandé : appliqués à l'enregistrement. */
   protected readonly visualFile = signal<File | null>(null);
   protected readonly visualRemoved = signal(false);
 
   /** Date et heure telles que chargées : on ne renvoie qu'une date réellement changée. */
-  private loadedDate = '';
+  /** Date et heure telles que chargées : ce qui a changé depuis. */
+  private readonly loadedDate = signal('');
 
   protected readonly isEditing = computed(() => this.existing() !== null);
   protected readonly isDraft = computed(
@@ -258,7 +265,7 @@ export class WebinarEditor implements OnInit {
     const debut = fiche.starts_at ? new Date(fiche.starts_at).toISOString() : '';
     this.date.set(debut.slice(0, 10));
     this.time.set(debut && fiche.is_time_known ? debut.slice(11, 16) : '');
-    this.loadedDate = `${this.date()}T${this.time()}`;
+    this.loadedDate.set(`${this.date()}T${this.time()}`);
     this.duration.set(fiche.duration_minutes);
     this.timezone.set(fiche.timezone ?? 'UTC');
     this.linkMode.set(fiche.link_mode);
@@ -381,7 +388,7 @@ export class WebinarEditor implements OnInit {
     };
     if (this.lockedByZoom()) return commun;
 
-    const dateChangee = `${this.date()}T${this.time()}` !== this.loadedDate;
+    const dateChangee = `${this.date()}T${this.time()}` !== this.loadedDate();
     const debut = this.startsAt();
     return {
       ...commun,
@@ -397,6 +404,7 @@ export class WebinarEditor implements OnInit {
       ...(!this.isEditing() || (dateChangee && (debut || (!this.date() && !this.time())))
         ? { starts_at: debut?.toISOString() ?? null }
         : {}),
+      ...(this.isDateChanged() ? { change_comment: this.changeReason().trim() || null } : {}),
     };
   }
 
@@ -440,7 +448,7 @@ export class WebinarEditor implements OnInit {
 
   protected async save(): Promise<void> {
     if (!this.canSave()) return;
-    if (this.date() !== '' && this.time() === '' && `${this.date()}T` !== this.loadedDate) {
+    if (this.date() !== '' && this.time() === '' && `${this.date()}T` !== this.loadedDate()) {
       this.error.set('Saisissez aussi l’heure, ou effacez la date.');
       return;
     }

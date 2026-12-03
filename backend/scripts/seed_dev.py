@@ -51,7 +51,6 @@ COMPTES = [
             "read_publications",
             "create_publications",
             "review_publications",
-            "publish_publications",
             "validate_own_publications",
         ],
         "is_active": True,

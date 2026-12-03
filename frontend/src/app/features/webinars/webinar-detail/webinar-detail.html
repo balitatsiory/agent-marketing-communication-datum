@@ -314,6 +314,27 @@
               </div>
             </div>
           </div>
+          <!-- Journal (WEB-2) : statuts et reports -->
+          @if (webinar()?.history?.length) {
+            <div class="wd-history">
+              <span class="label">Historique</span>
+              <ul>
+                @for (ligne of webinar()!.history; track $index) {
+                  <li>
+                    <span class="cap num">{{ ligne.created_at | date: 'd MMM y, HH:mm' }}</span>
+                    <b>{{ ligne.status_label }}</b>
+                    @if (ligne.new_starts_at) {
+                      <span>· date : {{ ligne.new_starts_at | date: 'd MMM y, HH:mm' }}</span>
+                    }
+                    <span class="cap">· {{ ligne.author_name ?? 'Synchronisation ou import' }}</span>
+                    @if (ligne.comment) {
+                      <span class="wd-history-comment">« {{ ligne.comment }} »</span>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          }
         }
 
         <!-- ================= inscrits ================= -->
@@ -436,8 +457,17 @@
               <div class="publication">
                 <span class="status status-review">{{ lien.type_label }}</span>
                 <span class="who">
-                  <a class="link" [href]="lien.url" target="_blank" rel="noopener noreferrer">{{ lien.label || lien.url }}</a>
-                  <span class="cap">{{ lien.platform_label ?? 'réseau non précisé' }} · ajouté le {{ lien.created_at | date: 'd MMM y' }}</span>
+                  @if (lien.id_publications) {
+                    <a class="link" [routerLink]="['/publications/cycle', lien.id_publications]" (click)="closed.emit()">{{ lien.label || 'Publication #' + lien.id_publications }}</a>
+                  } @else {
+                    <a class="link" [href]="lien.url" target="_blank" rel="noopener noreferrer">{{ lien.label || lien.url }}</a>
+                  }
+                  <span class="cap">
+                    {{ lien.publication_status_label ?? lien.platform_label ?? 'réseau non précisé' }} · ajouté le {{ lien.created_at | date: 'd MMM y' }}
+                    @if (lien.id_publications && lien.url) {
+                      · <a class="link" [href]="lien.url" target="_blank" rel="noopener noreferrer">voir sur le réseau</a>
+                    }
+                  </span>
                 </span>
                 @if (canManage()) {
                   <button class="btn btn-sm btn-ghost" type="button" [disabled]="busy()" (click)="removeLink(lien.id_webinar_publication_links)">Retirer</button>
@@ -561,7 +591,22 @@
     @if (webinar() && canManage()) {
       @let fiche = webinar()!;
       <div class="modal-foot">
-        @if (confirming() === 'archive') {
+        @if (confirming() === 'cancel') {
+          <input
+            class="input grow"
+            type="text"
+            maxlength="2000"
+            placeholder="Motif de l'annulation (facultatif)"
+            aria-label="Motif de l'annulation"
+            [value]="cancelReason()"
+            (input)="cancelReason.set($any($event.target).value)"
+          />
+          <span class="cap">La réunion Zoom n'est pas supprimée et les inscrits ne sont pas prévenus.</span>
+          <button class="btn" type="button" (click)="confirming.set(null)">Revenir</button>
+          <button class="btn btn-danger" type="button" [disabled]="busy()" (click)="cancelWebinar()">
+            Annuler le webinaire
+          </button>
+        } @else if (confirming() === 'archive') {
           <span class="cap grow">Archiver cette fiche ? La réunion Zoom n’est pas supprimée.</span>
           <button class="btn" type="button" (click)="confirming.set(null)">Annuler</button>
           <button class="btn btn-danger" type="button" [disabled]="busy()" (click)="archive()">Archiver</button>
@@ -573,6 +618,11 @@
           <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="schedule()">Confirmer</button>
         } @else {
           <button class="btn btn-ghost grow-left" type="button" (click)="confirming.set('archive')">Archiver</button>
+          @if (fiche.status_code === 'draft' || fiche.status_code === 'scheduled') {
+            <button class="btn btn-ghost" type="button" (click)="confirming.set('cancel')">
+              Annuler le webinaire
+            </button>
+          }
           <a class="btn" [routerLink]="['/webinaires', fiche.id_webinars, 'modifier']">
             <app-icon name="pencil" size="sm" />
             Modifier

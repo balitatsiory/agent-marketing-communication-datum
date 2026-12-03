@@ -24,7 +24,7 @@ import {
   WebinarsApi,
 } from '../../../core/api/webinars.api';
 import { speakerName, speakerSubtitle } from '../../../core/models/speaker';
-import { publicationPageUrl } from './publication-link-url';
+import { publicationLinkTarget } from './publication-link-url';
 import { Session } from '../../../core/services/session';
 import { Dialog } from '../../../shared/dialog/dialog';
 import { downloadFile, fileSlug } from '../../../shared/download';
@@ -132,7 +132,8 @@ export class WebinarDetailDialog {
   private writes = 0;
   protected readonly zoomError = signal<string | null>(null);
   protected readonly copied = signal<string | null>(null);
-  protected readonly confirming = signal<'archive' | 'schedule' | null>(null);
+  protected readonly confirming = signal<'archive' | 'schedule' | 'cancel' | null>(null);
+  protected readonly cancelReason = signal('');
   protected readonly visualExpanded = signal(false);
 
   /* ---------- inscrits ---------- */
@@ -164,9 +165,14 @@ export class WebinarDetailDialog {
   protected readonly catalogTypeCode = signal('');
   private catalogLoaded = false;
 
-  protected readonly linkedUrls = computed<ReadonlySet<string>>(
-    () => new Set((this.webinar()?.publication_links ?? []).map((l) => l.url.trim())),
-  );
+  /** Ce qui est déjà lié : les publications par identifiant, les posts par adresse. */
+  private readonly linked = computed(() => {
+    const links = this.webinar()?.publication_links ?? [];
+    return {
+      ids: new Set(links.flatMap((l) => (l.id_publications ? [l.id_publications] : []))),
+      urls: new Set(links.flatMap((l) => (l.url ? [l.url.trim()] : []))),
+    };
+  });
 
   protected readonly filteredCatalogPublications = computed<readonly PublicationSummaryDto[]>(() => {
     const term = this.catalogSearch().trim().toLowerCase();
@@ -342,6 +348,21 @@ export class WebinarDetailDialog {
       if (this.id() !== id) return;
       this.webinar.set(fiche);
       this.notice.set('Webinaire validé.');
+    });
+  }
+
+  /** WEB-1 : annule, avec un motif facultatif gardé au journal. */
+  protected cancelWebinar(): Promise<void> {
+    const id = this.id();
+    return this.agir(async () => {
+      const fiche = await this.api.cancel(id, this.cancelReason().trim() || null);
+      this.confirming.set(null);
+      this.cancelReason.set('');
+      this.changed.emit();
+      if (this.id() === id) {
+        this.webinar.set(fiche);
+        this.notice.set('Webinaire annulé.');
+      }
     });
   }
 
@@ -523,7 +544,7 @@ export class WebinarDetailDialog {
       const page = await this.publicationsApi.list({ page: 1, size: 50, sort: 'recent' });
       // Un post importé sans adresse n'a aucune page : il ne peut pas être lié.
       this.catalogPublications.set(
-        page.items.filter((pub) => this.urlForPublication(pub) !== null),
+        page.items.filter((pub) => publicationLinkTarget(pub) !== null),
       );
       this.catalogLoaded = true;
     } catch (erreur) {
@@ -533,13 +554,12 @@ export class WebinarDetailDialog {
     }
   }
 
-  protected urlForPublication(pub: PublicationSummaryDto): string | null {
-    return publicationPageUrl(pub, document.baseURI);
-  }
-
   protected isPublicationLinked(pub: PublicationSummaryDto): boolean {
-    const url = this.urlForPublication(pub);
-    return url !== null && this.linkedUrls().has(url);
+    const target = publicationLinkTarget(pub);
+    if (target === null) return false;
+    return 'url' in target
+      ? this.linked().urls.has(target.url)
+      : this.linked().ids.has(target.id_publications);
   }
 
   protected publicationLabel(pub: PublicationSummaryDto): string {
@@ -554,12 +574,12 @@ export class WebinarDetailDialog {
     const knownPlatforms = new Set((this.reference()?.platforms ?? []).map((p) => p.code));
     const platformCode = pub.platform_codes.find((c) => knownPlatforms.has(c)) ?? null;
     const label = this.publicationLabel(pub);
-    const url = this.urlForPublication(pub);
-    if (url === null) return Promise.resolve();
+    const target = publicationLinkTarget(pub);
+    if (target === null) return Promise.resolve();
     return this.agir(async () => {
       await this.api.addPublicationLink(this.id(), {
         type_code: typeCode,
-        url,
+        ...target,
         platform_code: platformCode,
         label,
       });

@@ -116,12 +116,10 @@ export const routes: Routes = [
           ),
       },
       {
+        // Les fiches de l'ancien circuit n'existent plus (lot P5) : ses numéros ne
+        // correspondent à rien dans le nouveau, on revient à la liste.
         path: 'publications/:id',
-        title: 'Détail de la publication · IAGORA',
-        loadComponent: () =>
-          import('./features/publications/publication-detail/publication-detail').then(
-            (m) => m.PublicationDetail,
-          ),
+        redirectTo: 'publications',
       },
 
 

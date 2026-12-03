@@ -1,26 +1,24 @@
-import { PublicationOrigin, publicationLink } from '../../../core/models/publication';
+import { PublicationOrigin } from '../../../core/models/publication';
+
+/** Ce qu'on lie à un webinaire : la publication IAGORA elle-même, ou l'adresse d'un post. */
+export type PublicationLinkTarget =
+  | { readonly id_publications: number }
+  | { readonly url: string };
 
 /**
- * Adresse à enregistrer pour lier une publication de la liste à un webinaire.
+ * La cible à enregistrer pour une publication de la liste.
  *
- * L'adresse sur le réseau quand elle existe ; sinon la fiche IAGORA, qui n'est pas la même
- * pour l'ancien circuit et pour le nouveau cycle. `null` : un post importé sans adresse n'a
- * aucune page à montrer, il ne se lie pas.
+ * Une publication IAGORA se désigne par son identifiant. Un post importé d'un réseau par son
+ * adresse ; `null` s'il n'en a pas : il n'a aucune page à montrer, il ne se lie pas.
  */
-export function publicationPageUrl(
-  publication: {
-    readonly id_publications: number;
-    readonly source?: PublicationOrigin;
-    readonly permalink?: string | null;
-  },
-  baseUri: string,
-): string | null {
+export function publicationLinkTarget(publication: {
+  readonly id_publications: number;
+  readonly source?: PublicationOrigin;
+  readonly permalink?: string | null;
+}): PublicationLinkTarget | null {
+  if (publication.source !== 'platform') {
+    return { id_publications: publication.id_publications };
+  }
   const permalink = publication.permalink?.trim();
-  if (permalink && /^https?:\/\//i.test(permalink)) return permalink;
-  if (publication.source === 'platform') return null;
-  const path = publicationLink({
-    id: publication.id_publications,
-    source: publication.source,
-  }).join('/');
-  return new URL(path, baseUri).href;
+  return permalink && /^https?:\/\//i.test(permalink) ? { url: permalink } : null;
 }

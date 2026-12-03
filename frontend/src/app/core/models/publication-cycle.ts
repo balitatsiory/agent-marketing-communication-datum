@@ -15,6 +15,7 @@ export function cycleStatusClass(code: string): string {
     case 'awaiting_scheduling':
       return 'status status-review';
     case 'failed':
+    case 'rejected':
     case 'partially_published':
     case 'removed':
       return 'status status-failed';
@@ -32,6 +33,7 @@ export const CYCLE_ACTION_LABELS: Readonly<Record<CycleAction, string>> = {
   edit_targets: 'Modifier les légendes',
   request_changes: 'Demander une correction',
   approve: 'Approuver',
+  reject: 'Refuser',
   schedule: 'Programmer',
   reschedule: 'Reprogrammer',
   retry: 'Relancer',

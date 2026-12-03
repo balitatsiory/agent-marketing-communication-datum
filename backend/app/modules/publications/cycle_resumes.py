@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.platforms.models import SocialPlatform
+from app.modules.publications.catalogue_schemas import PublicationSummaryRead
 from app.modules.publications.constants import (
     STATUT_APPROVED,
     STATUT_CHANGES_REQUESTED,
@@ -36,6 +37,7 @@ from app.modules.publications.cycle_constants import (
     PUB_PENDING_REVIEW,
     PUB_PUBLISHED,
     PUB_PUBLISHING,
+    PUB_REJECTED,
     PUB_REMOVED,
     PUB_SCHEDULED,
 )
@@ -47,7 +49,6 @@ from app.modules.publications.models_cibles import (
     PublicationTarget,
     PublicationTargetHistory,
 )
-from app.modules.publications.schemas import PublicationSummaryRead
 from app.modules.referentials.models import Format
 from app.modules.social_accounts.models import SocialAccount, SocialPost
 from app.modules.users.models import User
@@ -69,6 +70,7 @@ _STATUT_ANCIEN: dict[str, str] = {
     PUB_FAILED: STATUT_FAILED,
     PUB_REMOVED: STATUT_WITHDRAWN,
     PUB_CANCELLED: STATUT_WITHDRAWN,
+    PUB_REJECTED: STATUT_WITHDRAWN,
 }
 
 
@@ -109,7 +111,8 @@ async def charger_resumes(session: AsyncSession) -> list[PublicationSummaryRead]
         return []
     identifiants = [pub.id_publications for pub, *_ in lignes]
     termine = {
-        pub.id_publications: statut in (PUB_CANCELLED, PUB_REMOVED) for pub, statut, *_ in lignes
+        pub.id_publications: statut in (PUB_CANCELLED, PUB_REMOVED, PUB_REJECTED)
+        for pub, statut, *_ in lignes
     }
 
     cibles = (
