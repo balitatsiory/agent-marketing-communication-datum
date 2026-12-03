@@ -485,7 +485,7 @@
                     <p class="cap"><span class="spinner" aria-hidden="true"></span> Chargement des publications…</p>
                   } @else {
                     <div class="pub-picker-list" role="list" aria-label="Publications disponibles">
-                      @for (pub of filteredCatalogPublications(); track pub.id_publications) {
+                      @for (pub of filteredCatalogPublications(); track pub.source + pub.id_publications) {
                         @let already = isPublicationLinked(pub);
                         <div class="pub-picker-item" role="listitem">
                           @if (pub.thumbnail_url || pub.media_url; as imgUrl) {

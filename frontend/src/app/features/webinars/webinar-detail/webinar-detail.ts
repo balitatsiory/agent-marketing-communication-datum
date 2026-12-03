@@ -24,6 +24,7 @@ import {
   WebinarsApi,
 } from '../../../core/api/webinars.api';
 import { speakerName, speakerSubtitle } from '../../../core/models/speaker';
+import { publicationPageUrl } from './publication-link-url';
 import { Session } from '../../../core/services/session';
 import { Dialog } from '../../../shared/dialog/dialog';
 import { downloadFile, fileSlug } from '../../../shared/download';
@@ -520,7 +521,10 @@ export class WebinarDetailDialog {
     this.catalogError.set(null);
     try {
       const page = await this.publicationsApi.list({ page: 1, size: 50, sort: 'recent' });
-      this.catalogPublications.set(page.items);
+      // Un post importé sans adresse n'a aucune page : il ne peut pas être lié.
+      this.catalogPublications.set(
+        page.items.filter((pub) => this.urlForPublication(pub) !== null),
+      );
       this.catalogLoaded = true;
     } catch (erreur) {
       this.catalogError.set(toApiError(erreur).message);
@@ -529,14 +533,13 @@ export class WebinarDetailDialog {
     }
   }
 
-  protected urlForPublication(pub: PublicationSummaryDto): string {
-    const permalink = pub.permalink?.trim();
-    if (permalink && /^https?:\/\//i.test(permalink)) return permalink;
-    return new URL(`/publications/${pub.id_publications}`, document.baseURI).href;
+  protected urlForPublication(pub: PublicationSummaryDto): string | null {
+    return publicationPageUrl(pub, document.baseURI);
   }
 
   protected isPublicationLinked(pub: PublicationSummaryDto): boolean {
-    return this.linkedUrls().has(this.urlForPublication(pub));
+    const url = this.urlForPublication(pub);
+    return url !== null && this.linkedUrls().has(url);
   }
 
   protected publicationLabel(pub: PublicationSummaryDto): string {
@@ -551,10 +554,12 @@ export class WebinarDetailDialog {
     const knownPlatforms = new Set((this.reference()?.platforms ?? []).map((p) => p.code));
     const platformCode = pub.platform_codes.find((c) => knownPlatforms.has(c)) ?? null;
     const label = this.publicationLabel(pub);
+    const url = this.urlForPublication(pub);
+    if (url === null) return Promise.resolve();
     return this.agir(async () => {
       await this.api.addPublicationLink(this.id(), {
         type_code: typeCode,
-        url: this.urlForPublication(pub),
+        url,
         platform_code: platformCode,
         label,
       });

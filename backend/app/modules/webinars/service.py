@@ -186,7 +186,7 @@ async def create_category(session: AsyncSession, label: str) -> RefItem:
     rang = 0
     for nom, code_connu, ordre in lignes.all():
         if nom.casefold() == nettoye.casefold():
-            raise ConflictError("category_exists", f"La catégorie « {nom} » existe déjà.")
+            raise ApiError("category_exists", f"La catégorie « {nom} » existe déjà.", 409)
         pris.add(code_connu)
         rang = max(rang, ordre)
     code = _slug_categorie(nettoye, pris)
