@@ -140,8 +140,8 @@
       </div>
     </div>
     <p class="computed">
-      Chiffres arrêtés le {{ chiffres.computed_at | date: 'dd/MM/yyyy à HH:mm:ss' : 'UTC' : 'fr' }}
-      (UTC). Seul l'acheminement est mesuré : ouvertures et clics ne transitent pas par SMTP.
+      Chiffres arrêtés le {{ chiffres.computed_at | date: 'dd/MM/yyyy à HH:mm:ss' : undefined : 'fr' }}
+      (heure de votre poste). Seul l'acheminement est mesuré : ouvertures et clics ne transitent pas par SMTP.
     </p>
   }
 
@@ -271,7 +271,7 @@
                       }
                     </td>
                     <td class="num when">
-                      {{ (envoi.sent_at ?? envoi.scheduled_at ?? envoi.created_at) | date: 'dd/MM/yy HH:mm' : 'UTC' : 'fr' }}
+                      {{ (envoi.sent_at ?? envoi.scheduled_at ?? envoi.created_at) | date: 'dd/MM/yy HH:mm' : undefined : 'fr' }}
                     </td>
                     <td>
                       <span class="status" [class]="statutModifier(envoi.status_code)">
@@ -326,8 +326,7 @@
             {{ envoi.template_name }} {{ envoi.template_version }} · {{ envoi.account_label }}
             ({{ envoi.account_from_email }}) ·
             @if (envoi.status_code === 'scheduled') { programmé le }
-            {{ (envoi.sent_at ?? envoi.scheduled_at ?? envoi.created_at) | date: 'dd/MM/yyyy à HH:mm' : 'UTC' : 'fr' }}
-            (UTC)
+            {{ (envoi.sent_at ?? envoi.scheduled_at ?? envoi.created_at) | date: 'dd/MM/yyyy à HH:mm' : undefined : 'fr' }}
           </p>
         </div>
         <button class="btn btn-icon btn-ghost" type="button" (click)="fermer()" aria-label="Fermer">
@@ -404,11 +403,11 @@
 
         @if (envoi.history.length) {
           <div class="journal">
-            <span class="label">Historique (UTC)</span>
+            <span class="label">Historique</span>
             <ul>
               @for (etape of envoi.history; track $index) {
                 <li>
-                  <span class="cap num">{{ etape.created_at | date: 'dd/MM HH:mm' : 'UTC' : 'fr' }}</span>
+                  <span class="cap num">{{ etape.created_at | date: 'dd/MM HH:mm' : undefined : 'fr' }}</span>
                   <b>{{ etape.status_label }}</b>
                   <span class="cap">· {{ etape.author_name ?? 'serveur' }}</span>
                   @if (etape.comment) { <span>« {{ etape.comment }} »</span> }

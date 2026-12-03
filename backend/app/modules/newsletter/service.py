@@ -895,8 +895,11 @@ def _conditions_envois(
     category_code: str | None,
     status_code: str | None,
     recherche: str | None,
+    id_webinars: int | None = None,
 ) -> list[Any]:
     conditions: list[Any] = []
+    if id_webinars is not None:
+        conditions.append(NewsletterSend.id_webinars == id_webinars)
     if id_email_accounts is not None:
         conditions.append(NewsletterSend.id_email_accounts == id_email_accounts)
     if category_code:
@@ -936,12 +939,15 @@ async def lister_envois(
     category_code: str | None = None,
     status_code: str | None = None,
     recherche: str | None = None,
+    id_webinars: int | None = None,
 ) -> Page[NewsletterSendRead]:
     """Envois, du plus récent au plus ancien.
 
     `id_email_accounts` vide signifie « tous les comptes cumulés ».
     """
-    conditions = _conditions_envois(id_email_accounts, category_code, status_code, recherche)
+    conditions = _conditions_envois(
+        id_email_accounts, category_code, status_code, recherche, id_webinars
+    )
 
     total: int = (
         await session.execute(

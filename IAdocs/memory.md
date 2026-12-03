@@ -239,3 +239,7 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **3 décembre, nuit — Prévenir les inscrits** (branche `claude/prevenir-les-inscrits`) : après un report ou une annulation, la fiche propose le message prérempli (`newsletter/avis.py`) ; rien ne part sans une personne. Modèle standard « Annulation — séance ». Le report se distingue de l'annulation par `{{ancienne_date}}` dans le modèle.
 
 **3 décembre — durée facultative (décision) :** la durée d'un webinaire n'est jamais exigée (`VARIABLES_FACULTATIVES` dans les newsletters ; la durée mise d'office par Zoom n'est pas reprise).
+
+**3 décembre, fin de journée :** PR 63 fusionnée, essais « prévenir les inscrits » réussis. Prochaine étape proposée : migration `0004` sur base vide, puis les corrections courtes.
+
+**4 décembre :** onglet « Envois » sur la fiche d'un webinaire (`features/webinars/webinar-sends`, filtre `GET /newsletter/sends?id_webinars=`) ; la Boîte d'envois affiche l'heure du poste. Branche `claude/onglet-envois-webinaire`.

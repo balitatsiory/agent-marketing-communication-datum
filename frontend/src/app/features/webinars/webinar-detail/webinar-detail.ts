@@ -13,7 +13,11 @@ import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { toApiError } from '../../../core/api/api-error';
-import { NewsletterApi, WebinarNoticeDto } from '../../../core/api/newsletter.api';
+import {
+  NewsletterApi,
+  NewsletterSendDto,
+  WebinarNoticeDto,
+} from '../../../core/api/newsletter.api';
 import {
   PublicationsApi,
   PublicationSummaryDto,
@@ -33,6 +37,7 @@ import { Icon } from '../../../shared/icon/icon';
 import { Pager } from '../../../shared/pager/pager';
 import { SpeakerAvatar } from '../../../shared/speaker-avatar/speaker-avatar';
 import { RegistrationChart } from '../registration-chart/registration-chart';
+import { WebinarSends } from '../webinar-sends/webinar-sends';
 import {
   ANOMALY_LABELS,
   dateBlock,
@@ -42,7 +47,7 @@ import {
   statusModifier,
 } from '../webinar-format';
 
-type Tab = 'detail' | 'registrations' | 'publications';
+type Tab = 'detail' | 'registrations' | 'sends' | 'publications';
 
 const TAILLES_INSCRITS = [10, 25, 50] as const;
 
@@ -91,7 +96,16 @@ function valeurReglage(nom: string, valeur: string | number | boolean): string {
 @Component({
   selector: 'app-webinar-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Dialog, Icon, Pager, RegistrationChart, SpeakerAvatar],
+  imports: [
+    DatePipe,
+    RouterLink,
+    Dialog,
+    Icon,
+    Pager,
+    RegistrationChart,
+    SpeakerAvatar,
+    WebinarSends,
+  ],
   templateUrl: './webinar-detail.html',
   styleUrl: './webinar-detail.scss',
 })
@@ -140,6 +154,16 @@ export class WebinarDetailDialog {
   protected readonly copied = signal<string | null>(null);
   protected readonly confirming = signal<'archive' | 'schedule' | 'cancel' | null>(null);
   protected readonly cancelReason = signal('');
+
+  /* ---------- envois ---------- */
+
+  protected readonly canSeeSends = computed(() => this.canManage() || this.canSend());
+  protected readonly sends = signal<readonly NewsletterSendDto[] | null>(null);
+  protected readonly sendsTotal = signal(0);
+  protected readonly sendsLoading = signal(false);
+  protected readonly automaticSending = signal<boolean | null>(null);
+  /** Numéro de la dernière lecture demandée : seule sa réponse compte. */
+  private sendsRequest = 0;
 
   /** Report ou annulation que les inscrits n'ont pas reçu. `null` : rien à proposer. */
   protected readonly toAnnounce = signal<WebinarNoticeDto | null>(null);
@@ -253,7 +277,10 @@ export class WebinarDetailDialog {
     });
     effect(() => {
       const cle = this.noticeKey();
-      untracked(() => void this.chargerAvis(cle));
+      untracked(() => {
+        void this.chargerAvis(cle);
+        void this.chargerEnvois(cle);
+      });
     });
     void this.api
       .reference()
@@ -295,6 +322,38 @@ export class WebinarDetailDialog {
       if (this.noticeKey() === cle) this.toAnnounce.set(avis.kind ? avis : null);
     } catch (erreur) {
       if (this.noticeKey() === cle) this.error.set(toApiError(erreur).message);
+    }
+  }
+
+  /** Les envois suivent la fiche : une date ou un état changé les déplace ou les annule. */
+  private async chargerEnvois(cle: string | null): Promise<void> {
+    const numero = ++this.sendsRequest;
+    this.sends.set(null);
+    this.sendsTotal.set(0);
+    this.sendsLoading.set(false);
+    if (cle !== null) await this.lireEnvois(Number(cle.split('|')[0]), numero);
+  }
+
+  protected async actualiserEnvois(): Promise<void> {
+    await this.lireEnvois(this.id(), ++this.sendsRequest);
+  }
+
+  private async lireEnvois(id: number, numero: number): Promise<void> {
+    if (!this.canSeeSends()) return;
+    this.sendsLoading.set(true);
+    try {
+      const [page, reglages] = await Promise.all([
+        this.newsletterApi.sends({ id_webinars: id, size: 100 }),
+        this.newsletterApi.settings(),
+      ]);
+      if (numero !== this.sendsRequest) return;
+      this.sends.set(page.items);
+      this.sendsTotal.set(page.total);
+      this.automaticSending.set(reglages.automatic_sending);
+    } catch (erreur) {
+      if (numero === this.sendsRequest) this.error.set(toApiError(erreur).message);
+    } finally {
+      if (numero === this.sendsRequest) this.sendsLoading.set(false);
     }
   }
 
@@ -350,6 +409,8 @@ export class WebinarDetailDialog {
     this.error.set(null);
     this.notice.set(null);
     if (tab === 'registrations') void this.loadRegistrations(1);
+    // Le serveur déplace et fait partir les envois de son côté : on relit à l'ouverture.
+    if (tab === 'sends') void this.actualiserEnvois();
     if (tab === 'publications') {
       const defaultType = this.publicationTypes()[0]?.code ?? '';
       this.newLink.update((lien) => ({
