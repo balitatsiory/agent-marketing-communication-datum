@@ -50,6 +50,10 @@ VALEURS_COQUILLE: dict[str, str] = {
     "adresse_postale": "Antananarivo, Madagascar",
 }
 
+# Variables que personne n'est tenu de connaître : sans valeur, la mention est retirée du
+# message au lieu de le retenir. La durée d'une séance n'est souvent pas prévisible.
+VARIABLES_FACULTATIVES = ("duree",)
+
 # Variable propre à chaque destinataire : elle vient de son nom, jamais d'une valeur commune.
 VARIABLE_PRENOM = "prenom"
 

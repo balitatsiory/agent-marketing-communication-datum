@@ -27,6 +27,9 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 
+/** Sans valeur, le serveur retire la mention du message : rien ne bloque l'envoi. */
+const VARIABLES_FACULTATIVES: readonly string[] = ['duree'];
+
 /** Libellés des variables d'un message, tels qu'on les demande à l'écran. */
 const LIBELLES_VARIABLES: Readonly<Record<string, string>> = {
   titre_webinaire: 'Titre du webinaire',
@@ -220,8 +223,14 @@ export class SendList implements OnInit {
   /** Variables encore vides : elles empêchent l'envoi, jamais une valeur d'exemple. */
   protected readonly emptyVariables = computed(() => {
     const valeurs = this.composer()?.variables ?? {};
-    return this.variablesToFill().filter((nom) => !(valeurs[nom] ?? '').trim());
+    return this.variablesToFill().filter(
+      (nom) => !this.estFacultative(nom) && !(valeurs[nom] ?? '').trim(),
+    );
   });
+
+  protected estFacultative(nom: string): boolean {
+    return VARIABLES_FACULTATIVES.includes(nom);
+  }
 
   protected readonly emptyVariableLabels = computed(() =>
     this.emptyVariables().map((nom) => this.libelleVariable(nom)),

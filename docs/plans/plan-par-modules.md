@@ -21,7 +21,7 @@ activer le relevé quotidien des comptes (PR 62, fusionnée) ; relire et fusionn
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
 | 1 | Finir les essais réels des Newsletters : rattraper la confirmation (durée, puis « Relancer les échecs »), mettre en service la v2 du modèle de confirmation, rappel du 04/12 à 12:57 (heure locale), scénarios restants | Le module n'a jamais servi en vrai | Faire les essais ; serveur allumé à l'heure du rappel |
-| 2 | Un webinaire sans durée ne doit plus bloquer la confirmation | Rencontré dès le premier essai | Choisir : durée exigée à la validation, ou message sans la durée |
+| 2 ✅ | Durée du webinaire facultative partout | Rencontré aux essais : la confirmation et les rappels étaient bloqués | ✅ Décidé et fait le 03/12 : jamais exigée ; sans durée, la mention est retirée du message |
 | 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif), AUT-1 (mot de passe), SOC-2, MED-2, les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
 | 4 | Migration `0004` : une base vide ne se migre pas | Bloque une installation neuve et une démonstration sur un autre poste | Un accord |
 | 5 | Messagerie (MSG-1) : branche `messagerie_unifiee_messages`, non fusionnée, de plus en plus en retard sur `main` | Le travail existe | Dire si elle est à reprendre |
@@ -748,8 +748,9 @@ Corrections : 0 restante sur 7. Lots N0 à N3 : faits. NL-2 à NL-7 : PR 61.
 - **Mise en service** : une adresse publique (`PUBLIC_APP_URL`), la limite horaire IONOS, un essai avec un vrai compte Zoom.
 - **Apostrophes** : corrigé le 03/12 (branche `claude/prevenir-les-inscrits`) — l'objet et l'aperçu de boîte de réception
   affichaient `&#x27;` à la place d'une apostrophe venue d'une valeur (titre, nature du changement).
-- **Durée du webinaire** : le modèle de confirmation l'emploie ; sans durée, la confirmation n'est pas envoyée (le motif
-  s'affiche, puis « Relancer les échecs »). **Rencontré au premier essai réel le 03/12** : à corriger (rang 2).
+- ✅ **Durée du webinaire** (03/12, décision) : **toujours facultative**. Sans durée, la ligne ou la phrase qui ne parle
+  que d'elle est retirée du message (confirmation, rappels, rediffusion, envois à la main) ; une phrase qui porte aussi
+  une autre valeur ou un lien reste, sans la durée. Une réunion Zoom demandée sans durée laisse la fiche sans durée.
 - **Lien d'accès** : le lien personnel n'existe que pour un inscrit transmis à Zoom ; sinon c'est le lien de la réunion,
   alors que le modèle de confirmation parle d'un « lien personnel ».
 - **Publication jointe** (D26) : la colonne et l'API existent, l'écran ne la propose pas.

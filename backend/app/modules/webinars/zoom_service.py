@@ -114,6 +114,23 @@ def _reporter_description(webinaire: Webinar, agenda: str, complet: bool) -> Non
         webinaire.description = agenda
 
 
+# Dans `zoom_snapshot_json` : la durée que Zoom a mise à une réunion demandée sans durée.
+CLE_DUREE_PAR_DEFAUT = "iagora_default_duration"
+
+
+def _reporter_duree(webinaire: Webinar, reunion: dict[str, Any]) -> None:
+    """La durée reste facultative : Zoom en met une à toute réunion, même non demandée.
+
+    Tant qu'il renvoie celle-là, la fiche reste sans durée. Une autre valeur a été saisie sur
+    zoom.us : elle est reprise.
+    """
+    duree = _entier(reunion.get("duration"))
+    par_defaut = (webinaire.zoom_snapshot_json or {}).get(CLE_DUREE_PAR_DEFAUT)
+    if webinaire.duration_minutes is None and par_defaut is not None and duree == par_defaut:
+        return
+    webinaire.duration_minutes = duree or webinaire.duration_minutes
+
+
 def _reporter(webinaire: Webinar, reunion: dict[str, Any], complet: bool = False) -> None:
     """Recopie sur la fiche ce dont Zoom est la référence.
 
@@ -129,7 +146,7 @@ def _reporter(webinaire: Webinar, reunion: dict[str, Any], complet: bool = False
         webinaire.starts_at = debut
         webinaire.is_date_confirmed = True
         webinaire.is_time_known = True
-    webinaire.duration_minutes = _entier(reunion.get("duration")) or webinaire.duration_minutes
+    _reporter_duree(webinaire, reunion)
     webinaire.timezone = str(reunion.get("timezone") or "")[:64] or webinaire.timezone
     webinaire.join_url = reunion.get("join_url") or webinaire.join_url
     webinaire.external_zoom_uuid = str(reunion.get("uuid") or "")[:64] or None
@@ -139,8 +156,14 @@ def _reporter(webinaire: Webinar, reunion: dict[str, Any], complet: bool = False
 
 def _reporter_fiche(webinaire: Webinar, reunion: dict[str, Any]) -> None:
     """Comme `_reporter`, depuis la fiche complète : elle porte aussi les réglages."""
+    par_defaut = (webinaire.zoom_snapshot_json or {}).get(CLE_DUREE_PAR_DEFAUT)
     _reporter(webinaire, reunion, complet=True)
     webinaire.zoom_snapshot_json = nettoyer(reunion)
+    if par_defaut is not None:
+        webinaire.zoom_snapshot_json = {
+            **webinaire.zoom_snapshot_json,
+            CLE_DUREE_PAR_DEFAUT: par_defaut,
+        }
     adresse = reunion.get("registration_url")
     if adresse and webinaire.registration_mode == REGISTRATION_NONE:
         webinaire.registration_mode = REGISTRATION_ZOOM_PAGE
@@ -269,6 +292,8 @@ async def schedule_webinar(
             raise ApiError("zoom_unavailable", "Réponse de Zoom sans numéro de réunion.", 502)
         description = webinaire.description
         webinaire.external_zoom_meeting_id = reunion["id"]
+        if webinaire.duration_minutes is None:
+            webinaire.zoom_snapshot_json = {CLE_DUREE_PAR_DEFAUT: _entier(reunion.get("duration"))}
         _reporter_fiche(webinaire, reunion)
         # La saisie de l'utilisateur reste la référence si Zoom a tronqué le texte.
         webinaire.description = description
