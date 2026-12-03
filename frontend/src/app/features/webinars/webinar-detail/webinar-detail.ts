@@ -13,6 +13,7 @@ import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { toApiError } from '../../../core/api/api-error';
+import { NewsletterApi, WebinarNoticeDto } from '../../../core/api/newsletter.api';
 import {
   PublicationsApi,
   PublicationSummaryDto,
@@ -102,6 +103,7 @@ export class WebinarDetailDialog {
 
   private readonly api = inject(WebinarsApi);
   private readonly publicationsApi = inject(PublicationsApi);
+  private readonly newsletterApi = inject(NewsletterApi);
   private readonly session = inject(Session);
 
   protected readonly dateBlock = dateBlock;
@@ -114,6 +116,10 @@ export class WebinarDetailDialog {
 
   protected readonly canManage = computed(() => this.session.has('manage_webinars'));
   protected readonly canReadPublications = computed(() => this.session.has('read_publications'));
+  protected readonly canSend = computed(() => this.session.has('send_newsletters'));
+  protected readonly canManageTemplates = computed(() =>
+    this.session.has('manage_mail_templates'),
+  );
   protected readonly canCreateMeetings = computed(() =>
     this.session.has('create_zoom_meetings'),
   );
@@ -134,6 +140,14 @@ export class WebinarDetailDialog {
   protected readonly copied = signal<string | null>(null);
   protected readonly confirming = signal<'archive' | 'schedule' | 'cancel' | null>(null);
   protected readonly cancelReason = signal('');
+
+  /** Report ou annulation que les inscrits n'ont pas reçu. `null` : rien à proposer. */
+  protected readonly toAnnounce = signal<WebinarNoticeDto | null>(null);
+  /** Ce qui peut changer la réponse : la fiche, son état, sa date. */
+  private readonly noticeKey = computed(() => {
+    const fiche = this.webinar();
+    return fiche ? `${fiche.id_webinars}|${fiche.status_code}|${fiche.starts_at}` : null;
+  });
   protected readonly visualExpanded = signal(false);
 
   /* ---------- inscrits ---------- */
@@ -237,6 +251,10 @@ export class WebinarDetailDialog {
       const id = this.id();
       untracked(() => void this.ouvrir(id));
     });
+    effect(() => {
+      const cle = this.noticeKey();
+      untracked(() => void this.chargerAvis(cle));
+    });
     void this.api
       .reference()
       .then((reference) => this.reference.set(reference))
@@ -266,6 +284,25 @@ export class WebinarDetailDialog {
     } catch (erreur) {
       this.error.set(toApiError(erreur).message);
     }
+  }
+
+  private async chargerAvis(cle: string | null): Promise<void> {
+    this.toAnnounce.set(null);
+    if (cle === null || !this.canManage() || !this.canSend()) return;
+    try {
+      const avis = await this.newsletterApi.webinarNotice(Number(cle.split('|')[0]));
+      // Une autre fiche, ou une autre date, depuis la demande : réponse périmée.
+      if (this.noticeKey() === cle) this.toAnnounce.set(avis.kind ? avis : null);
+    } catch (erreur) {
+      if (this.noticeKey() === cle) this.error.set(toApiError(erreur).message);
+    }
+  }
+
+  protected installerModeleAnnulation(): Promise<void> {
+    return this.agir(async () => {
+      await this.newsletterApi.installCancellationTemplate();
+      await this.chargerAvis(this.noticeKey());
+    });
   }
 
   private async relire(): Promise<void> {

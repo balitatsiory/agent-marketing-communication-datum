@@ -67,14 +67,19 @@ def variables_de(*textes: str) -> list[str]:
     return vues
 
 
-def substituer(texte: str, valeurs: dict[str, str]) -> str:
-    """Remplace les variables connues, laisse les autres en place."""
+def substituer(texte: str, valeurs: dict[str, str], *, echapper: bool = True) -> str:
+    """Remplace les variables connues, laisse les autres en place.
+
+    `echapper` protège ce qui entre dans du HTML. Un objet de message ou un texte affiché tel
+    quel le coupe : « L'IA » ne doit pas y devenir « L&#x27;IA ».
+    """
 
     def remplacer(trouve: re.Match[str]) -> str:
         nom = trouve.group(1)
         if nom not in valeurs:
             return trouve.group(0)
-        return html.escape(str(valeurs[nom]), quote=True)
+        valeur = str(valeurs[nom])
+        return html.escape(valeur, quote=True) if echapper else valeur
 
     return MOTIF_VARIABLE.sub(remplacer, texte)
 
@@ -93,8 +98,9 @@ def rendre_html(corps: str, objet: str, preheader: str | None, valeurs: dict[str
         complet,
         {
             **toutes,
-            "objet": substituer(objet, toutes),
-            "preheader": substituer(preheader or objet, toutes),
+            # Échappés une seule fois, par la substitution extérieure.
+            "objet": substituer(objet, toutes, echapper=False),
+            "preheader": substituer(preheader or objet, toutes, echapper=False),
         },
     )
 

@@ -1,5 +1,6 @@
 """Routes du module Newsletter. Aucune règle métier ici."""
 
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -7,8 +8,12 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.core.pagination import Page, PageParams, page_params
-from app.modules.newsletter import desinscription, envois, service, transport
-from app.modules.newsletter.constants import MANAGE_MAIL_TEMPLATES, SEND_NEWSLETTERS
+from app.modules.newsletter import avis, desinscription, envois, service, transport
+from app.modules.newsletter.constants import (
+    FICHIER_ANNULATION,
+    MANAGE_MAIL_TEMPLATES,
+    SEND_NEWSLETTERS,
+)
 from app.modules.newsletter.schemas import (
     MailCategoryRead,
     MailTemplateCreate,
@@ -26,6 +31,7 @@ from app.modules.newsletter.schemas import (
     ReminderSchedulesWrite,
     SendStatusRead,
     UnsubscriptionRead,
+    WebinarNoticeRead,
     WebinarVariablesRead,
 )
 from app.modules.users.deps import CurrentUser, require
@@ -104,12 +110,23 @@ async def creer_modele(
 @router.post(
     "/mail-templates/install-standards",
     response_model=list[MailTemplateRead],
-    summary="Installer les cinq modèles standards (sans écraser l'existant)",
+    summary="Installer les modèles standards (sans écraser l'existant)",
 )
 async def installer_les_standards(
     session: SessionDep, par: RedacteurModeles
 ) -> list[MailTemplateRead]:
     return await service.installer_les_standards(session, par)
+
+
+@router.post(
+    "/mail-templates/install-cancellation",
+    response_model=list[MailTemplateRead],
+    summary="Installer le seul modèle d'annulation",
+)
+async def installer_le_modele_d_annulation(
+    session: SessionDep, par: RedacteurModeles
+) -> list[MailTemplateRead]:
+    return await service.installer_les_standards(session, par, fichier=FICHIER_ANNULATION)
 
 
 @router.get(
@@ -322,6 +339,19 @@ async def variables_du_webinaire(
 ) -> WebinarVariablesRead:
     valeurs = await service.variables_depuis_webinaire(session, id_webinars)
     return WebinarVariablesRead(variables=valeurs)
+
+
+@router.get(
+    "/webinar-notice/{id_webinars}",
+    response_model=WebinarNoticeRead,
+    summary="Reste-t-il un report ou une annulation à annoncer aux inscrits ?",
+)
+async def avis_du_webinaire(
+    id_webinars: int, session: SessionDep, _: Expediteur
+) -> WebinarNoticeRead:
+    return WebinarNoticeRead.model_validate(
+        asdict(await avis.avis_de_changement(session, id_webinars))
+    )
 
 
 # ---------------------------------------------------------------------------

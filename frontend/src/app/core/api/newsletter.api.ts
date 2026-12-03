@@ -196,6 +196,14 @@ export interface WebinarVariablesDto {
   readonly variables: Record<string, string>;
 }
 
+/** Ce qu'il reste à annoncer aux inscrits d'un webinaire : rien quand `kind` est vide. */
+export interface WebinarNoticeDto {
+  readonly kind: 'reschedule' | 'cancellation' | null;
+  readonly recipient_count: number;
+  readonly id_mail_templates: number | null;
+  readonly variables: Record<string, string> | null;
+}
+
 /** Filtres de la boîte d'envois. `id_email_accounts` vide = tous les comptes. */
 export interface SendQuery extends PageQuery {
   readonly id_email_accounts?: number | null;
@@ -362,6 +370,19 @@ export class NewsletterApi {
   webinarVariables(idWebinars: number): Promise<WebinarVariablesDto> {
     return firstValueFrom(
       this.http.get<WebinarVariablesDto>(`${this.base}/webinar-variables/${idWebinars}`),
+    );
+  }
+
+  webinarNotice(idWebinars: number): Promise<WebinarNoticeDto> {
+    return firstValueFrom(
+      this.http.get<WebinarNoticeDto>(`${this.base}/webinar-notice/${idWebinars}`),
+    );
+  }
+
+  /** Installe le seul modèle d'annulation, absent des bibliothèques plus anciennes. */
+  installCancellationTemplate(): Promise<readonly MailTemplateDto[]> {
+    return firstValueFrom(
+      this.http.post<MailTemplateDto[]>(`${this.base}/mail-templates/install-cancellation`, {}),
     );
   }
 

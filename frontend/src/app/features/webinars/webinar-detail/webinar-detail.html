@@ -74,6 +74,45 @@
       } @else {
         @let fiche = webinar()!;
 
+        <!-- WEB-9 : rien ne part tout seul, la personne décide -->
+        @if (toAnnounce(); as avis) {
+          <div class="banner" role="status">
+            <app-icon name="warn" size="sm" />
+            <span>
+              @if (avis.kind === 'cancellation') {
+                Séance annulée.
+              } @else {
+                Séance déplacée (elle était prévue le {{ avis.variables?.['ancienne_date'] }}, heure du
+                webinaire).
+              }
+              {{ avis.recipient_count }} inscrit(s) n’ont pas reçu de message depuis IAGORA.
+            </span>
+            @if (avis.id_mail_templates !== null) {
+              <a
+                class="btn btn-sm btn-primary"
+                [routerLink]="['/newsletter/envois']"
+                [queryParams]="{ webinaire: fiche.id_webinars, avis: 1 }"
+              >
+                <app-icon name="send" size="sm" />
+                Prévenir les inscrits
+              </a>
+            } @else if (avis.kind === 'cancellation' && canManageTemplates()) {
+              <button
+                class="btn btn-sm"
+                type="button"
+                [disabled]="busy()"
+                (click)="installerModeleAnnulation()"
+              >
+                Installer le modèle d’annulation
+              </button>
+            } @else {
+              <a class="btn btn-sm" routerLink="/newsletter/modeles">
+                Mettre un modèle en service
+              </a>
+            }
+          </div>
+        }
+
         <!-- ================= détail ================= -->
         @if (tab() === 'detail') {
           <div class="tab-anim">
@@ -349,7 +388,7 @@
               }
               <a class="btn" [routerLink]="['/newsletter/envois']" [queryParams]="{ webinaire: fiche.id_webinars }">
                 <app-icon name="send" size="sm" />
-                Préparer une newsletter ({{ fiche.consented_count }})
+                Préparer une newsletter
               </a>
               <button
                 class="btn export"
@@ -601,7 +640,7 @@
             [value]="cancelReason()"
             (input)="cancelReason.set($any($event.target).value)"
           />
-          <span class="cap">La réunion Zoom n'est pas supprimée et les inscrits ne sont pas prévenus.</span>
+          <span class="cap">La réunion Zoom reste. Les inscrits ne sont pas prévenus automatiquement.</span>
           <button class="btn" type="button" (click)="confirming.set(null)">Revenir</button>
           <button class="btn btn-danger" type="button" [disabled]="busy()" (click)="cancelWebinar()">
             Annuler le webinaire

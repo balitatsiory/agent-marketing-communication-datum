@@ -128,7 +128,7 @@ def composer(
     Raises:
         ApiError: une variable reste sans valeur. Un « {{variable}} » ne part jamais.
     """
-    sujet = renderer.substituer(texte.subject, valeurs)
+    sujet = renderer.substituer(texte.subject, valeurs, echapper=False)
     html_rendu = renderer.rendre_html(texte.body_html, texte.subject, texte.preheader, valeurs)
     # Les commentaires HTML ne s'affichent pas : ce qu'ils citent ne compte pas.
     restantes = renderer.variables_de(sujet, renderer.MOTIF_COMMENTAIRE.sub("", html_rendu))
@@ -347,7 +347,7 @@ async def creer_envoi(
         id_mail_categories=categorie.id_mail_categories,
         id_email_accounts=compte.id_email_accounts,
         id_newsletter_send_statuses=(await _statuts(session))[SEND_STATUS_SCHEDULED],
-        subject=renderer.substituer(texte.subject, communes)[:200],
+        subject=renderer.substituer(texte.subject, communes, echapper=False)[:200],
         event_title=(donnees.event_title or "").strip()
         or (webinaire.title[:200] if webinaire else None),
         template_name_denormalized=modele.name,

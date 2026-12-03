@@ -75,6 +75,10 @@ VALEURS_EXEMPLE: dict[str, str] = {
     "lien_desinscription": "https://datumacademy.com/desabonnement/exemple",
 }
 
+# Corps du modèle d'annulation, installable seul : les bibliothèques créées avant lui ne
+# l'ont pas.
+FICHIER_ANNULATION = "cancellation.html"
+
 # Les modèles standards, installés à la demande depuis l'écran Modèles de mail.
 # Le corps de chacun vit dans `templates/corps/<code>.html` : du HTML dans un
 # fichier .html se relit et se corrige, pas du HTML noyé dans du Python.
@@ -94,6 +98,13 @@ MODELES_STANDARDS: tuple[dict[str, str], ...] = (
         "subject": "{{echeance}} : « {{titre_webinaire}} »",
         "preheader": "Rendez-vous {{date}} à {{heure}}. Votre lien d'accès est inchangé.",
         "fichier": "reminder.html",
+    },
+    {
+        "category": CATEGORY_CHANGE_OR_CANCELLATION,
+        "name": "Annulation — séance",
+        "subject": "Annulation : « {{titre_webinaire}} »",
+        "preheader": "La séance du {{date}} n'aura pas lieu.",
+        "fichier": FICHIER_ANNULATION,
     },
     {
         "category": CATEGORY_CHANGE_OR_CANCELLATION,

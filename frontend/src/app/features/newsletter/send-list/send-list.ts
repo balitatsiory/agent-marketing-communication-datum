@@ -163,6 +163,8 @@ export class SendList implements OnInit {
 
   /** `?webinaire=12` : ouvre le formulaire avec les inscrits de ce webinaire. */
   readonly webinaire = input<string>();
+  /** `?avis=1` : préremplit le message de report ou d'annulation de ce webinaire. */
+  readonly avis = input<string>();
 
   private readonly webinarsApi = inject(WebinarsApi);
   protected readonly webinars = signal<readonly WebinarDto[]>([]);
@@ -331,6 +333,27 @@ export class SendList implements OnInit {
     if (demande && this.canSend() && this.canReadAudience()) {
       this.ouvrirComposer();
       await this.chargerInscrits(demande);
+      if (this.avis()) await this.preremplirAvis(Number(demande));
+    }
+  }
+
+  /** Modèle et valeurs du changement à annoncer. Rien ne part : le formulaire reste à valider. */
+  private async preremplirAvis(idWebinars: number): Promise<void> {
+    try {
+      const avis = await this.api.webinarNotice(idWebinars);
+      if (!avis.kind) return;
+      this.composer.update((etat) =>
+        // Un autre webinaire choisi entre-temps garde la main.
+        etat === null || etat.id_webinars !== idWebinars
+          ? etat
+          : {
+              ...etat,
+              id_mail_templates: avis.id_mail_templates ?? etat.id_mail_templates,
+              variables: { ...etat.variables, ...avis.variables },
+            },
+      );
+    } catch (erreur) {
+      this.error.set(toApiError(erreur).message);
     }
   }
 

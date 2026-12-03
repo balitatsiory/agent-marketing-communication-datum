@@ -273,6 +273,15 @@ class WebinarVariablesRead(BaseModel):
     variables: dict[str, str]
 
 
+class WebinarNoticeRead(BaseModel):
+    """Ce qu'il reste à annoncer aux inscrits : rien quand `kind` est vide."""
+
+    kind: str | None = None
+    recipient_count: int = 0
+    id_mail_templates: int | None = None
+    variables: dict[str, str] | None = None
+
+
 class CompteRead(BaseModel):
     """Un décompte par code, pour les filtres de la boîte d'envois."""
 
