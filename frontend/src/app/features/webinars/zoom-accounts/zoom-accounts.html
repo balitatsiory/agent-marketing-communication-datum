@@ -200,24 +200,39 @@
         }
         <div class="field">
           <label for="za-label">Nom du compte</label>
-          <input class="input" id="za-label" data-autofocus maxlength="120" placeholder="Datum Academy" [value]="saisie.label" (input)="type('label', $any($event.target).value)" />
+          <input class="input" id="za-label" data-autofocus maxlength="120" placeholder="Datum Academy" [class.is-invalid]="showFormErrors() && !saisie.label.trim()" [value]="saisie.label" (input)="type('label', $any($event.target).value)" />
+          @if (showFormErrors() && !saisie.label.trim()) {
+            <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez un nom de compte.</p>
+          }
         </div>
         <div class="field">
           <label for="za-email">Adresse e-mail Zoom de l’hôte</label>
-          <input class="input" id="za-email" type="email" maxlength="255" placeholder="prenom.nom&#64;datum.academy" [value]="saisie.host_email" (input)="type('host_email', $any($event.target).value)" />
+          <input class="input" id="za-email" type="email" maxlength="255" placeholder="prenom.nom&#64;datum.academy" [class.is-invalid]="showFormErrors() && hostEmailInvalid()" [value]="saisie.host_email" (input)="type('host_email', $any($event.target).value)" />
+          @if (showFormErrors() && hostEmailInvalid()) {
+            <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez une adresse e-mail valide.</p>
+          }
         </div>
         <div class="field">
           <label for="za-account">Account ID</label>
-          <input class="input mono" id="za-account" maxlength="128" autocomplete="off" [value]="saisie.external_zoom_account_id" (input)="type('external_zoom_account_id', $any($event.target).value)" />
+          <input class="input mono" id="za-account" maxlength="128" autocomplete="off" [class.is-invalid]="showFormErrors() && !saisie.external_zoom_account_id.trim()" [value]="saisie.external_zoom_account_id" (input)="type('external_zoom_account_id', $any($event.target).value)" />
+          @if (showFormErrors() && !saisie.external_zoom_account_id.trim()) {
+            <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez l’Account ID Zoom.</p>
+          }
         </div>
         <div class="field">
           <label for="za-client">Client ID</label>
-          <input class="input mono" id="za-client" maxlength="255" autocomplete="off" [value]="saisie.client_id" (input)="type('client_id', $any($event.target).value)" />
+          <input class="input mono" id="za-client" maxlength="255" autocomplete="off" [class.is-invalid]="showFormErrors() && !saisie.client_id.trim()" [value]="saisie.client_id" (input)="type('client_id', $any($event.target).value)" />
+          @if (showFormErrors() && !saisie.client_id.trim()) {
+            <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez le Client ID.</p>
+          }
         </div>
         @if (editingId() === null) {
           <div class="field">
             <label for="za-secret">Client Secret</label>
-            <input class="input mono" id="za-secret" type="password" maxlength="255" autocomplete="new-password" [value]="saisie.client_secret" (input)="type('client_secret', $any($event.target).value)" />
+            <input class="input mono" id="za-secret" type="password" maxlength="255" autocomplete="new-password" [class.is-invalid]="showFormErrors() && saisie.client_secret.trim().length < 8" [value]="saisie.client_secret" (input)="type('client_secret', $any($event.target).value)" />
+            @if (showFormErrors() && saisie.client_secret.trim().length < 8) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Saisissez un Client Secret (8 caractères minimum).</p>
+            }
           </div>
           <p class="cap">
             Les identifiants servent à l’authentification « Basic » sur zoom.us/oauth/token. Le secret
@@ -227,12 +242,31 @@
       </div>
       <div class="modal-foot">
         <button class="btn" type="button" (click)="closeForm()">Annuler</button>
-        <button class="btn btn-primary" type="submit" [disabled]="!canSave()">
-          @if (busy() === 'save') {
-            <span class="spinner" aria-hidden="true"></span>
+        <div class="action-wrap">
+          <button
+            class="btn btn-primary"
+            type="submit"
+            [disabled]="!!busy()"
+            [class.is-disabled]="!canSave() && !busy()"
+            [attr.aria-disabled]="!canSave()"
+            [attr.aria-describedby]="!busy() && saveBlockers().length ? 'za-save-tip' : null"
+          >
+            @if (busy() === 'save') {
+              <span class="spinner" aria-hidden="true"></span>
+            }
+            {{ editingId() === null ? 'Enregistrer et tester' : 'Enregistrer' }}
+          </button>
+          @if (!busy() && saveBlockers().length) {
+            <div class="action-tip action-tip-up" id="za-save-tip" role="tooltip">
+              <div class="action-tip-title">Impossible d'enregistrer</div>
+              <ul>
+                @for (reason of saveBlockers(); track reason) {
+                  <li>Il manque {{ reason }}</li>
+                }
+              </ul>
+            </div>
           }
-          {{ editingId() === null ? 'Enregistrer et tester' : 'Enregistrer' }}
-        </button>
+        </div>
       </div>
     </form>
   </div>

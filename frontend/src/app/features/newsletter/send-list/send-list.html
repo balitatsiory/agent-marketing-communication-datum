@@ -395,6 +395,7 @@
             <select
               id="env_modele"
               class="select"
+              [class.is-invalid]="showComposerErrors() && etat.id_mail_templates === null"
               [value]="etat.id_mail_templates ?? ''"
               (change)="majComposerId('id_mail_templates', $any($event.target).value)"
             >
@@ -406,6 +407,9 @@
                 <option value="">Aucun modèle publié</option>
               }
             </select>
+            @if (showComposerErrors() && etat.id_mail_templates === null) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Choisissez un modèle publié.</p>
+            }
             @if (publishedTemplates().length === 0) {
               <p class="hint">
                 Un modèle doit être publié pour servir à un envoi.
@@ -484,9 +488,16 @@
                     [id]="'env_var_' + nom"
                     class="input"
                     type="text"
+                    [class.is-invalid]="showComposerErrors() && !(etat.variables[nom] ?? '').trim()"
                     [value]="etat.variables[nom] ?? ''"
                     (input)="majVariable(nom, $any($event.target).value)"
                   />
+                  @if (showComposerErrors() && !(etat.variables[nom] ?? '').trim()) {
+                    <p class="field-error" role="alert">
+                      <app-icon name="warn" size="sm" />
+                      Renseignez « {{ libelleVariable(nom) }} ».
+                    </p>
+                  }
                 </div>
               }
             </fieldset>
@@ -498,10 +509,17 @@
               id="env_dest"
               class="textarea"
               rows="7"
+              [class.is-invalid]="showComposerErrors() && parsedRecipients().length === 0"
               placeholder="Mialy Rakoto &lt;mialy@exemple.fr&gt;&#10;contact@exemple.fr"
               [value]="etat.recipients"
               (input)="majComposer('recipients', $any($event.target).value)"
             ></textarea>
+            @if (showComposerErrors() && parsedRecipients().length === 0) {
+              <p class="field-error" role="alert">
+                <app-icon name="warn" size="sm" />
+                Ajoutez au moins une adresse e-mail valide.
+              </p>
+            }
             <p class="hint">
               Un par ligne, « Nom &lt;adresse&gt; » ou l'adresse seule. Le prénom sert la variable
               <span class="num">prenom</span> : chacun reçoit son propre message, jamais une copie
@@ -527,10 +545,17 @@
                 id="env_prenom"
                 class="input"
                 type="text"
+                [class.is-invalid]="showComposerErrors() && !etat.default_first_name.trim()"
                 placeholder="Ex. : cher participant"
                 [value]="etat.default_first_name"
                 (input)="majComposer('default_first_name', $any($event.target).value)"
               />
+              @if (showComposerErrors() && !etat.default_first_name.trim()) {
+                <p class="field-error" role="alert">
+                  <app-icon name="warn" size="sm" />
+                  Saisissez un prénom par défaut pour les destinataires sans nom.
+                </p>
+              }
               <p class="hint" role="status">
                 {{ unnamedRecipients().length }} destinataire{{
                   unnamedRecipients().length > 1 ? 's' : ''
@@ -545,22 +570,37 @@
 
       <div class="modal-foot">
         <span class="foot-note">
-          @if (emptyVariables().length > 0) {
-            Il manque : {{ emptyVariableLabels().join(', ') }}.
+          @if (sendBlockers().length > 0) {
+            Il manque : {{ sendBlockers().join(', ') }}.
           } @else {
             Les messages partent tout de suite, un par destinataire.
           }
         </span>
         <button class="btn" type="button" (click)="fermerComposer()">Annuler</button>
-        <button
-          class="btn btn-primary"
-          type="button"
-          [disabled]="busy() || !envoiValide()"
-          (click)="envoyer()"
-        >
-          <app-icon name="send" size="sm" />
-          {{ busy() ? 'Envoi…' : 'Envoyer' }}
-        </button>
+        <div class="action-wrap">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="busy()"
+            [class.is-disabled]="!envoiValide() && !busy()"
+            [attr.aria-disabled]="!envoiValide() || busy()"
+            [attr.aria-describedby]="!busy() && sendBlockers().length ? 'nl-send-tip' : null"
+            (click)="envoyer()"
+          >
+            <app-icon name="send" size="sm" />
+            {{ busy() ? 'Envoi…' : 'Envoyer' }}
+          </button>
+          @if (!busy() && sendBlockers().length) {
+            <div class="action-tip action-tip-up" id="nl-send-tip" role="tooltip">
+              <div class="action-tip-title">Impossible d'envoyer</div>
+              <ul>
+                @for (reason of sendBlockers(); track reason) {
+                  <li>Il manque {{ reason }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
       </div>
     </div>
   </div>

@@ -61,6 +61,7 @@ export class ZoomAccounts {
 
   protected readonly draft = signal<Draft | null>(null);
   protected readonly editingId = signal<number | null>(null);
+  protected readonly showFormErrors = signal(false);
   protected readonly isSecretOpen = signal(false);
   protected readonly newSecret = signal('');
   protected readonly isArchiving = signal(false);
@@ -69,16 +70,28 @@ export class ZoomAccounts {
     () => this.accounts().find((c) => c.id_zoom_accounts === this.selectedId()) ?? null,
   );
 
-  protected readonly canSave = computed(() => {
+  protected readonly hostEmailInvalid = computed(() => {
     const saisie = this.draft();
-    if (!saisie || this.busy()) return false;
-    const requis =
-      !!saisie.label.trim() &&
-      /^\S+@\S+\.\S+$/.test(saisie.host_email.trim()) &&
-      !!saisie.external_zoom_account_id.trim() &&
-      !!saisie.client_id.trim();
-    return requis && (this.editingId() !== null || saisie.client_secret.trim().length >= 8);
+    return saisie !== null && !/^\S+@\S+\.\S+$/.test(saisie.host_email.trim());
   });
+
+  protected readonly saveBlockers = computed<readonly string[]>(() => {
+    const saisie = this.draft();
+    if (!saisie) return [];
+    const manque: string[] = [];
+    if (!saisie.label.trim()) manque.push('un nom de compte');
+    if (this.hostEmailInvalid()) manque.push("une adresse e-mail valide");
+    if (!saisie.external_zoom_account_id.trim()) manque.push('un Account ID');
+    if (!saisie.client_id.trim()) manque.push('un Client ID');
+    if (this.editingId() === null && saisie.client_secret.trim().length < 8) {
+      manque.push('un Client Secret (8 caractères min.)');
+    }
+    return manque;
+  });
+
+  protected readonly canSave = computed(
+    () => this.draft() !== null && this.saveBlockers().length === 0 && !this.busy(),
+  );
 
   constructor() {
     void this.load();
@@ -158,8 +171,14 @@ export class ZoomAccounts {
   }
 
   protected async save(): Promise<void> {
+    if (this.busy()) return;
     const saisie = this.draft();
-    if (!saisie || !this.canSave()) return;
+    if (!saisie) return;
+    if (!this.canSave()) {
+      this.showFormErrors.set(true);
+      return;
+    }
+    this.showFormErrors.set(false);
     const id = this.editingId();
     this.busy.set('save');
     this.error.set(null);

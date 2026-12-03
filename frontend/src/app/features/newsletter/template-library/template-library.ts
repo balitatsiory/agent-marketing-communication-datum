@@ -262,20 +262,32 @@ export class TemplateLibrary {
     );
   }
 
-  protected readonly formulaireValide = computed(() => {
+  protected readonly showFormErrors = signal(false);
+
+  protected readonly formBlockers = computed<readonly string[]>(() => {
     const brouillon = this.draft();
-    if (brouillon === null) return false;
-    return (
-      brouillon.category_code.length > 0 &&
-      brouillon.name.trim().length > 0 &&
-      brouillon.subject.trim().length > 0 &&
-      brouillon.body_html.trim().length > 0
-    );
+    if (brouillon === null) return [];
+    const manque: string[] = [];
+    if (!brouillon.category_code) manque.push('une catégorie');
+    if (!brouillon.name.trim()) manque.push('un nom de modèle');
+    if (!brouillon.subject.trim()) manque.push('un objet');
+    if (!brouillon.body_html.trim()) manque.push('un corps HTML');
+    return manque;
   });
 
+  protected readonly formulaireValide = computed(
+    () => this.draft() !== null && this.formBlockers().length === 0,
+  );
+
   protected async enregistrer(): Promise<void> {
+    if (this.busy()) return;
     const brouillon = this.draft();
-    if (brouillon === null || !this.formulaireValide()) return;
+    if (brouillon === null) return;
+    if (!this.formulaireValide()) {
+      this.showFormErrors.set(true);
+      return;
+    }
+    this.showFormErrors.set(false);
 
     this.busy.set(true);
     this.error.set(null);

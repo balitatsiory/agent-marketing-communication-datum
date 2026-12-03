@@ -341,9 +341,13 @@
               id="tpl_name"
               class="input"
               type="text"
+              [class.is-invalid]="showFormErrors() && !brouillon.name.trim()"
               [value]="brouillon.name"
               (input)="majBrouillon('name', $any($event.target).value)"
             />
+            @if (showFormErrors() && !brouillon.name.trim()) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez un nom de modèle.</p>
+            }
           </div>
 
           <div class="field">
@@ -353,9 +357,13 @@
               class="input"
               type="text"
               placeholder="Votre inscription à « {{ '{{titre_webinaire}}' }} » est confirmée"
+              [class.is-invalid]="showFormErrors() && !brouillon.subject.trim()"
               [value]="brouillon.subject"
               (input)="majBrouillon('subject', $any($event.target).value)"
             />
+            @if (showFormErrors() && !brouillon.subject.trim()) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Indiquez l'objet du message.</p>
+            }
             <p class="hint">Les variables s'écrivent entre doubles accolades.</p>
           </div>
 
@@ -377,9 +385,13 @@
               id="tpl_body"
               class="textarea code"
               rows="14"
+              [class.is-invalid]="showFormErrors() && !brouillon.body_html.trim()"
               [value]="brouillon.body_html"
               (input)="majBrouillon('body_html', $any($event.target).value)"
             ></textarea>
+            @if (showFormErrors() && !brouillon.body_html.trim()) {
+              <p class="field-error" role="alert"><app-icon name="warn" size="sm" />Renseignez le corps HTML du message.</p>
+            }
             <p class="hint">
               Seulement le corps : des lignes <code>&lt;tr&gt;</code> insérées dans la coquille, qui
               apporte la bannière et la signature.
@@ -411,14 +423,29 @@
           }
         </span>
         <button class="btn" type="button" (click)="fermerFormulaire()">Annuler</button>
-        <button
-          class="btn btn-primary"
-          type="button"
-          [disabled]="busy() || !formulaireValide()"
-          (click)="enregistrer()"
-        >
-          {{ busy() ? 'Enregistrement…' : 'Enregistrer' }}
-        </button>
+        <div class="action-wrap">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="busy()"
+            [class.is-disabled]="!formulaireValide() && !busy()"
+            [attr.aria-disabled]="!formulaireValide() || busy()"
+            [attr.aria-describedby]="!busy() && formBlockers().length ? 'tpl-save-tip' : null"
+            (click)="enregistrer()"
+          >
+            {{ busy() ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+          @if (!busy() && formBlockers().length) {
+            <div class="action-tip action-tip-up" id="tpl-save-tip" role="tooltip">
+              <div class="action-tip-title">Impossible d'enregistrer</div>
+              <ul>
+                @for (reason of formBlockers(); track reason) {
+                  <li>Il manque {{ reason }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
       </div>
     </div>
   </div>

@@ -103,6 +103,11 @@ export class WebinarEditor implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly isSummaryOpen = signal(false);
+  protected readonly showSaveValidation = signal(false);
+  protected readonly showValidation = signal(false);
+  protected readonly titleTouched = signal(false);
+  protected readonly joinUrlTouched = signal(false);
+  protected readonly registrationUrlTouched = signal(false);
 
   /* ---------- saisie ---------- */
 
@@ -171,8 +176,15 @@ export class WebinarEditor implements OnInit {
     () => this.linkMode() === 'zoom_auto' && this.passcodeError(),
   );
 
+  protected readonly saveBlockers = computed<readonly string[]>(() => {
+    const manque: string[] = [];
+    if (!this.title().trim()) manque.push('un titre');
+    if (this.blockingPasscode()) manque.push('un code secret valide');
+    return manque;
+  });
+
   protected readonly canSave = computed(
-    () => !!this.title().trim() && !this.blockingPasscode() && !this.busy(),
+    () => this.saveBlockers().length === 0 && !this.busy(),
   );
 
   /** Une fiche déjà validée sans Zoom ne peut plus y passer : rien n'y créerait la réunion. */
@@ -204,6 +216,77 @@ export class WebinarEditor implements OnInit {
 
   protected readonly needsZoomRight = computed(
     () => this.linkMode() === 'zoom_auto' && !this.canCreateMeetings(),
+  );
+
+  /** Toutes les raisons qui bloquent « Valider » (champs manquants + droit Zoom). */
+  protected readonly validateBlockers = computed<readonly string[]>(() => [
+    ...this.missing(),
+    ...(this.needsZoomRight() ? ['le droit « Créer des réunions Zoom »'] : []),
+  ]);
+
+  protected readonly canValidate = computed(
+    () => this.validateBlockers().length === 0 && !this.busy(),
+  );
+
+  /* ---------- erreurs inline par champ ---------- */
+
+  protected readonly titleError = computed<string | null>(() =>
+    !this.title().trim() && (this.titleTouched() || this.showSaveValidation() || this.showValidation())
+      ? 'Saisissez un titre pour le webinaire.'
+      : null,
+  );
+
+  protected readonly categoriesError = computed<string | null>(() =>
+    this.isDraft() && !this.categories().size && this.showValidation()
+      ? 'Sélectionnez au moins une catégorie pour valider.'
+      : null,
+  );
+
+  protected readonly scheduleError = computed<string | null>(() => {
+    const debut = this.startsAt();
+    if (debut && debut.getTime() <= Date.now()) {
+      return "La date et l'heure doivent être dans le futur.";
+    }
+    if ((this.date() !== '' && this.time() === '') || (this.date() === '' && this.time() !== '')) {
+      if (this.showSaveValidation() || this.showValidation()) {
+        return "Indiquez à la fois la date et l'heure.";
+      }
+      return null;
+    }
+    if (!debut && this.isDraft() && this.showValidation()) {
+      return "Indiquez une date et une heure pour valider.";
+    }
+    return null;
+  });
+
+  protected readonly joinUrlError = computed<string | null>(() => {
+    if (this.linkMode() !== 'manual') return null;
+    const url = this.joinUrl().trim();
+    if (url && !/^https:\/\/\S+$/.test(url)) {
+      return 'Le lien de visioconférence doit commencer par https://.';
+    }
+    if (!url && this.isDraft() && (this.showValidation() || this.joinUrlTouched())) {
+      return 'Indiquez un lien de visioconférence en https:// pour valider.';
+    }
+    return null;
+  });
+
+  protected readonly accountError = computed<string | null>(() =>
+    this.linkMode() === 'zoom_auto' &&
+    this.accountId() === null &&
+    this.isDraft() &&
+    this.showValidation()
+      ? 'Choisissez ou raccordez un compte Zoom pour valider.'
+      : null,
+  );
+
+  protected readonly registrationUrlError = computed<string | null>(() =>
+    this.registrationMode() === 'external' &&
+    !this.registrationUrl().trim() &&
+    this.isDraft() &&
+    (this.showValidation() || this.registrationUrlTouched())
+      ? 'Indiquez l’adresse de la page d’inscription.'
+      : null,
   );
 
   protected readonly accountLabel = computed(
@@ -438,10 +521,55 @@ export class WebinarEditor implements OnInit {
     this.visualRemoved.set(false);
   }
 
+  protected openSummary(): void {
+    if (this.loading() || this.busy()) return;
+    if (!this.canValidate()) {
+      this.showValidation.set(true);
+      this.scrollToFirstBlocker('validate');
+      return;
+    }
+    this.showValidation.set(false);
+    this.isSummaryOpen.set(true);
+  }
+
+  private scrollToFirstBlocker(mode: 'save' | 'validate'): void {
+    let targetId: string | null = null;
+    if (!this.title().trim()) {
+      targetId = 'sec-info';
+    } else if (mode === 'save') {
+      if (this.blockingPasscode()) targetId = 'sec-visio';
+    } else {
+      const debut = this.startsAt();
+      if (!this.categories().size) {
+        targetId = 'sec-categories';
+      } else if (!debut || debut.getTime() <= Date.now()) {
+        targetId = 'sec-schedule';
+      } else if (
+        (this.linkMode() === 'manual' && !/^https:\/\/\S+$/.test(this.joinUrl().trim())) ||
+        (this.linkMode() === 'zoom_auto' && (this.accountId() === null || this.needsZoomRight())) ||
+        this.blockingPasscode()
+      ) {
+        targetId = 'sec-visio';
+      } else if (this.registrationMode() === 'external' && !this.registrationUrl().trim()) {
+        targetId = 'sec-registration';
+      }
+    }
+    if (targetId) {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
   protected async save(): Promise<void> {
-    if (!this.canSave()) return;
+    if (this.loading() || this.busy()) return;
+    if (!this.canSave()) {
+      this.showSaveValidation.set(true);
+      this.scrollToFirstBlocker('save');
+      return;
+    }
     if (this.date() !== '' && this.time() === '' && `${this.date()}T` !== this.loadedDate) {
+      this.showSaveValidation.set(true);
       this.error.set('Saisissez aussi l’heure, ou effacez la date.');
+      document.getElementById('sec-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     this.busy.set(true);
