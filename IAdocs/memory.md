@@ -243,3 +243,9 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **3 décembre, fin de journée :** PR 63 fusionnée, essais « prévenir les inscrits » réussis. Prochaine étape proposée : migration `0004` sur base vide, puis les corrections courtes.
 
 **4 décembre :** onglet « Envois » sur la fiche d'un webinaire (`features/webinars/webinar-sends`, filtre `GET /newsletter/sends?id_webinars=`) ; la Boîte d'envois affiche l'heure du poste. Branche `claude/onglet-envois-webinaire`.
+
+**4 décembre — Notifications :** module choisi comme suivant. D30 à D36 présentées, en attente (plan, chapitre 10.7) ; aucun code avant la réponse.
+
+**4 décembre, réponses :** D30 (tables validées), D31 (tout le monde), D34 (lot envoyé : envois d'une personne), D36 (non lues). D32 (annonce obligatoire aux inscrits : forme à choisir), D33 et D35 à préciser.
+
+**4 décembre — NT1 fait** (branche `claude/notifications-nt1`, migration `0035`) : référentiels des notifications et `notifications/textes.py`. D32 : annonce obligatoire à l'écran et immédiate (WEB-13, à faire). D33 : l'auteur reçoit aussi les informations générales. D35 : une alerte par essai raté. Suite : NT2.

@@ -1,29 +1,31 @@
 # Plan par modules
 
-**Mise à jour du 03/12, après la PR 63.** Tout ce qui est marqué ✅ est dans `main`, dont : PR 59 à 61 (Publications P5
-à P7, Webinaires W1 à W4, Newsletters N0 à N3), **PR 62** (relevé quotidien et alerte des comptes, RES-1 et RES-3) et
-**PR 63** (prévenir les inscrits, WEB-9 à WEB-11 ; durée toujours facultative). La base de développement est à `0034`.
+**Mise à jour du 04/12.** Tout ce qui est marqué ✅ est dans `main`, dont : PR 59 à 61 (Publications P5 à P7, Webinaires
+W1 à W4, Newsletters N0 à N3), **PR 62** (relevé quotidien et alerte des comptes, RES-1 et RES-3), **PR 63** (prévenir les
+inscrits, WEB-9 à WEB-11 ; durée toujours facultative) et **PR 64** (onglet « Envois », WEB-12 et NL-8). **CAL-3** est
+dans la PR 65, ouverte. La base de développement est à `0034`.
 **Essais réels jugés réussis** : refus d'une publication, newsletters, webinaires, « prévenir les inscrits ». Le relevé
-quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter » (aucune
-dans la base), un report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication. Les décisions D1 à D29
-sont tranchées (chapitre 9). Les points marqués « proposé » restent des propositions de conception.
-**Onglet « Envois » (04/12)** : WEB-12 et NL-8 fusionnées (PR 64). **CAL-3** : appliquée sur la branche
-`claude/calendrier-fiche-webinaire`, non fusionnée.
+quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter », un
+report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
+**Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D36 sont tranchées (04/12). **NT1 fait** sur la branche
+`claude/notifications-nt1`, non fusionnée (migration `0035`). Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
 ## Prochaines étapes
 
-Ordre proposé le 03/12, après la PR 63. Rien de ce tableau n'est commencé. Hors tableau : relire et fusionner CAL-3.
+Ordre proposé le 04/12 : les Notifications passent en premier (choix du 04/12). Hors tableau : fusionner CAL-3 (PR 65).
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
-| 2 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
-| 3 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
-| 4 | Messagerie (MSG-1) : écran fictif ; la branche `messagerie_unifiee_messages` (1 commit) a 82 commits de retard sur `main` | Le travail existe et s'éloigne de `main` | Dire si elle est à reprendre ou à refaire |
-| 5 | Écrans des webinaires : WEB-6 (supports), WEB-7 (relevés), WEB-3 (présence) | L'API des deux premiers est prête | Un compte Zoom pour essayer |
-| 6 | Un grand lot : Notifications (NT1 à NT3) ou Prompts (I1 à I3) | Publications et comptes émettent déjà ; webinaires et newsletters pas encore | Choisir ; pour NT1, relire les tables colonne par colonne |
+| 1 | **Notifications** : NT2 (événements, destinataires, vu, lu, archivé), puis NT3 (publications et comptes) ; NT1 ✅ à relire et fusionner | Les tables de référence sont prêtes ; l'écran ne change pas encore | Fusionner NT1 |
+| 2 | **WEB-13** (D32) : prévenir obligatoirement les inscrits d'un report ou d'une annulation | Évite les oublis | Préciser les trois points du chapitre 5.3 |
+| 3 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
+| 4 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
+| 5 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
+| 6 | Messagerie (MSG-1) : écran fictif ; la branche `messagerie_unifiee_messages` (1 commit) a plus de 80 commits de retard sur `main` | Le travail existe et s'éloigne de `main` | Dire si elle est à reprendre ou à refaire |
+| 7 | Écrans des webinaires : WEB-6 (supports), WEB-7 (relevés), WEB-3 (présence) | L'API des deux premiers est prête | Un compte Zoom pour essayer |
+| 8 | Prompts et modèles IA (I1 à I3) | Dernier grand lot non commencé avec les Notifications | Après les Notifications |
 | Avant la production | Newsletters : adresse publique (`PUBLIC_APP_URL` : les liens de désinscription envoyés aujourd'hui mènent à votre poste), limite d'envoi IONOS, essai Zoom ; premier envoi réel sur Facebook | Sans adresse publique, un destinataire ne peut pas se désinscrire | L'adresse et l'hébergement |
 | Plus tard | Journal des appels et erreurs non classées (C1, RES-2) | | Valider les tables de C1 |
 
@@ -84,7 +86,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 
 ### Corrections par priorité
 
-Chaque module a trois sous-chapitres : « Corrections » (la liste, 65 au total), « Corrigé » et
+Chaque module a trois sous-chapitres : « Corrections » (la liste, 66 au total), « Corrigé » et
 « Reste à faire ». Quarante-huit corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, quinze le 03/12, trois le 04/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
@@ -93,9 +95,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 35 | 26 | 9 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 36 | 26 | 10 |
 | 3 · Confort | Finition et nettoyage | 19 | 11 | 8 |
-| **Total** | | **65** | **48** | **17** |
+| **Total** | | **66** | **48** | **18** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -626,6 +628,7 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 | WEB-10 ✅ | 3 · Confort | `/newsletter/envois` | L'ancienne date du message de report se recopie à la main | ✅ Appliquée le 03/12 : date que les inscrits connaissent, tirée du journal |
 | WEB-11 ✅ | 2 · Importante | `/newsletter/modeles` | Le seul modèle de changement est écrit pour un report : il annonce une « nouvelle séance » même en cas d'annulation | ✅ Appliquée le 03/12 : modèle standard « Annulation — séance », installable seul depuis la fiche |
 | WEB-12 ✅ | 2 · Importante | Fiche | Les messages d'un webinaire (rappels, report, annulation…) ne se voient que mêlés aux autres dans la Boîte d'envois | ✅ Appliquée le 04/12 (PR 64) : onglet « Envois » avec les programmés puis l'historique ; « Voir » ouvre l'envoi |
+| WEB-13 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Un report ou une annulation s'enregistre sans prévenir personne : l'oubli est possible (D32) | Maintenant |
 
 ### 5.2 Corrigé
 
@@ -644,10 +647,15 @@ Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les w
 
 ### 5.3 Reste à faire
 
-Corrections : 3 restantes sur 12.
+Corrections : 4 restantes sur 13.
+
+**WEB-13 (D32), à préciser au démarrage :** une date changée sur zoom.us puis « Actualiser » ne peut pas être
+bloquée à l'écran (la proposition « Prévenir les inscrits » reste) ; que faire sans compte d'envoi ou sans modèle en
+service ; une simple correction de date enverra aussi un message (choix assumé).
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
+| WEB-13 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Maintenant (D32) |
 | WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Maintenant (colonnes créées par W1 ; API et écran à écrire) |
 | WEB-6 | 3 · Confort | Fiche, détail | Maintenant (supports : API prête ; compte rendu : aucune saisie ni lecture Zoom) |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Maintenant (API prête) |
@@ -890,7 +898,7 @@ Conceptions encore « à explorer » ou à valider : notifications, messagerie, 
 
 ## 9. Décisions
 
-Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) a été validée le 03/12 après essai. D22 à D29 (Newsletters) ont été tranchées le 03/12.
+Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D12 ; D13 et D14 ont été validées avec le lot P2. D30 à D36 (Notifications) ont été tranchées le 04/12. D15 à D20 (module Notifications, chapitre 10) ont été tranchées le 03/12. D21 (règles du refus) a été validée le 03/12 après essai. D22 à D29 (Newsletters) ont été tranchées le 03/12.
 
 | N° | Question | Décision |
 |---|---|---|
@@ -923,21 +931,28 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D27 ✅ | Confirmation d'inscription automatique | IAGORA confirme **quand il connaît l'inscrit et que Zoom ne confirme pas** : lien fourni avec formulaire IAGORA, ou réunion Zoom dont la case « Zoom envoie la confirmation » est décochée, ou inscrit refusé par Zoom. Jamais pour « Page Zoom », « Ajouter une page » ni « Aucune » (chapitre 6.0 ; validé le 03/12). Comportement réel de Zoom à vérifier avec un compte |
 | D28 ✅ | Délais de rappel | Déclarés par modèle de rappel : la veille (1 440 minutes) et une heure avant (60). Un rappel dont l'heure est déjà passée n'est pas envoyé. Un mode simulation permettra de les essayer (réponse du 03/12) |
 | D29 ✅ | Service d'envoi | Garder les comptes d'envoi SMTP (`id_email_accounts`) ; pas de `tools_platforms` (réponse du 03/12) |
+| D30 ✅ | Notifications : les six tables, colonne par colonne | Validées avec deux ajustements : adresses des boutons `/webinaires?fiche={id_webinars}` et `/newsletter/envois?detail={id_newsletter_sends}` ; le lien vers un compte visé est vidé si ce compte est retiré d'une publication (réponse du 04/12) |
+| D31 ✅ | Qui est prévenu d'une autorisation incomplète ? | **Tout le monde**, comme le code de la PR 62 : le type `AUTORISATION_INCOMPLETE` passe de l'audience « auteur » à « tout le monde » (réponse du 04/12) |
+| D32 ✅ | Report ou annulation : prévenir les inscrits | **Obligatoire à l'écran, départ immédiat** : on n'enregistre pas une nouvelle date ni une annulation sans envoyer le message aux inscrits (réponse du 04/12). Correction WEB-13, à faire |
+| D33 ✅ | Une information destinée à tout le monde et la personne qui a agi | Elle la reçoit aussi (réponse du 04/12) ; la règle des relecteurs (D18 : sauf l'auteur) ne change pas |
+| D34 ✅ | Quels envois donnent « Lot envoyé » ? | Seulement les envois lancés par une personne ; un échec de confirmation ou de rappel par envoi, avec le nombre d'inscrits (réponse du 04/12) |
+| D35 ✅ | Essais ratés répétés (Zoom, modèle IA) | **Une alerte à chaque essai**, chez chacun (réponse du 04/12). Les alertes de compte restent émises au changement d'état |
+| D36 ✅ | Compteur du menu | Les notifications **non lues** (réponse du 04/12) |
 
 ## 10. Notifications (module 04)
 
-Source : `documentation/04_Notifications/module-04-notifications.md`, version 1.2 du 03/12 (la 1.0 est gardée à côté). Elle met la conception d'accord avec la base et applique D15 à D20 : c'est le texte de référence des colonnes, des 44 types et des exemples. Ce chapitre dit **ce qu'il faut faire et dans quel ordre**. Rien n'est écrit dans le code ni la base : avant NT1, il reste la revue des tables colonne par colonne.
+Source : `documentation/04_Notifications/module-04-notifications.md`, version 1.2 du 03/12 (la 1.0 est gardée à côté). Elle met la conception d'accord avec la base et applique D15 à D20 : c'est le texte de référence des colonnes, des 44 types et des exemples. Ce chapitre dit **ce qu'il faut faire et dans quel ordre**. Les tables du module ne sont écrites ni dans le code ni dans la base : avant NT1, il reste la revue des tables colonne par colonne et les décisions du § 10.7.
 
 ### 10.1 Aujourd'hui
 
 | Constat sur la base et le code | Conséquence |
 |---|---|
-| Une seule table, `notifications` (migration `0012`) : une ligne par destinataire, **titre et texte déjà écrits**, `is_read`/`read_at`, `requires_action`, bouton (`action_label`, `action_url`), lien libre (`entity_type`, `entity_id`), `source_scope`, `platform_code`, type limité à 9 valeurs | Le texte ne se corrige pas après coup ; pas d'état « vu » ni « archivé » ; pas de clé étrangère vers l'objet |
-| Seul le module Publications émet (anciens et nouveaux services, répartiteur, envoi) : validation, correction, approbation, annulation, publication parue, envoi en échec | Trois des neuf types (`message_reply`, `account_alert`, `webinar_reminder`) ne sont jamais émis |
+| Une seule table, `notifications` (migration `0012`) : une ligne par destinataire, **titre et texte déjà écrits**, `is_read`/`read_at`, `requires_action`, bouton (`action_label`, `action_url`), lien libre (`entity_type`, `entity_id`), `source_scope`, `platform_code`, type limité à 10 valeurs | Le texte ne se corrige pas après coup ; pas d'état « vu » ni « archivé » ; pas de clé étrangère vers l'objet |
+| Deux modules émettent : Publications (validation, correction, approbation, refus, annulation, publication parue, envoi en échec) et Comptes sociaux depuis la PR 62 (à reconnecter, autorisation incomplète) | Deux des dix types (`message_reply`, `webinar_reminder`) ne sont jamais émis ; Webinaires et Newsletters n'émettent rien |
 | Une personne supprimée supprime ses notifications (`ON DELETE CASCADE`) ; `DELETE /notifications/{id}` efface | Le module veut qu'on archive, pas qu'on supprime |
 | L'écran `/notifications` filtre par texte, source, type, plateforme, non lues, action requise ; le compteur de la barre latérale lit `/notifications/stats` | À garder tel quel : il doit marcher avant et après chaque lot |
 | La notification suit l'objet : une demande de validation est marquée lue quand la publication est traitée | À garder (règle 11 du module) |
-| Aucune ligne dans la base de développement | La reprise est simple ici ; à vérifier sur les autres environnements |
+| Une ligne dans la base de développement (04/12) | Elle sera reprise (règle 10 du module) ; à vérifier sur les autres environnements |
 
 ### 10.2 Tables cibles
 
@@ -973,41 +988,68 @@ Le texte est produit à l'affichage par une seule fonction : `message_template.f
 
 | État | Nombre | Types |
 |---|---|---|
-| **Émis aujourd'hui** (activés à NT3) | 6 | `PUBLICATION_A_VALIDER`, `PUBLICATION_A_CORRIGER`, `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE`, `PUBLICATION_ECHOUEE`, `PUBLICATION_CONFIRMEE` |
-| **À activer avec un lot de module** (NT4) | 19 | `PUBLICATION_REFUSEE` (lot P6), `DROITS_MODIFIES`, `IMPORT_REFUSE`, `COMPTE_A_RECONNECTER`, `AUTORISATION_INCOMPLETE`, `PUBLICATIONS_BLOQUEES_COMPTE`, `COMPTE_AJOUTE`, `COMPTE_RETIRE`, `PROPOSITIONS_PRETES`, `GENERATION_ECHOUEE`, `MODELE_IA_INDISPONIBLE`, `PUBLICATION_NON_VALIDEE`, `WEBINAIRE_CREE`, `WEBINAIRE_MODIFIE`, `WEBINAIRE_RETIRE`, `ZOOM_INJOIGNABLE`, `LOT_ENVOYE`, `LIMITE_ENVOI_ATTEINTE`, `DONNEES_MANQUANTES` |
-| **Inactifs : le module n'existe pas encore** | 18 | `INVITATION_ACCEPTEE`, `CONSENTEMENT_IA_MANQUANT`, `QUOTA_IA_ATTEINT`, `ECHEC_RESEAU_REPETE`, `REFUS_PLATEFORME` (couvert par `PUBLICATION_ECHOUEE`), `VERSION_API_FIN_DE_VIE`, `QUOTA_PUBLICATION_PROCHE`, `PUBLICATION_REPORTEE`, `CONFIRMATION_NON_ENVOYEE`, `RAPPEL_NON_ENVOYE`, `LOT_A_VALIDER`, `CONTACTS_AJOUTES`, `MESSAGE_ENTRANT`, `FENETRE_BIENTOT_FERMEE`, `FENETRE_EXPIREE`, `MESSAGE_LINKEDIN_LECTURE_SEULE`, `REPONSE_PROPOSEE_A_VALIDER`, `INDEXATION_ECHOUEE` |
+| **Émis aujourd'hui** (activés à NT3) | 9 | `PUBLICATION_A_VALIDER`, `PUBLICATION_A_CORRIGER`, `PUBLICATION_REFUSEE`, `PUBLICATION_APPROUVEE`, `PUBLICATION_ANNULEE`, `PUBLICATION_ECHOUEE`, `PUBLICATION_CONFIRMEE`, `COMPTE_A_RECONNECTER`, `AUTORISATION_INCOMPLETE` |
+| **À activer avec un lot de module** (NT4) | 17 | `DROITS_MODIFIES`, `IMPORT_REFUSE`, `PUBLICATIONS_BLOQUEES_COMPTE`, `COMPTE_AJOUTE`, `COMPTE_RETIRE`, `PROPOSITIONS_PRETES`, `GENERATION_ECHOUEE`, `MODELE_IA_INDISPONIBLE`, `PUBLICATION_NON_VALIDEE`, `WEBINAIRE_CREE`, `WEBINAIRE_MODIFIE`, `WEBINAIRE_RETIRE`, `ZOOM_INJOIGNABLE`, `CONFIRMATION_NON_ENVOYEE`, `RAPPEL_NON_ENVOYE`, `LOT_ENVOYE`, `DONNEES_MANQUANTES` |
+| **Inactifs : rien ne peut encore les émettre** | 17 | `INVITATION_ACCEPTEE`, `CONSENTEMENT_IA_MANQUANT`, `QUOTA_IA_ATTEINT`, `ECHEC_RESEAU_REPETE`, `REFUS_PLATEFORME` (couvert par `PUBLICATION_ECHOUEE`), `VERSION_API_FIN_DE_VIE`, `QUOTA_PUBLICATION_PROCHE`, `PUBLICATION_REPORTEE`, `LIMITE_ENVOI_ATTEINTE` (aucune limite horaire n'est codée), `LOT_A_VALIDER`, `CONTACTS_AJOUTES`, `MESSAGE_ENTRANT`, `FENETRE_BIENTOT_FERMEE`, `FENETRE_EXPIREE`, `MESSAGE_LINKEDIN_LECTURE_SEULE`, `REPONSE_PROPOSEE_A_VALIDER`, `INDEXATION_ECHOUEE` |
 | **Reprise** | 1 | `NOTIFICATION_ANCIENNE` (inactif) |
 
-Le détail (priorité, audience, modèle de texte, droit) est au § 5 du module.
+Le détail (priorité, audience, modèle de texte, droit) est au § 5 du module. Depuis sa rédaction : le refus de publication (P6) et les alertes de compte sont émis, et IAGORA envoie confirmations et rappels (N2, N3). D32 ajouterait un 45e type.
 
 ### 10.5 Lots
 
 | Lot | Contenu | Terminé quand |
 |---|---|---|
-| NT1 | Les trois tables de référence (`notification_priorities`, `notification_audiences`, `notification_event_types`), leurs valeurs de départ (3 priorités, 6 audiences, 44 types dont 6 actifs) | Chaque modèle de phrase se remplit avec un jeu complet de valeurs, et échoue avec un jeu incomplet (test) |
+| NT1 ✅ | Les trois tables de référence (`notification_priorities`, `notification_audiences`, `notification_event_types`) et leurs valeurs (3 urgences, 6 audiences, 44 types dont 9 actifs) ; migration `0035` ; `notifications/textes.py` produit les phrases et les adresses | ✅ Fait le 04/12 (branche `claude/notifications-nt1`) : chaque phrase se remplit, et échoue s'il manque une valeur |
 | NT2 | `notification_events`, nouvelle `notifications`, `notification_views` ; service : `emettre` (événement, résolution de l'audience, une ligne par destinataire, même transaction), fonction du texte, vu/lu/archivé ; transformation de l'ancienne table ; route `DELETE` retirée | Un événement atteint ses destinataires actifs ; un utilisateur désactivé est exclu, et l'auteur aussi quand d'autres personnes relisent ; les anciennes lignes sont reprises |
-| NT3 | Les émetteurs du module Publications (ancien et nouveau service, répartiteur, envoi) passent par `emettre` ; échec et confirmation par compte visé ; la notification suit l'objet par `id_publications` ; l'API garde sa forme et l'écran gagne les filtres « vues » et « archivées », « archiver » à la place de « supprimer » | Le cycle de validation de bout en bout produit les mêmes notifications qu'aujourd'hui, par le nouveau modèle ; `/notifications` marche sans changement visible, sauf l'archivage |
-| NT4 | Un type est activé par le lot de son module, qui écrit l'émission et son test : comptes (C1, RES-3), webinaires (W1, WEB-1), newsletters (N2, N3), génération (G), média, droits (AUT-2), statistiques ; la tâche qui détecte les publications non validées à l'approche de leur date | Chaque lot de module livre ses notifications ; les 18 types sans module restent inactifs |
+| NT3 | Les émetteurs des Publications (service, répartiteur, envoi) et des Comptes sociaux (`etats.py`) passent par `emettre` ; échec et confirmation par compte visé ; la notification suit l'objet ; l'API garde sa forme et l'écran gagne les filtres « vues » et « archivées », « archiver » à la place de « supprimer » | Le cycle de validation et l'alerte de compte produisent les mêmes notifications qu'aujourd'hui, par le nouveau modèle ; `/notifications` marche sans changement visible, sauf l'archivage |
+| NT4 | Un type est activé avec le module qui l'émet : webinaires, newsletters, génération, média, droits (AUT-2), statistiques ; la tâche qui détecte les publications non validées à l'approche de leur date | Chaque module livre ses notifications ; les types inactifs le restent |
 
-Ordre : NT1 et NT2 peuvent commencer tout de suite (P1 est fait). NT3 suit P4 (fait). NT4 n'est pas un lot à part : c'est une ligne de plus dans la définition de « fait » des lots W1, N2, N3, C1, G et AUT-2.
+Ordre : NT1, puis NT2, puis NT3 (P1 et P4 sont faits). Les modules Webinaires, Newsletters et Comptes sont déjà livrés : leurs notifications restantes forment NT4, module par module.
 
 ### 10.6 Corrections liées
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NOT-1 | 2 · Importante | `/notifications` | Ajouter webinaires, comptes à reconnecter, messages (déjà au chapitre 8) | Lot NT4 |
+| NOT-1 | 2 · Importante | `/notifications` | Ajouter webinaires et messages ; comptes à reconnecter faits (RES-3) | Lot NT4 |
 | NOT-2 | 2 · Importante | `/notifications` | « Supprimer » efface une notification : archiver à la place | Lot NT3 |
-| NOT-3 | 3 · Confort | Menu latéral | Le compteur de notifications vient de `/notifications/stats` ; il devra compter les lignes sans `notification_views` | Lot NT3 (voir aussi TDB-2) |
+| NOT-3 | 3 · Confort | Menu latéral | Le compteur de notifications vient de `/notifications/stats` ; il devra suivre `notification_views` (il compte les non lues : D36) | Lot NT3 (voir aussi TDB-2) |
 
-NOT-2 et NOT-3 ne sont pas encore comptées dans les 59 corrections.
+NOT-2 et NOT-3 ne sont pas encore comptées dans les 66 corrections.
 
 ### 10.7 Reste à valider
 
-D15 à D20 sont tranchées (chapitre 9). Restent : la revue des tables colonne par colonne avant NT1 ; la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres environnements (point 8).
+D15 à D20 et D30 à D36 sont tranchées (chapitre 9). Aucune question n'est ouverte avant NT1.
+
+Colonnes validées par D30 (hors identifiant) :
+
+| Table | Colonnes |
+|---|---|
+| `notification_priorities` | `code`, `label`, `sort_order` |
+| `notification_audiences` | `code`, `label` |
+| `notification_event_types` | `code`, `label`, `message_template`, `source_module`, `source_scope`, priorité, audience, `id_permissions` (facultatif), `action_label`, `action_route`, `is_active` |
+| `notification_events` | type, `id_users_actor`, `id_webinars`, `id_publications`, `id_publication_targets`, `id_social_accounts`, `id_newsletter_sends`, `payload_json`, `occurred_at` |
+| `notifications` | événement, utilisateur, `created_at`, `updated_at` ; unique (événement, utilisateur) |
+| `notification_views` | notification (unique), `seen_at`, `read_at`, `archived_at` |
+
+À voir plus tard : les seuils de NT4 (publication non validée : proposé 24 h avant ; données manquantes : proposé 2 jours) ;
+la date de fin de vie de l'API LinkedIn (module, § 8, point 3) ; la reprise des anciennes lignes sur les autres
+environnements (point 8). Le document de conception n'est pas encore mis à jour avec ces points.
 
 ### 10.8 Reste à faire
 
-Tout : aucun lot n'est commencé. Prochaine étape : la revue des colonnes, puis NT1.
+NT2, NT3, puis NT4. NT1 n'a rien changé à l'écran ni à la table `notifications`.
+
+**Écarts de texte avec la conception, à relire** (migration `0035`) :
+
+- `COMPTE_A_RECONNECTER` : « Le compte {account_name} doit être reconnecté. {advice} » — le conseil actuel est gardé ;
+- `AUTORISATION_INCOMPLETE` : « Autorisation incomplète pour {account_name}. {advice} » — un relevé ne connaît pas la
+  permission manquante ;
+- `CONFIRMATION_NON_ENVOYEE` : « La confirmation de {recipient_count} inscrit(s) à « {title} » n'a pas pu être envoyée »
+  (un événement par envoi, D34) ;
+- boutons : textes et adresses repris de l'application actuelle ; la conception n'en donnait que trois exemples.
+
+D33 et D35 se jouent à l'émission (NT2) : la personne qui agit reçoit aussi les informations destinées à tout le monde, et
+chaque essai raté donne une alerte.
 
 ## Annexe : les 82 tables de la conception
 
