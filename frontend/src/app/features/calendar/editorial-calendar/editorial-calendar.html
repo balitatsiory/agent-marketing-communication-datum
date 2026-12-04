@@ -101,6 +101,48 @@
       </section>
     }
 
+    <!-- ---------- graphiques du mois ---------- -->
+    <section class="cal-charts" aria-label="Graphiques éditoriaux du mois">
+      <div class="panel chart-card">
+        <div class="panel-head">
+          <h2>Couverture par publications</h2>
+          <span class="chart-meta num">
+            {{ monthStats().coveredByPublications }} / {{ monthStats().daysInMonth }} j
+          </span>
+        </div>
+        <div class="chart-body">
+          <div class="chart-plot" role="img" aria-label="Répartition des jours couverts par des publications sur le mois"
+            [appChart]="coverageChartOption()"></div>
+        </div>
+      </div>
+    
+      <div class="panel chart-card">
+        <div class="panel-head">
+          <h2>Cadence par semaine</h2>
+          <span class="chart-meta">{{ monthLabel() }}</span>
+        </div>
+        <div class="chart-body">
+          <div class="chart-plot" role="img" aria-label="Nombre de publications et webinaires par semaine du mois"
+            [appChart]="weeklyChartOption()"></div>
+        </div>
+      </div>
+    
+      <div class="panel chart-card">
+        <div class="panel-head">
+          <h2>Répartition par réseau</h2>
+          <span class="chart-meta num">{{ monthStats().publicationsCount }} pub.</span>
+        </div>
+        <div class="chart-body">
+          @if (networkChartOption(); as netOpt) {
+          <div class="chart-plot" role="img" aria-label="Nombre de publications du mois par réseau social"
+            [appChart]="netOpt"></div>
+          } @else {
+          <p class="chart-empty">Aucune publication programmée sur {{ monthLabel() }}.</p>
+          }
+        </div>
+      </div>
+    </section>
+
     <div class="cal-layout">
       <!-- ---------- grille du mois ---------- -->
       <div class="cal panel">
@@ -212,59 +254,7 @@
       </aside>
     </div>
 
-    <!-- ---------- graphiques du mois ---------- -->
-    <section class="cal-charts" aria-label="Graphiques éditoriaux du mois">
-      <div class="panel chart-card">
-        <div class="panel-head">
-          <h2>Couverture par publications</h2>
-          <span class="chart-meta num">
-            {{ monthStats().coveredByPublications }} / {{ monthStats().daysInMonth }} j
-          </span>
-        </div>
-        <div class="chart-body">
-          <div
-            class="chart-plot"
-            role="img"
-            aria-label="Répartition des jours couverts par des publications sur le mois"
-            [appChart]="coverageChartOption()"
-          ></div>
-        </div>
-      </div>
 
-      <div class="panel chart-card">
-        <div class="panel-head">
-          <h2>Cadence par semaine</h2>
-          <span class="chart-meta">{{ monthLabel() }}</span>
-        </div>
-        <div class="chart-body">
-          <div
-            class="chart-plot"
-            role="img"
-            aria-label="Nombre de publications et webinaires par semaine du mois"
-            [appChart]="weeklyChartOption()"
-          ></div>
-        </div>
-      </div>
-
-      <div class="panel chart-card">
-        <div class="panel-head">
-          <h2>Répartition par réseau</h2>
-          <span class="chart-meta num">{{ monthStats().publicationsCount }} pub.</span>
-        </div>
-        <div class="chart-body">
-          @if (networkChartOption(); as netOpt) {
-            <div
-              class="chart-plot"
-              role="img"
-              aria-label="Nombre de publications du mois par réseau social"
-              [appChart]="netOpt"
-            ></div>
-          } @else {
-            <p class="chart-empty">Aucune publication programmée sur {{ monthLabel() }}.</p>
-          }
-        </div>
-      </div>
-    </section>
   } @else {
     <!-- ---------- vue Kanban ---------- -->
     <div class="kanban">
