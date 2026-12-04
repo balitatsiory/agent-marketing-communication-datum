@@ -7,11 +7,9 @@ inscrits, WEB-9 à WEB-11 ; durée toujours facultative), **PR 64** (onglet « E
 **Essais réels jugés réussis** : refus d'une publication, newsletters, webinaires, « prévenir les inscrits ». Le relevé
 quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter », un
 report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
-**Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D42 sont tranchées (04/12). **NT1 fait**
-(PR 66, ouverte, migration `0035`) ; **NT2 et NT3 faits**
-(PR 67, ouverte, migration `0036`), à fusionner après la 66 ; **NT4 fait** sur `claude/notifications-nt4`, à relire
-(migration `0037`). **WEB-13 fait**
-sur `claude/web-13-annonce`, à relire. Les points marqués « proposé » restent des propositions de conception.
+**Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D46 sont tranchées (04/12). **NT1 fait**
+et fusionné (PR 66, migration `0035`). À fusionner, dans cet ordre : **PR 67** (NT2 et NT3, migration `0036`), **PR 69**
+(NT4, migration `0037`), **PR 70** (WEB-13). Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -21,7 +19,7 @@ Ordre proposé le 04/12 : les Notifications passent en premier (choix du 04/12).
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | **Notifications** : NT1 à NT4 ✅, à relire et fusionner | Les 26 types branchés sont prêts | Fusionner la PR 67 après le retour de CodeRabbit, puis NT4 |
+| 1 | **Notifications** : NT1 à NT4 ✅, à relire et fusionner | Les 26 types branchés sont prêts, WEB-13 aussi (PR 70) | Fusionner la PR 67 après le retour de CodeRabbit, puis la 69, puis la 70 |
 | 2 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
 | 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
 | 4 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
