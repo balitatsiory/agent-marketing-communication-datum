@@ -10,6 +10,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.newsletter import envois
 from app.modules.webinars.models import Webinar
 from tests.conftest import entete
 from tests.modules.newsletter.test_avis import laisser_passer_le_temps
@@ -251,3 +252,53 @@ async def test_la_date_annoncee_est_celle_que_les_inscrits_connaissent(
     # En revenant à la date connue, on cite celle qui est sur la fiche.
     retour = await preparation(client, bureau, idw, kind="reschedule", starts_at=debut.isoformat())
     assert f" {(debut + timedelta(days=1)).day} " in retour["variables"]["ancienne_date"]
+
+
+async def test_un_premier_lot_en_panne_laisse_l_annonce_a_faire(
+    client: AsyncClient,
+    session: AsyncSession,
+    bureau: Bureau,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Deux inscrits et des lots d'un seul : le second destinataire reste en attente.
+    monkeypatch.setattr(envois, "DESTINATAIRES_MAX", 1)
+    fiche, _ = await preparer(client, bureau, "a@exemple.fr", "b@exemple.fr")
+    idw = fiche["id_webinars"]
+    await laisser_passer_le_temps(session)
+
+    with patch(SMTP, new=AsyncMock(side_effect=OSError("serveur injoignable"))):
+        reponse = await client.post(
+            f"{WEB}/{idw}/cancel", headers=bureau.entetes, json={"notice": {}}
+        )
+
+    assert reponse.status_code == 502, reponse.text
+    [envoi] = await envois_de(session, id_webinars=idw)
+    assert envoi.delivered_count == 0
+    avis_ = (await client.get(f"{NL}/webinar-notice/{idw}", headers=bureau.entetes)).json()
+    assert avis_["kind"] == "cancellation"
+
+
+async def test_une_date_intermediaire_passee_ne_fait_pas_oublier_la_date_connue(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr")
+    idw = fiche["id_webinars"]
+    await laisser_passer_le_temps(session)
+    webinaire_ = await session.get(Webinar, idw)
+    assert webinaire_ is not None
+    # Reprise sans annonce, à une date désormais passée.
+    webinaire_.starts_at = datetime.now(UTC) - timedelta(days=1)
+    await session.flush()
+
+    pret = await preparation(
+        client,
+        bureau,
+        idw,
+        kind="reschedule",
+        starts_at=(debut + timedelta(days=5)).isoformat(),
+    )
+
+    assert pret["required"] is True
+    assert f" {debut.day} " in pret["variables"]["ancienne_date"]
+    # Les inscrits l'attendent encore : l'annuler les prévient aussi.
+    assert (await preparation(client, bureau, idw, kind="cancellation"))["required"] is True

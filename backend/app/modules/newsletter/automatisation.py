@@ -274,9 +274,15 @@ async def _reprendre_les_inscrits_zoom(
 
 
 async def traiter_les_dus(session: AsyncSession, maintenant: datetime) -> None:
-    """Programmés dont l'heure est venue, destinataires en attente, nouveaux essais."""
+    """Programmés dont l'heure est venue, destinataires en attente, nouveaux essais.
+
+    Les envois dont un départ est resté sans résultat sont repris aussi, pour le clore.
+    """
     a_envoyer = select(NewsletterSendRecipient.id_newsletter_sends).where(
         envois.condition_a_envoyer(maintenant)
+    )
+    abandonnes = select(NewsletterSendRecipient.id_newsletter_sends).where(
+        NewsletterSendRecipient.sending_until <= maintenant
     )
     lignes = (
         await session.execute(
@@ -294,7 +300,10 @@ async def traiter_les_dus(session: AsyncSession, maintenant: datetime) -> None:
                     # Les confirmations en cours se ferment au début de la séance.
                     (NewsletterSendStatus.code == SEND_STATUS_IN_PROGRESS),
                     (NewsletterSendStatus.code != SEND_STATUS_SCHEDULED)
-                    & NewsletterSend.id_newsletter_sends.in_(a_envoyer),
+                    & (
+                        NewsletterSend.id_newsletter_sends.in_(a_envoyer)
+                        | NewsletterSend.id_newsletter_sends.in_(abandonnes)
+                    ),
                 ),
             )
             .order_by(NewsletterSend.scheduled_at, NewsletterSend.id_newsletter_sends)

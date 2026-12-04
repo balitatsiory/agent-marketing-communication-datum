@@ -15,8 +15,9 @@ Tout est déduit de ce qui est déjà gardé (journal du webinaire, inscriptions
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
@@ -30,6 +31,7 @@ from app.modules.newsletter.models import (
     MailCategory,
     MailTemplate,
     NewsletterSend,
+    NewsletterSendRecipient,
     NewsletterSendStatus,
 )
 from app.modules.webinars.constants import STATUS_CANCELLED, STATUS_SCHEDULED
@@ -96,6 +98,17 @@ async def _journal(session: AsyncSession, id_webinars: int) -> list[_Ligne]:
     return resultat
 
 
+def _tente_sans_succes() -> Any:
+    """Un destinataire de l'envoi a été tenté, sans acceptation, et n'est plus en départ."""
+    return exists().where(
+        NewsletterSendRecipient.id_newsletter_sends == NewsletterSend.id_newsletter_sends,
+        NewsletterSendRecipient.sent_at.is_not(None),
+        NewsletterSendRecipient.is_delivered.is_(False),
+        NewsletterSendRecipient.sending_until.is_(None)
+        | (NewsletterSendRecipient.sending_until <= datetime.now(UTC)),
+    )
+
+
 async def _dernier_message(session: AsyncSession, id_webinars: int) -> datetime | None:
     quand = (
         await session.execute(
@@ -113,6 +126,9 @@ async def _dernier_message(session: AsyncSession, id_webinars: int) -> datetime 
                 NewsletterSend.is_webinar_audience.is_(True),
                 MailCategory.code == CATEGORY_CHANGE_OR_CANCELLATION,
                 NewsletterSendStatus.code.not_in((SEND_STATUS_CANCELLED, SEND_STATUS_FAILED)),
+                # Au moins un message accepté, ou aucun encore tenté sans succès : un départ
+                # interrompu au premier lot laisse l'envoi « en cours » sans avoir rien annoncé.
+                (NewsletterSend.delivered_count > 0) | ~_tente_sans_succes(),
             )
         )
     ).scalar_one_or_none()
@@ -169,6 +185,35 @@ def date_lisible(webinaire: Webinar, quand: datetime) -> str:
     return f"{valeurs['date']} à {heure}" if heure else valeurs["date"]
 
 
+async def date_connue(session: AsyncSession, id_webinars: int) -> datetime | None:
+    """La date de séance que les inscrits connaissent.
+
+    C'est celle en vigueur au plus tardif de ces moments : la validation, la première
+    inscription, le dernier message de changement. `None` : jamais validé, ou aucun inscrit.
+    La date que porte la fiche aujourd'hui, même passée, n'y change rien.
+    """
+    journal = await _journal(session, id_webinars)
+    validation = next((x.quand for x in journal if x.statut == STATUS_SCHEDULED), None)
+    if validation is None:
+        return None
+    # Facultatif : sans aucun inscrit, le minimum est vide.
+    premiere_inscription: datetime | None = (
+        await session.execute(
+            select(func.min(WebinarRegistration.registered_at)).where(
+                WebinarRegistration.id_webinars == id_webinars,
+                WebinarRegistration.email.is_not(None),
+            )
+        )
+    ).scalar_one()
+    if premiere_inscription is None:
+        return None
+    dernier_message = await _dernier_message(session, id_webinars)
+    repere = max(validation, _utc(premiere_inscription), dernier_message or validation)
+    return next(
+        (x.date_seance for x in reversed(journal) if x.quand <= repere and x.date_seance), None
+    )
+
+
 async def avis_de_changement(
     session: AsyncSession, id_webinars: int, maintenant: datetime | None = None
 ) -> Avis:
@@ -197,18 +242,10 @@ async def avis_de_changement(
     destinataires = await envois.inscrits(session, id_webinars)
     if not destinataires:
         return Avis()
-    premiere_inscription = (
-        await session.execute(
-            select(func.min(WebinarRegistration.registered_at)).where(
-                WebinarRegistration.id_webinars == id_webinars,
-                WebinarRegistration.email.is_not(None),
-            )
-        )
-    ).scalar_one()
-    dernier_message = await _dernier_message(session, id_webinars)
 
     ancienne: datetime | None = None
     if code == STATUS_CANCELLED:
+        dernier_message = await _dernier_message(session, id_webinars)
         annulation = next(
             (x.quand for x in reversed(journal) if x.statut == STATUS_CANCELLED), None
         )
@@ -216,11 +253,7 @@ async def avis_de_changement(
             return Avis()
         kind = ANNULATION
     else:
-        reperes = [validation, _utc(premiere_inscription), dernier_message or validation]
-        repere = max(reperes)
-        ancienne = next(
-            (x.date_seance for x in reversed(journal) if x.quand <= repere and x.date_seance), None
-        )
+        ancienne = await date_connue(session, id_webinars)
         if ancienne is None or _utc(ancienne) == _utc(webinaire.starts_at):
             return Avis()
         kind = REPORT

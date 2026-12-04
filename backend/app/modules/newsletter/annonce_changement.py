@@ -67,15 +67,19 @@ async def _annonce_due(
         return 0
     maintenant = datetime.now(UTC)
     ancienne = webinaire.starts_at
-    if kind == ANNULATION:
-        if ancienne is not None and _utc(ancienne) <= maintenant:
-            return 0
-    else:
-        if ancienne is None or (nouvelle is not None and _minute(ancienne) == _minute(nouvelle)):
-            return 0
-        passee = _utc(ancienne) <= maintenant
-        if passee and (nouvelle is None or _utc(nouvelle) <= maintenant):
-            return 0  # correction d'un historique : plus personne n'attend la séance
+    if kind == REPORT and (
+        ancienne is None or (nouvelle is not None and _minute(ancienne) == _minute(nouvelle))
+    ):
+        return 0
+    # La séance est attendue si sa date sur la fiche, ou celle que les inscrits connaissent,
+    # est à venir : un changement resté sans annonce peut les avoir séparées.
+    connue = await avis.date_connue(session, webinaire.id_webinars)
+    dates = [d for d in (ancienne, connue) if d is not None]
+    passee = bool(dates) and all(_utc(d) <= maintenant for d in dates)
+    if kind == ANNULATION and passee:
+        return 0
+    if kind == REPORT and passee and (nouvelle is None or _utc(nouvelle) <= maintenant):
+        return 0  # correction d'un historique : plus personne n'attend la séance
     nombre = len(await envois.inscrits(session, webinaire.id_webinars))
     if nombre and kind == REPORT and nouvelle is None:
         raise ConflictError(
@@ -90,20 +94,16 @@ async def a_des_inscrits(session: AsyncSession, id_webinars: int) -> bool:
 
 
 async def _date_connue(session: AsyncSession, webinaire: Webinar, nouvelle: datetime | None) -> str:
-    """La date que les inscrits connaissent.
+    """La date que les inscrits connaissent, à citer comme ancienne.
 
     Un changement resté sans annonce (repris de zoom.us) laisse sur la fiche une date qu'ils
     n'ont jamais reçue de nous : c'est la précédente qu'il faut citer, sauf si l'on y revient.
     """
     assert webinaire.starts_at is not None  # vérifié par l'appelant
-    actuelle = avis.date_lisible(webinaire, webinaire.starts_at)
-    attente = await avis.avis_de_changement(session, webinaire.id_webinars)
-    connue = (attente.variables or {}).get(avis.VARIABLE_ANCIENNE_DATE)
-    if connue is None or (
-        nouvelle is not None and connue == avis.date_lisible(webinaire, nouvelle)
-    ):
-        return actuelle
-    return connue
+    connue = await avis.date_connue(session, webinaire.id_webinars)
+    if connue is None or (nouvelle is not None and _minute(connue) == _minute(nouvelle)):
+        connue = webinaire.starts_at
+    return avis.date_lisible(webinaire, connue)
 
 
 async def preparer(

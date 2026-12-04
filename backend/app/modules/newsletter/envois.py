@@ -524,6 +524,12 @@ async def _traiter_un_paquet(
             await _abandonner(session, envoi, SEND_STATUS_CANCELLED, "Webinaire annulé.")
             return False
 
+    # Un départ qui n'a jamais rendu de résultat (arrêt du serveur) est clos : le message
+    # reste « résultat inconnu » et n'est pas renvoyé tout seul.
+    for ligne in await _lignes(session, id_newsletter_sends):
+        if ligne.sending_until is not None and not en_depart(ligne, maintenant):
+            ligne.sending_until = None
+
     if envoi.id_mail_templates is None:
         return False
     versions = (await service.versions_de(session, [envoi.id_mail_templates]))[
