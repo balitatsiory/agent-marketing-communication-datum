@@ -1,84 +1,182 @@
 <div class="login">
-  <header class="login-top">
-    <a class="login-brand" routerLink="/connexion" aria-label="IAGORA">
-      <app-brand-logo variant="lockup" />
-    </a>
-    <a class="link" href="#" (click)="$event.preventDefault()">Besoin d'aide&nbsp;?</a>
-  </header>
+  <!-- Panneau gauche : identité de marque et aperçu produit -->
+  <aside class="login-hero">
+    <div class="hero-grid" aria-hidden="true"></div>
 
-  <main class="login-mid">
-    <form class="login-card" (ngSubmit)="submit()">
-      <div class="login-title">
-        <h1>Content de vous revoir</h1>
-        <p>Connectez-vous à votre espace Datum Academy</p>
-      </div>
+    <svg class="hero-watermark" viewBox="0 0 118 110" aria-hidden="true">
+      <g fill="currentColor">
+        <rect width="42" height="10" />
+        <rect x="76" width="42" height="10" />
+        <rect y="20" width="118" height="10" />
+        <rect y="40" width="118" height="10" />
+        <rect y="60" width="118" height="10" />
+        <rect y="80" width="42" height="10" />
+        <rect x="76" y="80" width="42" height="10" />
+        <rect y="100" width="42" height="10" />
+        <rect x="76" y="100" width="42" height="10" />
+      </g>
+    </svg>
 
-      <div class="login-social">
-        <button
-          class="btn"
-          type="button"
-          disabled
-          title="La connexion par Google n'est pas au périmètre livré."
-        >
-          <svg class="logo-net" viewBox="0 0 24 24" role="img" aria-label="Google">
-            <rect x="2" y="2" width="20" height="20" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-            <path
-              d="M12 7.1a4.9 4.9 0 1 0 4.75 6.1h-4.6v-2.1h6.7a6 6 0 0 1 .1 1.1A6.9 6.9 0 1 1 16.6 7l-1.5 1.5A4.8 4.8 0 0 0 12 7.1Z"
-              fill="currentColor"
-              stroke="none"
-            />
-          </svg>
-          Continuer avec Google
-        </button>
-      </div>
+    <header class="hero-top">
+      <a class="hero-brand" routerLink="/connexion" aria-label="IAGORA">
+        <span class="hero-mark">
+          <app-brand-logo variant="mark" />
+        </span>
+        <span class="hero-brand-text">
+          <strong>IAGORA</strong>
+          <span>Datum Academy</span>
+        </span>
+      </a>
 
-      <div class="login-sep"><span>ou par e-mail</span></div>
+      <span class="hero-pill">
+        <span class="hero-dot" aria-hidden="true"></span>
+        Espace équipe
+      </span>
+    </header>
 
-      <div class="login-form">
-        <div class="field">
-          <label for="email">E-mail</label>
-          <input
-            class="input"
-            id="email"
-            type="email"
-            name="email"
-            autocomplete="username"
-            [ngModel]="email()"
-            (ngModelChange)="email.set($event)"
-          />
+    <div class="hero-body">
+      <h2>Pilotez toute votre communication depuis un seul espace.</h2>
+      <p>
+        Générez vos publications avec l'IA, validez en équipe, programmez vos réseaux sociaux et
+        suivez vos webinaires sans changer d'outil.
+      </p>
+
+      <div class="hero-preview">
+        <div class="hero-preview-head">
+          <span>Aperçu de l'espace</span>
+          <span class="hero-tag">Multi-réseaux</span>
         </div>
-
-        <div class="field">
-          <label for="password">Mot de passe</label>
-          <input
-            class="input"
-            id="password"
-            type="password"
-            name="password"
-            autocomplete="current-password"
-            [ngModel]="password()"
-            (ngModelChange)="password.set($event)"
-          />
+        <div class="hero-preview-grid">
+          <div class="hero-stat">
+            <span>Rédaction IA</span>
+            <strong>Texte + Visuel</strong>
+          </div>
+          <div class="hero-stat">
+            <span>Validation</span>
+            <strong>Circuit équipe</strong>
+          </div>
+          <div class="hero-stat">
+            <span>Événements</span>
+            <strong>Zoom &amp; Emails</strong>
+          </div>
         </div>
       </div>
+    </div>
 
-      @if (erreur()) {
-        <p class="login-erreur" role="alert">{{ erreur() }}</p>
-      }
+    <footer class="hero-foot">
+      <span>© 2026 Datum Academy</span>
+      <span>Accès sécurisé · Session chiffrée</span>
+    </footer>
+  </aside>
 
+  <!-- Panneau droit : formulaire de connexion -->
+  <main class="login-main">
+    <header class="login-top">
       <button
-        class="btn btn-primary btn-lg btn-block"
-        type="submit"
-        [disabled]="enCours()"
+        type="button"
+        class="link-btn"
+        (click)="aideVisible.set(!aideVisible())"
+        [attr.aria-expanded]="aideVisible()"
       >
-        {{ enCours() ? 'Connexion…' : 'Se connecter' }}
+        Besoin d'aide&nbsp;?
       </button>
-    </form>
-  </main>
+    </header>
 
-  <footer class="login-foot">
-    <a href="#" (click)="$event.preventDefault()">CGU</a>
-    <a href="#" (click)="$event.preventDefault()">Confidentialité</a>
-    <span>© 2026 Datum Academy</span>
-  </footer>
+    <div class="login-mid">
+      <form class="login-box" (ngSubmit)="submit()">
+        <div class="login-title">
+          <h1>Content de vous revoir</h1>
+          <p>Connectez-vous à votre espace Datum Academy</p>
+        </div>
+
+        @if (aideVisible()) {
+          <p class="login-aide" role="status">
+            Contactez l'administrateur Datum Academy pour activer votre compte ou réinitialiser
+            votre mot de passe.
+          </p>
+        }
+
+        @if (erreur()) {
+          <p class="login-erreur" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <span>{{ erreur() }}</span>
+          </p>
+        }
+
+        <div class="login-form">
+          <div class="field">
+            <label for="email">Adresse e-mail</label>
+            <input
+              class="input"
+              id="email"
+              type="email"
+              name="email"
+              autocomplete="username"
+              placeholder="prenom.nom&#64;datum.academy"
+              [class.is-invalid]="erreur() !== null"
+              [ngModel]="email()"
+              (ngModelChange)="email.set($event)"
+            />
+          </div>
+
+          <div class="field">
+            <label for="password">Mot de passe</label>
+            <div class="password-wrap">
+              <input
+                class="input"
+                id="password"
+                [type]="afficherMotDePasse() ? 'text' : 'password'"
+                name="password"
+                autocomplete="current-password"
+                placeholder="Votre mot de passe"
+                [class.is-invalid]="erreur() !== null"
+                [ngModel]="password()"
+                (ngModelChange)="password.set($event)"
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                [attr.aria-label]="afficherMotDePasse() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+                [attr.aria-pressed]="afficherMotDePasse()"
+                (click)="toggleMotDePasse()"
+              >
+                @if (afficherMotDePasse()) {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.8 21.8 0 0 1 5.06-5.94" />
+                    <path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-2.16 3.19" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
+                } @else {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-lg btn-block login-submit" type="submit" [disabled]="enCours()">
+          <span>{{ enCours() ? 'Connexion…' : 'Se connecter' }}</span>
+          @if (!enCours()) {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          }
+        </button>
+      </form>
+    </div>
+
+    <footer class="login-foot">
+      <a href="#" (click)="$event.preventDefault()">CGU</a>
+      <a href="#" (click)="$event.preventDefault()">Confidentialité</a>
+      <span>© 2026 Datum Academy</span>
+    </footer>
+  </main>
 </div>
