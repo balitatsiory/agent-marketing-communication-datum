@@ -10,7 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications import constants, service, textes
-from app.modules.notifications.models import Notification, NotificationEvent
+from app.modules.notifications.models import (
+    Notification,
+    NotificationEvent,
+    NotificationEventType,
+)
 from app.modules.users.models import Permission, UserPermission
 from tests.conftest import entete
 from tests.modules.publications.test_cycle_p2 import _compte
@@ -227,3 +231,56 @@ async def test_critiques_non_lues_en_tete_recherche_et_filtres(
 
     await client.post(f"{BASE}/{items[0]['id_notifications']}/read", headers=h)
     assert (await client.post(f"{BASE}/read-all", headers=h)).json()["updated"] == 1
+
+
+async def test_une_ancienne_ligne_garde_son_titre_son_texte_et_son_origine(
+    client: AsyncClient,
+    session: AsyncSession,
+    fabrique_utilisateur: Fabrique,
+    connexion: Callable[..., Awaitable[dict[str, str]]],
+) -> None:
+    marie = await fabrique_utilisateur()
+    h = entete(await connexion(marie.email))
+    type_ancien = (
+        await session.execute(
+            select(NotificationEventType).where(
+                NotificationEventType.code == "NOTIFICATION_ANCIENNE"
+            )
+        )
+    ).scalar_one()
+    evenement = NotificationEvent(
+        id_notification_event_types=type_ancien.id_notification_event_types,
+        payload_json={
+            "title": "Compte à reconnecter — Page",
+            "body": "Reconnectez la page.",
+            "action_url": "/reseaux/1",
+            "source_scope": "platform",
+            "platform_code": "facebook",
+            "requires_action": True,
+        },
+    )
+    session.add(evenement)
+    await session.flush()
+    session.add(
+        Notification(
+            id_notification_events=evenement.id_notification_events, id_users=marie.id_users
+        )
+    )
+    await session.flush()
+
+    [ancienne] = (await client.get(BASE, headers=h)).json()["items"]
+    assert ancienne["title"] == "Compte à reconnecter — Page"
+    assert ancienne["body"] == "Reconnectez la page."
+    assert ancienne["source_scope"] == "platform"
+    stats = (await client.get(f"{BASE}/stats", headers=h)).json()
+    assert (stats["platform_count"], stats["internal_count"], stats["action_required"]) == (1, 0, 1)
+    assert [n["id_notifications"] for n in stats["pending_actions"]] == [
+        ancienne["id_notifications"]
+    ]
+
+    # Archivée, elle reste filtrable : son type est toujours proposé.
+    await client.post(f"{BASE}/{ancienne['id_notifications']}/archive", headers=h)
+    apres = (await client.get(f"{BASE}/stats", headers=h)).json()
+    assert (apres["total"], apres["archived"], apres["pending_actions"]) == (0, 1, [])
+    assert "NOTIFICATION_ANCIENNE" in {x["code"] for x in apres["types"]}
+    assert (await client.post(f"{BASE}/read-all", headers=h)).json()["updated"] == 0

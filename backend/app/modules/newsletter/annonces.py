@@ -62,8 +62,12 @@ async def apres_depart(
     lignes: Sequence[NewsletterSendRecipient],
 ) -> None:
     """Après un passage : les échecs définitifs, ou la fin d'un envoi lancé à la main."""
+    # Un message encore entre les mains du serveur d'envoi n'a pas de résultat.
     en_attente = [
-        x for x in lignes if not x.is_rejected and (x.sent_at is None or x.retry_after is not None)
+        x
+        for x in lignes
+        if not x.is_rejected
+        and (x.sent_at is None or x.retry_after is not None or x.sending_until is not None)
     ]
     if _alerte(envoi) is not None:
         definitifs = [

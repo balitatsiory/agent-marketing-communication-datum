@@ -66,7 +66,7 @@ crée.
 | Webinaires | 19 | 1 | 10 | 8 |
 | Newsletters | 9 | 0 | 6 | 3 |
 | **Total** | **82** | **31** | **21** | **30** |
-| Notifications (module 04, hors des 82) | 6 | 6 | 0 | 0 |
+| Notifications (module 04, hors des 82), après `alembic upgrade head` | 6 | 6 | 0 | 0 |
 
 « Même nom » ne veut pas dire « identique » : les écarts de colonnes sont donnés par module. Les
 10 tables de publications au même nom, comme `platform_formats`, n'existent que dans la base locale,

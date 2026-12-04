@@ -1,5 +1,6 @@
 """Notifications, lot NT4 : chaque module livre ses avis."""
 
+import io
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -7,12 +8,16 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.modules.ai_models.openrouter_client import ModeleMuetError
-from app.modules.newsletter import automatisation, envois
+from app.modules.media import service as media_service
+from app.modules.media.images import ImageTropGrandeError
+from app.modules.newsletter import annonces, automatisation, envois
+from app.modules.newsletter.models import NewsletterSend, NewsletterSendRecipient
 from app.modules.notifications import service, veille
 from app.modules.notifications.schemas import NotificationRead
 from app.modules.social_accounts.models import SocialAccount
@@ -371,3 +376,82 @@ async def test_des_donnees_qui_manquent_depuis_deux_jours(
 
     [manque] = await recues(session, personne.id_users, "DONNEES_MANQUANTES")
     assert manque.body.startswith("Données Facebook non reçues depuis 3 jours. Compte : ")
+
+
+async def test_reconnecter_le_parent_solde_les_avis_de_ses_emprunteurs(
+    client: AsyncClient,
+    session: AsyncSession,
+    equipe: Equipe,  # noqa: F811
+    fabrique_utilisateur: Fabrique,
+    connexion: Connexion,
+) -> None:
+    admin = await fabrique_utilisateur(droits=["manage_social_accounts"])
+    h = entete(await connexion(admin.email))
+    parent, emprunteur = equipe.comptes["facebook"], equipe.comptes["instagram"]
+    fille = await session.get(SocialAccount, emprunteur)
+    assert fille is not None
+    fille.credential_mode = "inherited"
+    fille.id_social_accounts_parent = parent
+    await session.flush()
+    pub = await creer(client, equipe, reseaux=("instagram",))
+    await approuver(client, equipe, pub["id_publications"])
+
+    await client.post(f"/api/v1/social-accounts/{parent}/disconnect", headers=h)
+    [bloquee] = await recues(session, equipe.marie.id_users, "PUBLICATIONS_BLOQUEES_COMPTE")
+    assert bloquee.is_read is False
+
+    reponse = await client.post(
+        f"/api/v1/social-accounts/{parent}/reconnect",
+        headers=h,
+        json={"access_token": "nouveau-jeton-1234"},
+    )
+
+    assert reponse.status_code == 200, reponse.text
+    [apres] = await recues(session, equipe.marie.id_users, "PUBLICATIONS_BLOQUEES_COMPTE")
+    assert apres.is_read is True
+
+
+async def test_un_envoi_encore_en_depart_n_est_pas_termine(
+    session: AsyncSession, fabrique_utilisateur: Fabrique
+) -> None:
+    relecteur = await fabrique_utilisateur(droits=["review_publications"])
+    envoi = NewsletterSend(id_newsletter_sends=None, subject="Essai", is_manual=True)
+    envoi.is_registration_confirmation = False
+    maintenant = datetime.now(UTC)
+    remis = NewsletterSendRecipient(sent_at=maintenant, is_delivered=True, is_rejected=False)
+    en_depart = NewsletterSendRecipient(
+        sent_at=maintenant, is_delivered=False, is_rejected=False, sending_until=maintenant
+    )
+
+    await annonces.apres_depart(session, envoi, None, [remis, en_depart])
+
+    assert await recues(session, relecteur.id_users, "LOT_ENVOYE") == []
+
+
+async def test_une_image_trop_grande_par_adresse_previent_aussi(
+    session: AsyncSession,
+    stockage_de_test: Any,
+    fabrique_utilisateur: Fabrique,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marie = await fabrique_utilisateur()
+    monkeypatch.setattr(get_settings(), "MEDIA_MAX_PIXELS", 10)
+    tampon = io.BytesIO()
+    Image.new("RGB", (20, 20), "#000000").save(tampon, format="PNG")
+    monkeypatch.setattr(
+        media_service, "download_public_image", AsyncMock(return_value=tampon.getvalue())
+    )
+
+    with pytest.raises(ImageTropGrandeError):
+        await media_service._import_image_from_url(
+            session,
+            stockage_de_test,
+            "https://exemple.fr/grande.png",
+            "grande",
+            marie,
+            transport=None,
+            resolve=media_service.resolve_host,
+        )
+
+    [refus] = await recues(session, marie.id_users, "IMPORT_REFUSE")
+    assert "grande.png" in refus.body

@@ -10,8 +10,8 @@
   marqué lu par `solder`.
 - Écran : « Critiques non lues » en tête, « Archiver » à la place de la suppression, filtres « Déjà
   vues » et « Archivées », types lus dans la base.
-- Les anciennes lignes sont reprises sous le titre « Ancienne notification » ; l'ancienne table est
-  gardée sous `notifications_anciennes`.
+- Les anciennes lignes sont reprises avec leur titre, leur texte et leur origine (migrations `0036` et
+  `0038`) ; l'ancienne table est gardée sous `notifications_anciennes`.
 
 ## Changements visibles
 
@@ -33,7 +33,7 @@ relecteurs sauf l'auteur.
 
 | N° | Faire | Résultat attendu |
 |---|---|---|
-| 1 | Ouvrir `/notifications` après la migration | Les anciennes lignes s'appellent « Ancienne notification », avec le même état lu ou non lu |
+| 1 | Ouvrir `/notifications` après la migration | Les anciennes lignes gardent leur titre, leur texte, leur origine et leur état lu ou non lu |
 | 2 | A crée une publication et l'envoie à la validation | R reçoit « Publication à valider » : « « T » attend votre validation. Envoyée par A. », bouton « Voir et valider » ; le compteur du menu augmente ; A ne reçoit rien |
 | 3 | R demande une correction : « préciser l'heure » | La demande de R passe en lue toute seule ; A reçoit « Publication à corriger » avec le motif et « Demandé par R. » |
 | 4 | A corrige et renvoie | R reçoit une nouvelle demande, « Renvoyée par A. » ; l'ancienne reste lue |
@@ -81,7 +81,7 @@ Instagram n'a pas de connecteur : rien n'est envoyé au réseau.
 
 # NT4 — les avis des autres modules
 
-Migration `0037` : les 17 types sont activés. Appliquer `alembic upgrade head`, redémarrer l'API.
+Migrations `0037` (les 17 types sont activés) et `0038` (origine des anciennes lignes). Appliquer `alembic upgrade head`, redémarrer l'API.
 
 | N° | Faire | Résultat attendu |
 |---|---|---|

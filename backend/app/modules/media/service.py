@@ -28,6 +28,7 @@ from app.core.pagination import PageParams
 from app.core.storage import FichierTropLourdError, Stockage
 from app.modules.media.constants import IMAGE_LINK_MAX_BYTES, IMAGE_LINK_TIMEOUT_SECONDS
 from app.modules.media.images import (
+    ImageTropGrandeError,
     NotAnImageError,
     TypeDeFichierRefuseError,
     compresser,
@@ -553,6 +554,9 @@ async def _import_image_from_url(
     # ne doit rien écrire.
     try:
         await run_in_threadpool(inspect_image, content, settings.MEDIA_MAX_PIXELS)
+    except ImageTropGrandeError as error:
+        await _signaler_refus(session, _name_from_url(url, fallback_name), error.message, by)
+        raise
     except (TypeDeFichierRefuseError, NotAnImageError) as error:
         # Le message du dépôt, qui accepte les vidéos, égarerait ici.
         refus = NotAnImageError(
