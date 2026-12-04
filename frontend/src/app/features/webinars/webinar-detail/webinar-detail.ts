@@ -479,23 +479,29 @@ export class WebinarDetailDialog {
     if (this.busy()) return;
     this.busy.set(true);
     this.cancelError.set(null);
+    // La fiche ouverte peut changer pendant l'envoi : le résultat reste celui de celle-ci.
+    const id = this.id();
     try {
-      await this.annuler(this.id(), { variables });
+      await this.annuler(id, { variables });
     } catch (erreur) {
       const motif = toApiError(erreur);
       if (motif.code !== 'notice_not_delivered') {
-        this.cancelError.set(motif.message);
+        if (this.id() === id) this.cancelError.set(motif.message);
         return;
       }
       // Le webinaire est annulé : la fiche se relit, et l'échec du message reste affiché.
-      const id = this.id();
+      this.changed.emit();
+      if (this.id() !== id) return;
       this.cancelNotice.set(null);
       this.confirming.set(null);
-      this.changed.emit();
-      const fiche = await this.api.get(id);
-      if (this.id() !== id) return;
-      this.webinar.set(fiche);
+      // Dit avant la relecture, pour ne pas être perdu si elle échoue.
       this.error.set(motif.message);
+      try {
+        const fiche = await this.api.get(id);
+        if (this.id() === id) this.webinar.set(fiche);
+      } catch {
+        // La fiche affichée date d'avant l'annulation ; le message ci-dessus reste.
+      }
     } finally {
       this.busy.set(false);
     }

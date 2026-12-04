@@ -694,7 +694,13 @@ export class WebinarEditor implements OnInit {
         this.rescheduleNotice.set(null);
         this.error.set(motif.message);
         const courante = this.existing();
-        if (courante) this.remplir(await this.api.get(courante.id_webinars));
+        if (courante) {
+          try {
+            this.remplir(await this.api.get(courante.id_webinars));
+          } catch {
+            // La saisie reste telle quelle ; le message ci-dessus aussi.
+          }
+        }
       } else if (motif.code === 'flyer_not_saved') {
         // Le report et son message sont faits ; seul le visuel manque.
         this.rescheduleNotice.set(null);

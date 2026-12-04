@@ -191,6 +191,36 @@ def date_lisible(webinaire: Webinar, quand: datetime) -> str:
     return f"{valeurs['date']} à {heure}" if heure else valeurs["date"]
 
 
+# Ce qu'un message tire du début de la séance.
+VARIABLES_DU_DEBUT = ("date", "heure", "fuseau")
+
+
+def valeurs_de_la_seance(webinaire: Webinar, quand: datetime) -> dict[str, str]:
+    """Date, heure et fuseau d'une séance qui n'est pas celle que porte la fiche."""
+    valeurs = service.valeurs_du_webinaire(
+        Webinar(
+            title=webinaire.title,
+            starts_at=quand,
+            timezone=webinaire.timezone,
+            is_time_known=webinaire.is_time_known,
+        )
+    )
+    return {nom: valeurs[nom] for nom in VARIABLES_DU_DEBUT if nom in valeurs}
+
+
+async def seance_annulee(session: AsyncSession, webinaire: Webinar) -> dict[str, str]:
+    """Pour une annulation : la séance que les inscrits attendent, si la fiche en dit une autre.
+
+    Vide : la date de la fiche est la bonne, ou aucune n'est connue.
+    """
+    connue = await date_connue(session, webinaire.id_webinars)
+    if connue is None or (
+        webinaire.starts_at is not None and _utc(connue) == _utc(webinaire.starts_at)
+    ):
+        return {}
+    return valeurs_de_la_seance(webinaire, connue)
+
+
 async def date_connue(session: AsyncSession, id_webinars: int) -> datetime | None:
     """La date de séance que les inscrits connaissent.
 
@@ -268,6 +298,8 @@ async def avis_de_changement(
     variables = {"nature_du_changement": nature, "detail_du_changement": detail}
     if ancienne is not None:
         variables[VARIABLE_ANCIENNE_DATE] = date_lisible(webinaire, ancienne)
+    if kind == ANNULATION:
+        variables.update(await seance_annulee(session, webinaire))
     return Avis(
         kind=kind,
         recipient_count=len(destinataires),

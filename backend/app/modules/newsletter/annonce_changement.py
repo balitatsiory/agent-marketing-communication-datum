@@ -139,6 +139,9 @@ async def preparer(
     variables = {"nature_du_changement": nature, "detail_du_changement": detail}
     if kind == REPORT and webinaire.starts_at is not None:
         variables[avis.VARIABLE_ANCIENNE_DATE] = await _date_connue(session, webinaire, nouvelle)
+    if kind == ANNULATION:
+        # La séance annulée est celle qu'ils attendent, pas une date reprise sans annonce.
+        variables.update(await avis.seance_annulee(session, webinaire))
 
     nom_modele, a_un_prenom = None, False
     identifiant = await avis.modele_pour(session, kind)
@@ -209,7 +212,7 @@ async def exiger(
         )
     assert pret.id_mail_templates is not None  # sinon un blocage a été levé
     saisies = {nom: valeur for nom, valeur in variables.items() if valeur.strip()}
-    # L'ancienne date est celle de la fiche, jamais une saisie.
+    # Les dates annoncées ne se saisissent pas.
     return NewsletterSendCreate(
         id_mail_templates=pret.id_mail_templates,
         id_webinars=webinaire.id_webinars,
@@ -219,8 +222,9 @@ async def exiger(
 
 
 def _fixes(pret: Preparation) -> dict[str, str]:
-    cle = avis.VARIABLE_ANCIENNE_DATE
-    return {cle: pret.variables[cle]} if cle in pret.variables else {}
+    """Les dates viennent de ce qu'IAGORA sait, jamais d'une saisie."""
+    cles = (avis.VARIABLE_ANCIENNE_DATE, *avis.VARIABLES_DU_DEBUT)
+    return {cle: pret.variables[cle] for cle in cles if cle in pret.variables}
 
 
 async def _noter_l_echec(session: AsyncSession, id_newsletter_sends: int) -> None:

@@ -331,3 +331,35 @@ async def test_un_compte_d_envoi_perdu_avant_le_depart_laisse_l_annonce_a_faire(
     assert reponse.json()["error"]["code"] == "notice_not_delivered"
     avis_ = (await client.get(f"{NL}/webinar-notice/{idw}", headers=bureau.entetes)).json()
     assert avis_["kind"] == "cancellation"
+
+
+async def test_une_annulation_cite_la_seance_que_les_inscrits_attendent(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr")
+    idw = fiche["id_webinars"]
+    await laisser_passer_le_temps(session)
+    webinaire_ = await session.get(Webinar, idw)
+    assert webinaire_ is not None
+    # Date reprise sans annonce : les inscrits attendent toujours la première.
+    reprise = debut + timedelta(days=3)
+    webinaire_.starts_at = reprise
+    await session.flush()
+
+    pret = await preparation(client, bureau, idw, kind="cancellation")
+    assert f" {debut.day} " in pret["variables"]["date"]
+    assert pret["variables"]["heure"].startswith(f"{debut.hour} h")
+
+    with patch(SMTP, new=(faux := smtp())):
+        reponse = await client.post(
+            f"{WEB}/{idw}/cancel",
+            headers=bureau.entetes,
+            # Une saisie ne remplace pas la date connue.
+            json={"notice": {"variables": {"date": "jamais"}}},
+        )
+
+    assert reponse.status_code == 200, reponse.text
+    [message] = partis(faux)
+    texte = str(message["Subject"]) + str(message.get_body(preferencelist=("html",)).get_content())
+    assert "jamais" not in texte
+    assert f" {debut.day} " in texte and f" {reprise.day} " not in texte
