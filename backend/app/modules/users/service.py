@@ -10,6 +10,8 @@ from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.pagination import PageParams
 from app.core.security import hash_password, verify_password
 from app.modules.auth.models import USER_ARCHIVED, RefreshToken
+from app.modules.notifications import service as notifications
+from app.modules.notifications.constants import DROITS_MODIFIES
 from app.modules.users.models import Permission, User, UserPermission
 from app.modules.users.schemas import UserCreate, UserUpdate
 
@@ -220,6 +222,10 @@ async def definir_droits(
     par_id = {ligne.id_permissions: ligne for ligne in actuelles}
     ids_voulus = {connus[code] for code in voulus}
 
+    libelles = {droit.id_permissions: droit.label for droit in await lister_droits(session)}
+    retires = sorted(libelles[i] for i in set(par_id) - ids_voulus)
+    ajoutes = sorted(libelles[i] for i in ids_voulus - set(par_id))
+
     maintenant = datetime.now(UTC)
     for id_permissions, ligne in par_id.items():
         if id_permissions not in ids_voulus:
@@ -236,4 +242,18 @@ async def definir_droits(
         )
 
     await session.flush()
+    resume = " ; ".join(
+        f"{sens} : {', '.join(noms)}"
+        for sens, noms in (("ajoutés", ajoutes), ("retirés", retires))
+        if noms
+    )
+    if resume:
+        # D42 : sans attendre le journal des droits.
+        await notifications.emettre(
+            session,
+            DROITS_MODIFIES,
+            valeurs={"rights_summary": resume},
+            acteur=par.id_users,
+            concerne=id_users,
+        )
     return (await droits_par_utilisateur(session, [id_users]))[id_users]

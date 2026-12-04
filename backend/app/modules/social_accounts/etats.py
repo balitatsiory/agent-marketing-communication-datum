@@ -13,7 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.modules.notifications import service as notification_service
-from app.modules.notifications.constants import AUTORISATION_INCOMPLETE, COMPTE_A_RECONNECTER
+from app.modules.notifications.constants import (
+    AUTORISATION_INCOMPLETE,
+    COMPTE_A_RECONNECTER,
+    PUBLICATIONS_BLOQUEES_COMPTE,
+)
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts.constants import (
     STATUT_A_RECONNECTER,
@@ -109,7 +113,9 @@ async def remettre_en_service(
 async def solder_les_alertes(session: AsyncSession, id_social_accounts: int) -> None:
     """Marque lues, chez chacun, les alertes de ce compte : il n'y a plus rien à faire."""
     await notification_service.solder(
-        session, _ALERTES.values(), id_social_accounts=id_social_accounts
+        session,
+        [*_ALERTES.values(), PUBLICATIONS_BLOQUEES_COMPTE],
+        id_social_accounts=id_social_accounts,
     )
 
 

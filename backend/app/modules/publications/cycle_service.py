@@ -27,6 +27,7 @@ from app.modules.notifications.constants import (
     PUBLICATION_ANNULEE,
     PUBLICATION_APPROUVEE,
     PUBLICATION_ECHOUEE,
+    PUBLICATION_NON_VALIDEE,
     PUBLICATION_REFUSEE,
 )
 from app.modules.platforms.models import SocialPlatform
@@ -891,7 +892,7 @@ async def demander_correction(
     _ecrire_publication(
         ctx, EV_PUB_CORRECTION_REQUESTED, PUB_NEEDS_CORRECTION, commentaire=commentaire
     )
-    await _solder(ctx, PUBLICATION_A_VALIDER)
+    await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_NON_VALIDEE)
     await _notifier(
         ctx,
         PUBLICATION_A_CORRIGER,
@@ -920,7 +921,7 @@ async def refuser(
     for cible in ctx.cibles_en_vie:
         _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, CIB_CANCELLED, commentaire=motif)
     _ecrire_publication(ctx, EV_PUB_REJECTED, PUB_REJECTED, commentaire=motif)
-    await _solder(ctx, PUBLICATION_A_VALIDER)
+    await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_NON_VALIDEE)
     if ctx.pub.id_users_created_by != utilisateur.id_users:
         await _notifier(
             ctx,
@@ -986,7 +987,7 @@ async def approuver(
     ):
         _programmer_cibles(ctx, vivantes)
         _ecrire_publication(ctx, EV_PUB_SCHEDULED, PUB_SCHEDULED)
-    await _solder(ctx, PUBLICATION_A_VALIDER)
+    await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_NON_VALIDEE)
     if ctx.pub.id_users_created_by != utilisateur.id_users:
         programmee = ctx.statut == PUB_SCHEDULED
         suite = " : elle est programmée." if programmee else " : il reste à la programmer."
@@ -1237,7 +1238,13 @@ async def annuler(
         if ctx.statut_cible(cible) in CIBLES_ANNULABLES:
             _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, "cancelled", commentaire=commentaire)
     _ecrire_publication(ctx, EV_PUB_CANCELLED, PUB_CANCELLED, commentaire=commentaire)
-    await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_A_CORRIGER, PUBLICATION_ECHOUEE)
+    await _solder(
+        ctx,
+        PUBLICATION_A_VALIDER,
+        PUBLICATION_A_CORRIGER,
+        PUBLICATION_ECHOUEE,
+        PUBLICATION_NON_VALIDEE,
+    )
     if not ctx.est_auteur:
         await _notifier(
             ctx,
@@ -1271,7 +1278,7 @@ async def annuler_cible(
     _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, "cancelled", commentaire=commentaire)
     if not ctx.cibles_en_vie:
         _ecrire_publication(ctx, EV_PUB_CANCELLED, PUB_CANCELLED, commentaire=commentaire)
-        await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_A_CORRIGER)
+        await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_A_CORRIGER, PUBLICATION_NON_VALIDEE)
     elif ctx.statut == PUB_SCHEDULED:
         recalculer_statut(ctx, personne=True)
     await session.commit()

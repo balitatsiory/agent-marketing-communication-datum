@@ -78,3 +78,28 @@ Instagram n'a pas de connecteur : rien n'est envoyé au réseau.
 
 - Les 17 types de NT4 sont inactifs : webinaires, newsletters, génération, droits n'émettent rien.
 - Le retour arrière de `0036` perd les notifications créées depuis la montée.
+
+# NT4 — les avis des autres modules
+
+Migration `0037` : les 17 types sont activés. Appliquer `alembic upgrade head`, redémarrer l'API.
+
+| N° | Faire | Résultat attendu |
+|---|---|---|
+| 17 | Valider un webinaire | Tout le monde reçoit « Webinaire créé », avec la date de la séance |
+| 18 | Changer sa date ou son lien | « Webinaire modifié » |
+| 19 | L'annuler | « Webinaire retiré », avec le nombre de publications liées |
+| 20 | Raccorder puis débrancher un compte portant une publication approuvée | « Compte ajouté », « Compte retiré » ; l'auteur reçoit « Publications bloquées » |
+| 21 | Changer les droits d'une personne | Elle seule reçoit « Droits modifiés » |
+| 22 | Déposer un fichier non reconnu dans la médiathèque | « Import refusé » à son auteur |
+| 23 | Générer des textes | « Propositions prêtes » ; en cas d'échec, « Génération échouée » |
+| 24 | Envoyer une newsletter à une adresse | « Lot envoyé » aux relecteurs |
+| 25 | Laisser une publication non validée à moins de 24 h de sa date | Son auteur reçoit « Publication non validée » (dans les 15 minutes), une seule fois |
+
+Plus longs à provoquer, vérifiés par les essais du serveur : création Zoom ratée, modèle IA muet,
+confirmation ou rappel non envoyé, données non reçues depuis deux jours.
+
+## Vérifications (NT4)
+
+- Suite complète du serveur, sur ce lot seul : 660 réussis, 1 échec déjà connu (`test_config`, stockage `r2`).
+- Migration `0037` : montée, retour et remontée sur une copie de la base de développement.
+- **Non essayé** : vrai Zoom, vrai modèle IA, vrai envoi.

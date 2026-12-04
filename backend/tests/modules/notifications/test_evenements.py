@@ -55,7 +55,7 @@ async def _alerte(session: AsyncSession, acteur: int | None = None, nom: str = "
 
 async def test_un_type_pas_encore_branche_n_emet_rien(session: AsyncSession) -> None:
     avant = await _evenements(session)
-    assert await service.emettre(session, "WEBINAIRE_CREE", valeurs={}) == 0
+    assert await service.emettre(session, "QUOTA_IA_ATTEINT", valeurs={}) == 0
     assert await _evenements(session) == avant
 
 
@@ -223,7 +223,7 @@ async def test_critiques_non_lues_en_tete_recherche_et_filtres(
     stats = (await client.get(f"{BASE}/stats", headers=h)).json()
     codes = {t["code"] for t in stats["types"]}
     assert {"PUBLICATION_A_VALIDER", "COMPTE_A_RECONNECTER"} <= codes
-    assert "WEBINAIRE_CREE" not in codes
+    assert "QUOTA_IA_ATTEINT" not in codes
 
     await client.post(f"{BASE}/{items[0]['id_notifications']}/read", headers=h)
     assert (await client.post(f"{BASE}/read-all", headers=h)).json()["updated"] == 1

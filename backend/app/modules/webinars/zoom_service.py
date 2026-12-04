@@ -12,8 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError, ConflictError, PermissionDeniedError
 from app.core.storage import Stockage
+from app.modules.notifications import service as notifications
+from app.modules.notifications.constants import ZOOM_INJOIGNABLE
 from app.modules.users.models import User
-from app.modules.webinars import service
+from app.modules.webinars import annonces, service
 from app.modules.webinars.constants import (
     APPROVAL_AUTOMATIC,
     APPROVAL_NONE,
@@ -248,6 +250,42 @@ async def _reunion_deja_creee(
     return None
 
 
+async def _creer_reunion(
+    session: AsyncSession, client: ZoomClient, webinaire: Webinar
+) -> dict[str, Any]:
+    """La réunion de la fiche : reprise si un essai l'a déjà créée, sinon créée."""
+    assert webinaire.id_zoom_accounts is not None  # vérifié par elements_manquants
+    hote = await zoom_accounts_service.get_host_email(session, webinaire.id_zoom_accounts)
+    reunion = await _reunion_deja_creee(session, client, webinaire, hote)
+    if reunion is None:
+        reunion = await zoom_accounts_service.call_api(
+            session,
+            client,
+            webinaire.id_zoom_accounts,
+            "POST",
+            f"/users/{hote}/meetings",
+            json=_demande(webinaire),
+        )
+    if not isinstance(reunion.get("id"), int):
+        raise ApiError("zoom_unavailable", "Réponse de Zoom sans numéro de réunion.", 502)
+    return reunion
+
+
+async def _signaler_zoom_injoignable(session: AsyncSession, webinaire: Webinar, par: User) -> None:
+    """Une alerte à chaque essai raté (D35), validée avant que la requête finisse en erreur.
+
+    Rien d'autre n'a été écrit à ce stade : la fiche reste un brouillon.
+    """
+    await notifications.emettre(
+        session,
+        ZOOM_INJOIGNABLE,
+        valeurs={"title": webinaire.title},
+        acteur=par.id_users,
+        id_webinars=webinaire.id_webinars,
+    )
+    await session.commit()
+
+
 async def schedule_webinar(
     session: AsyncSession,
     client: ZoomClient,
@@ -277,19 +315,13 @@ async def schedule_webinar(
         if not can_create_meetings:
             raise PermissionDeniedError(f"Ce geste demande le droit « {CREATE_ZOOM_MEETINGS} ».")
         assert webinaire.id_zoom_accounts is not None  # vérifié par elements_manquants
-        hote = await zoom_accounts_service.get_host_email(session, webinaire.id_zoom_accounts)
-        reunion = await _reunion_deja_creee(session, client, webinaire, hote)
-        if reunion is None:
-            reunion = await zoom_accounts_service.call_api(
-                session,
-                client,
-                webinaire.id_zoom_accounts,
-                "POST",
-                f"/users/{hote}/meetings",
-                json=_demande(webinaire),
-            )
-        if not isinstance(reunion.get("id"), int):
-            raise ApiError("zoom_unavailable", "Réponse de Zoom sans numéro de réunion.", 502)
+        try:
+            reunion = await _creer_reunion(session, client, webinaire)
+        except ConflictError:
+            raise
+        except ApiError:
+            await _signaler_zoom_injoignable(session, webinaire, par)
+            raise
         description = webinaire.description
         webinaire.external_zoom_meeting_id = reunion["id"]
         if webinaire.duration_minutes is None:
@@ -310,6 +342,7 @@ async def schedule_webinar(
     webinaire.id_users_changed_by = par.id_users
     await session.flush()
     await service.appliquer_inscription(session, webinaire)
+    await annonces.cree(session, webinaire, par.id_users)
     return await service.get_webinar(session, stockage, id_webinars, can_manage=True)
 
 
@@ -342,9 +375,13 @@ async def refresh_from_zoom(
     reunion = await _fiche_zoom(
         session, client, webinaire.id_zoom_accounts, webinaire.external_zoom_meeting_id
     )
+    avant = annonces.repere(webinaire)
     _reporter_fiche(webinaire, reunion)
     await session.flush()
     await service.appliquer_inscription(session, webinaire)
+    if await service.code_statut(session, webinaire) == STATUS_SCHEDULED:
+        # D38 : un changement fait sur zoom.us se découvre ici.
+        await annonces.modifie(session, webinaire, avant)
     return await service.get_webinar(session, stockage, id_webinars, can_manage=True)
 
 
@@ -461,6 +498,7 @@ async def sync_meetings(
             continue
 
         resultat.found = len(reunions)
+        connues: list[tuple[Webinar, annonces.Repere]] = []
         for meeting_id, reunion in reunions.items():
             webinaire = await _trouver_par_reunion(session, meeting_id)
             if webinaire is None:
@@ -471,9 +509,13 @@ async def sync_meetings(
                 continue
             else:
                 resultat.updated += 1
+                connues.append((webinaire, annonces.repere(webinaire)))
             webinaire.id_zoom_accounts = compte.id_zoom_accounts
             _reporter(webinaire, reunion)
         await session.flush()
+        for webinaire, avant in connues:
+            if await service.code_statut(session, webinaire) == STATUS_SCHEDULED:
+                await annonces.modifie(session, webinaire, avant)
         resultat.message = (
             f"{resultat.found} réunion(s) lue(s), {resultat.created} ajoutée(s), "
             f"{resultat.updated} actualisée(s)."

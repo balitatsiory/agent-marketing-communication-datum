@@ -74,7 +74,14 @@ from app.modules.generation.schemas import (
     WebinarChoiceRead,
 )
 from app.modules.media.models import Media, MediaReference
+from app.modules.notifications import service as notifications
+from app.modules.notifications.constants import (
+    GENERATION_ECHOUEE,
+    MODELE_IA_INDISPONIBLE,
+    PROPOSITIONS_PRETES,
+)
 from app.modules.platforms import service as platforms_service
+from app.modules.platforms.models import SocialPlatform
 from app.modules.publications import cycle_service
 from app.modules.publications.cycle_schemas import (
     MAX_CIBLES,
@@ -1011,11 +1018,51 @@ async def _ouvrir_essai(
     return essai
 
 
-async def _echec_essai(session: AsyncSession, essai: GenerationRun, message: str) -> None:
+async def _echec_essai(
+    session: AsyncSession, essai: GenerationRun, message: str, modele: str | None = None
+) -> None:
+    """Note l'échec et prévient : chaque essai raté donne son alerte (D35, D41).
+
+    Args:
+        modele: nom du modèle qui n'a pas répondu, quand c'est la cause.
+    """
     essai.id_generation_run_statuses = await _statut_essai(session, RUN_STATUS_FAILED)
     essai.error_message = message[:2000]
     essai.finished_at = datetime.now(UTC)
+    await notifications.emettre(
+        session,
+        GENERATION_ECHOUEE,
+        valeurs={"cause": message[:500]},
+        acteur=essai.id_users_created_by,
+    )
+    if modele:
+        await notifications.emettre(
+            session,
+            MODELE_IA_INDISPONIBLE,
+            valeurs={"model_name": modele},
+            acteur=essai.id_users_created_by,
+        )
     await session.commit()
+
+
+async def _prevenir_des_propositions(
+    session: AsyncSession, utilisateur: User, nombre: int, reseaux: list[str]
+) -> None:
+    if not nombre:
+        return
+    libelles = (
+        await session.execute(
+            select(SocialPlatform.label)
+            .where(SocialPlatform.code.in_(reseaux))
+            .order_by(SocialPlatform.label)
+        )
+    ).scalars()
+    await notifications.emettre(
+        session,
+        PROPOSITIONS_PRETES,
+        valeurs={"count": nombre, "platforms": ", ".join(libelles.all())},
+        acteur=utilisateur.id_users,
+    )
 
 
 async def _brief_valide(
@@ -1121,7 +1168,7 @@ async def generer_textes(
     try:
         reponse = await ai_service.generer_textes_publication(session, requete, utilisateur)
     except ApiError as erreur:
-        await _echec_essai(session, essai, erreur.message)
+        await _echec_essai(session, essai, erreur.message, getattr(erreur, "model_name", None))
         raise
     except Exception as erreur:
         await _echec_essai(session, essai, f"Erreur inattendue : {erreur}")
@@ -1172,6 +1219,12 @@ async def generer_textes(
     essai.latency_ms = reponse.latency_ms
     essai.finished_at = datetime.now(UTC)
     demande.updated_at = datetime.now(UTC)
+    await _prevenir_des_propositions(
+        session,
+        utilisateur,
+        sum(len(reponse.proposals_by_network.get(code, [])) for code in reseaux),
+        reseaux,
+    )
     await session.commit()
     return await _detail(session, demande, utilisateur, stockage)
 
@@ -1465,7 +1518,7 @@ async def generer_visuels(
                 session, requete, utilisateur, stockage=stockage
             )
         except ApiError as erreur:
-            await _echec_essai(session, essai, erreur.message)
+            await _echec_essai(session, essai, erreur.message, getattr(erreur, "model_name", None))
             raise
         except Exception as erreur:
             await _echec_essai(session, essai, f"Erreur inattendue : {erreur}")

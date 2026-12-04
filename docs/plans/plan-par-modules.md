@@ -9,7 +9,8 @@ quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : 
 report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
 **Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D42 sont tranchées (04/12). **NT1 fait**
 (PR 66, ouverte, migration `0035`) ; **NT2 et NT3 faits**
-(PR 67, ouverte, migration `0036`), à fusionner après la 66. Les points marqués « proposé » restent des propositions de conception.
+(PR 67, ouverte, migration `0036`), à fusionner après la 66 ; **NT4 fait** sur `claude/notifications-nt4`, à relire
+(migration `0037`). Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -19,7 +20,7 @@ Ordre proposé le 04/12 : les Notifications passent en premier (choix du 04/12).
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | **Notifications** : NT4 (webinaires, génération, comptes, droits ; publication non validée à 24 h) ; NT1 à NT3 ✅ à fusionner | Le socle est prêt : il reste à brancher les modules | Fusionner la PR 66, puis la 67 |
+| 1 | **Notifications** : NT1 à NT4 ✅, à relire et fusionner | Les 26 types branchés sont prêts | Fusionner la PR 67 après le retour de CodeRabbit, puis NT4 |
 | 2 | **WEB-13** (D32) : prévenir obligatoirement les inscrits d'un report ou d'une annulation | Évite les oublis | Préciser les trois points du chapitre 5.3 |
 | 3 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
 | 4 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
@@ -946,6 +947,10 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D40 ✅ | Échec de confirmation ou de rappel | Alerte après le dernier essai automatique (réponse du 04/12) |
 | D41 ✅ | Résultats déjà affichés à l'écran (propositions prêtes, génération échouée, import refusé) | **Toujours notifier** (réponse du 04/12) |
 | D42 ✅ | « Droits modifiés » | Émis sans attendre le journal des droits, vers la personne concernée (réponse du 04/12, saisie « D4 ») |
+| D43 ✅ | WEB-13 sans compte d'envoi actif ou sans modèle en service | **Bloquer** : le report ou l'annulation ne s'enregistre pas (réponse du 04/12) |
+| D44 ✅ | WEB-13 : simple correction de date | Toujours envoyer, sans exception (réponse du 04/12) |
+| D45 ✅ | WEB-13 : date changée sur zoom.us | Proposer seulement « Prévenir les inscrits » (réponse du 04/12) |
+| D46 ✅ | WEB-13 : archiver un webinaire à venir qui a des inscrits | Refusé : annuler d'abord (réponse du 04/12) |
 
 ## 10. Notifications (module 04)
 
@@ -1010,7 +1015,7 @@ Le détail (priorité, audience, modèle de texte, droit) est au § 5 du module.
 | NT1 ✅ | Les trois tables de référence (`notification_priorities`, `notification_audiences`, `notification_event_types`) et leurs valeurs (3 urgences, 6 audiences, 44 types dont 9 actifs) ; migration `0035` ; `notifications/textes.py` produit les phrases et les adresses | ✅ Fait le 04/12 (branche `claude/notifications-nt1`) : chaque phrase se remplit, et échoue s'il manque une valeur |
 | NT2 ✅ | `notification_events`, nouvelle `notifications`, `notification_views` ; `emettre`, `solder`, vu, lu, archivé ; reprise de l'ancienne table, gardée sous `notifications_anciennes` ; route `DELETE` retirée ; migration `0036` | ✅ Fait le 04/12 (branche `claude/notifications-nt2`) : destinataires actifs seulement, droit retiré = plus de notification ; montée, retour et remontée essayés sur une copie de la base |
 | NT3 ✅ | Publications et comptes émettent par `emettre` ; un avis par compte visé ; la notification suit l'objet ; l'écran gagne « Déjà vues », « Archivées », « Archiver » et le groupe « Critiques non lues » ; les filtres par type viennent de la base | ✅ Fait le 04/12 : cycle de validation, envoi et alerte de compte testés ; écran essayé sur une base jetable. Détail ajouté à la suite des phrases (D37) |
-| NT4 | Un type est activé avec le module qui l'émet : webinaires, newsletters, génération, média, droits (AUT-2), statistiques ; la tâche qui détecte les publications non validées à l'approche de leur date | Chaque module livre ses notifications ; les types inactifs le restent |
+| NT4 ✅ | Les 17 autres types sont activés (migration `0037`) et émis par leurs modules ; veille toutes les 15 min pour la publication non validée et les données manquantes | ✅ Fait le 04/12 (branche `claude/notifications-nt4`, sur la 67) : 26 types actifs sur 44 ; les inactifs attendent leur module |
 
 Ordre : NT1, puis NT2, puis NT3 (P1 et P4 sont faits). Les modules Webinaires, Newsletters et Comptes sont déjà livrés : leurs notifications restantes forment NT4, module par module.
 
@@ -1018,7 +1023,7 @@ Ordre : NT1, puis NT2, puis NT3 (P1 et P4 sont faits). Les modules Webinaires, N
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| NOT-1 | 2 · Importante | `/notifications` | Ajouter webinaires et messages ; comptes à reconnecter faits (RES-3) | Lot NT4 |
+| NOT-1 | 2 · Importante | `/notifications` | Ajouter webinaires et messages ; comptes à reconnecter faits (RES-3) | Webinaires ✅ (NT4) ; messages avec la messagerie (MSG-1) |
 | NOT-2 ✅ | 2 · Importante | `/notifications` | « Supprimer » efface une notification : archiver à la place | ✅ NT3 : « Archiver » et « Désarchiver », plus de suppression |
 | NOT-3 ✅ | 3 · Confort | Menu latéral | Le compteur de notifications doit suivre `notification_views` | ✅ NT3 : il compte les non lues et non archivées (D36) |
 
@@ -1044,16 +1049,19 @@ environnements (point 8). Le document de conception n'est pas encore mis à jour
 
 ### 10.8 Reste à faire
 
-**NT4** : activer les 17 autres types (une migration pose `is_active`) et les émettre depuis leurs modules.
+NT1 à NT4 sont faits. Restent les types des modules qui n'existent pas ou ne font pas encore l'action (messagerie, base
+de connaissances, invitation, consentement IA, quotas, report par quota, version d'API).
 
-| Module | Types à brancher |
-|---|---|
-| Webinaires | `WEBINAIRE_CREE`, `WEBINAIRE_MODIFIE`, `WEBINAIRE_RETIRE`, `ZOOM_INJOIGNABLE` (D38) |
-| Newsletters | `CONFIRMATION_NON_ENVOYEE`, `RAPPEL_NON_ENVOYE` (D40), `LOT_ENVOYE` (D34) |
-| Comptes | `COMPTE_AJOUTE`, `COMPTE_RETIRE`, `PUBLICATIONS_BLOQUEES_COMPTE` |
-| Génération et modèles IA | `PROPOSITIONS_PRETES`, `GENERATION_ECHOUEE`, `MODELE_IA_INDISPONIBLE` (D35, D41) |
-| Publications | `PUBLICATION_NON_VALIDEE` : tâche 24 h avant (D39) |
-| Droits, imports, données | `DROITS_MODIFIES` (D42), `IMPORT_REFUSE` (D41), `DONNEES_MANQUANTES` (2 jours, D39) |
+Choix faits en branchant NT4, à relire :
+
+- « Webinaire créé » donne la date de création, puis « Séance le … » en détail ;
+- « modifié » : aussi quand la date ou le lien changés sur zoom.us sont repris (« Actualiser », synchronisation) ;
+- « retiré » : seulement pour un webinaire validé dont la séance n'a pas eu lieu, une seule fois ;
+- publication non validée : brouillons compris ; les heures sont données à l'heure d'Antananarivo ;
+- données manquantes : comptes actifs Facebook et Instagram, et seulement si le relevé automatique est activé ;
+- modèle IA indisponible : délai, réseau, panne d'OpenRouter ou modèle introuvable ; une clé ou un quota refusé donne
+  seulement « Génération échouée » ;
+- confirmation ou rappel : si aucun compte d'envoi n'est actif, rien n'est signalé (le passage échoue et recommence).
 
 Scénarios d'essai de NT1 à NT3 : [le rapport](rapport-notifications.md).
 

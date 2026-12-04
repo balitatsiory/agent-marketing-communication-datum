@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.modules.email_accounts import service as comptes_envoi
 from app.modules.email_accounts.schemas import EmailAccountRead
-from app.modules.newsletter import desinscription, renderer, service, transport
+from app.modules.newsletter import annonces, desinscription, renderer, service, transport
 from app.modules.newsletter.constants import (
     DELAIS_NOUVEL_ESSAI,
     DESTINATAIRES_MAX,
@@ -500,6 +500,13 @@ async def _traiter_un_paquet(
         and envoi.scheduled_at is not None
         and _utc(envoi.scheduled_at) < maintenant - timedelta(minutes=RETARD_RAPPEL_MAX_MINUTES)
     ):
+        if envoi.id_webinars is not None:
+            await annonces.non_envoye(
+                session,
+                envoi,
+                await session.get(Webinar, envoi.id_webinars),
+                len(await inscrits(session, envoi.id_webinars)),
+            )
         await _abandonner(session, envoi, SEND_STATUS_CANCELLED, "Heure du rappel dépassée.")
         return False
 
@@ -528,6 +535,10 @@ async def _traiter_un_paquet(
         None,
     ) or service.en_service(versions)
     if version is None:
+        if webinaire is not None:
+            await annonces.non_envoye(
+                session, envoi, webinaire, len(await inscrits(session, webinaire.id_webinars))
+            )
         await _abandonner(
             session, envoi, SEND_STATUS_FAILED, "Aucune version du modèle n'est en service."
         )
@@ -570,6 +581,9 @@ async def _traiter_un_paquet(
     await session.flush()
     if not pendants:
         await recalculer(session, envoi, maintenant)
+        await annonces.apres_depart(
+            session, envoi, webinaire, await _lignes(session, id_newsletter_sends)
+        )
         await session.commit()
         return False
 
@@ -640,6 +654,10 @@ async def _traiter_un_paquet(
                 ligne.retry_after = maintenant + timedelta(minutes=delai)
     await session.flush()
     await recalculer(session, envoi, maintenant)
+    if not annule:
+        await annonces.apres_depart(
+            session, envoi, webinaire, await _lignes(session, id_newsletter_sends)
+        )
     reste = await session.scalar(
         select(func.count())
         .select_from(NewsletterSendRecipient)

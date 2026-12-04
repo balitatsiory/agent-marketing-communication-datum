@@ -207,13 +207,31 @@ async def _marquer_lues(session: AsyncSession, identifiants: Sequence[int]) -> N
     )
 
 
+def _objet(**objets: int | None) -> list[Any]:
+    """Les conditions qui désignent l'objet d'un événement.
+
+    Raises:
+        ValueError: aucun objet désigné (on viserait tout).
+    """
+    conditions = [
+        getattr(NotificationEvent, nom) == valeur
+        for nom, valeur in objets.items()
+        if valeur is not None
+    ]
+    if not conditions:
+        raise ValueError("Désigner l'objet visé par les notifications.")
+    return conditions
+
+
 async def solder(
     session: AsyncSession,
     codes: Iterable[str],
     *,
+    id_webinars: int | None = None,
     id_publications: int | None = None,
     id_publication_targets: int | None = None,
     id_social_accounts: int | None = None,
+    id_newsletter_sends: int | None = None,
     id_users: int | None = None,
 ) -> None:
     """Marque lues, chez leurs destinataires, les notifications d'un objet désormais traité.
@@ -223,14 +241,13 @@ async def solder(
     Raises:
         ValueError: aucun objet désigné (on solderait tout).
     """
-    objets = {
-        NotificationEvent.id_publications: id_publications,
-        NotificationEvent.id_publication_targets: id_publication_targets,
-        NotificationEvent.id_social_accounts: id_social_accounts,
-    }
-    conditions = [colonne == valeur for colonne, valeur in objets.items() if valeur is not None]
-    if not conditions:
-        raise ValueError("Désigner l'objet dont les notifications sont soldées.")
+    conditions = _objet(
+        id_webinars=id_webinars,
+        id_publications=id_publications,
+        id_publication_targets=id_publication_targets,
+        id_social_accounts=id_social_accounts,
+        id_newsletter_sends=id_newsletter_sends,
+    )
     if id_users is not None:
         conditions.append(Notification.id_users == id_users)
     identifiants = (
@@ -249,6 +266,44 @@ async def solder(
         )
     ).scalars()
     await _marquer_lues(session, list(identifiants.all()))
+
+
+async def deja_signale(
+    session: AsyncSession,
+    code: str,
+    *,
+    depuis: datetime | None = None,
+    valeur: tuple[str, str] | None = None,
+    id_publications: int | None = None,
+    id_social_accounts: int | None = None,
+    id_newsletter_sends: int | None = None,
+) -> bool:
+    """Ce cas a-t-il déjà été signalé ? (« chaque cas signalé une fois », D39).
+
+    Args:
+        depuis: ne compter que les événements plus récents (le cas s'est refermé entre-temps).
+        valeur: (nom, texte) que l'événement doit porter, pour distinguer deux cas d'un objet.
+    """
+    conditions = _objet(
+        id_publications=id_publications,
+        id_social_accounts=id_social_accounts,
+        id_newsletter_sends=id_newsletter_sends,
+    )
+    if depuis is not None:
+        conditions.append(NotificationEvent.occurred_at > depuis)
+    if valeur is not None:
+        conditions.append(NotificationEvent.payload_json[valeur[0]].astext == valeur[1])
+    trouve = await session.execute(
+        select(NotificationEvent.id_notification_events)
+        .join(
+            NotificationEventType,
+            NotificationEventType.id_notification_event_types
+            == NotificationEvent.id_notification_event_types,
+        )
+        .where(NotificationEventType.code == code, *conditions)
+        .limit(1)
+    )
+    return trouve.first() is not None
 
 
 # ---------------------------------------------------------------------------

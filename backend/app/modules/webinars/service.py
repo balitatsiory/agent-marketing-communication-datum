@@ -30,7 +30,7 @@ from app.modules.publications.models_cibles import (
 )
 from app.modules.social_accounts.models import SocialPost
 from app.modules.users.models import User
-from app.modules.webinars import queries
+from app.modules.webinars import annonces, queries
 from app.modules.webinars.constants import (
     APPROVAL_NONE,
     LINK_MANUAL,
@@ -894,6 +894,7 @@ async def update_webinar(
         NotFoundError, ApiError (`managed_by_zoom`, catégorie inconnue), ConflictError.
     """
     webinaire = await charger(session, id_webinars, verrouiller=True)
+    avant = annonces.repere(webinaire)
     champs = donnees.model_dump(exclude_unset=True)
     categories = champs.pop("category_codes", None)
     speaker_ids = champs.pop("speaker_ids", None)
@@ -955,6 +956,8 @@ async def update_webinar(
         await set_speakers(session, id_webinars, speaker_ids)
     if "registration_mode" in champs or "registration_url" in champs:
         await appliquer_inscription(session, webinaire)
+    if statut == STATUS_SCHEDULED:
+        await annonces.modifie(session, webinaire, avant, par.id_users)
     return await get_webinar(session, stockage, id_webinars, can_manage=True)
 
 
@@ -1012,6 +1015,8 @@ async def cancel_webinar(
     for page in pages.scalars():
         page.is_active = False
     await session.flush()
+    if statut == STATUS_SCHEDULED:
+        await annonces.retire(session, webinaire, par.id_users)
     logger.info("Webinaire %s annulé", id_webinars)
     return await get_webinar(session, stockage, id_webinars, can_manage=True)
 
@@ -1044,6 +1049,8 @@ async def _journal(session: AsyncSession, id_webinars: int) -> list[WebinarHisto
 async def archive_webinar(session: AsyncSession, id_webinars: int, par: User) -> None:
     """Archive la fiche et ferme ses formulaires. La réunion Zoom n'est pas touchée."""
     webinaire = await charger(session, id_webinars, verrouiller=True)
+    # Un webinaire déjà annulé a été annoncé au moment de l'annulation.
+    etait_programme = await code_statut(session, webinaire) == STATUS_SCHEDULED
     webinaire.deleted_at = datetime.now(UTC)
     webinaire.id_users_changed_by = par.id_users
     pages = await session.execute(
@@ -1055,6 +1062,8 @@ async def archive_webinar(session: AsyncSession, id_webinars: int, par: User) ->
     for page in pages.scalars():
         page.is_active = False
     await session.flush()
+    if etait_programme:
+        await annonces.retire(session, webinaire, par.id_users)
     logger.info("Webinaire %s archivé", id_webinars)
 
 

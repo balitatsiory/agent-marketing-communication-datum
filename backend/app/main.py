@@ -109,10 +109,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tache_releves = asyncio.create_task(
                 boucle_releves(SessionFactory, settings.SOCIAL_COLLECTION_INTERVAL_SECONDS, arret)
             )
+        tache_veille: asyncio.Task[None] | None = None
+        if settings.ENVIRONMENT != "test":
+            from app.modules.notifications.veille import boucle as boucle_veille
+
+            tache_veille = asyncio.create_task(
+                boucle_veille(
+                    SessionFactory,
+                    settings.NOTIFICATION_CHECK_INTERVAL_SECONDS,
+                    arret,
+                    releves_actifs=settings.SOCIAL_COLLECTION_ENABLED,
+                )
+            )
         try:
             yield
         finally:
             arret.set()
+            if tache_veille is not None:
+                try:
+                    await asyncio.wait_for(tache_veille, timeout=DELAI_ARRET_ENVOI_SECONDES)
+                except TimeoutError:
+                    logger.warning("La veille des notifications n'a pas fini à l'arrêt.")
+                except Exception:
+                    logger.exception("La veille des notifications s'est arrêtée en erreur.")
             if tache_releves is not None:
                 try:
                     await asyncio.wait_for(tache_releves, timeout=DELAI_ARRET_ENVOI_SECONDES)
