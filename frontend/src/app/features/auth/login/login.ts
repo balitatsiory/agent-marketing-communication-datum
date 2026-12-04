@@ -7,12 +7,7 @@ import { Session } from '../../../core/services/session';
 import { BrandLogo } from '../../../shared/brand-logo/brand-logo';
 
 /**
- * Écran de connexion — maquette 2a, branchée sur `POST /auth/login`.
- *
- * Le bouton « Continuer avec Google » reste visible mais désactivé : la
- * connexion par fournisseur externe n'est pas au périmètre livré. La règle
- * d'interface du projet veut qu'on grise un élément plutôt que de le masquer,
- * pour que l'utilisateur sache qu'il existe et pourquoi il ne sert pas.
+ * Écran de connexion — mise en page scindée, branchée sur `POST /auth/login`.
  */
 @Component({
   selector: 'app-login',
@@ -27,8 +22,14 @@ export class Login {
 
   protected readonly email = signal('');
   protected readonly password = signal('');
+  protected readonly afficherMotDePasse = signal(false);
+  protected readonly aideVisible = signal(false);
   protected readonly enCours = signal(false);
   protected readonly erreur = signal<string | null>(null);
+
+  protected toggleMotDePasse(): void {
+    this.afficherMotDePasse.update((visible) => !visible);
+  }
 
   protected async submit(): Promise<void> {
     if (this.enCours()) return;
