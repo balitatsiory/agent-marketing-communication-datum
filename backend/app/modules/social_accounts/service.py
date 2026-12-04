@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError, ConflictError, NotFoundError
 from app.core.security import decrypt_token, encrypt_token
 from app.modules.platforms.models import SocialPlatform
-from app.modules.social_accounts import etats
+from app.modules.social_accounts import annonces, etats
 from app.modules.social_accounts.constants import (
     STATUT_A_RECONNECTER,
     STATUT_ACTIF,
@@ -405,6 +405,7 @@ async def creer_compte(
         )
         session.add(jeton)
 
+    await annonces.compte_ajoute(session, compte, par)
     await session.commit()
     await session.refresh(compte)
     return (await _assembler_comptes(session, [compte]))[0]
@@ -470,6 +471,7 @@ async def reconnecter_compte(
     await etats.remettre_en_service(session, compte, par)
     for emprunteur in await _comptes_herites_en_panne(session, id_compte):
         await etats.remettre_en_service(session, emprunteur, par)
+    await annonces.cles_rendues(session, id_compte)
 
     await session.commit()
     await session.refresh(compte)
@@ -542,6 +544,8 @@ async def debrancher_compte(
     compte.current_error_message = None
     compte.id_users_changed_by = par.id_users
     await etats.solder_les_alertes(session, id_compte)
+    # Après le solde : ces avis-ci disent ce que le retrait empêche désormais.
+    await annonces.compte_retire(session, compte, par)
 
     await session.commit()
     await session.refresh(compte)

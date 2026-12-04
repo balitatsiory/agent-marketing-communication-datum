@@ -28,6 +28,7 @@ from app.core.pagination import PageParams
 from app.core.storage import FichierTropLourdError, Stockage
 from app.modules.media.constants import IMAGE_LINK_MAX_BYTES, IMAGE_LINK_TIMEOUT_SECONDS
 from app.modules.media.images import (
+    ImageTropGrandeError,
     NotAnImageError,
     TypeDeFichierRefuseError,
     compresser,
@@ -43,6 +44,8 @@ from app.modules.media.models import (
     MediaVariant,
 )
 from app.modules.media.schemas import MediaReferenceCreate, MediaReferenceUpdate
+from app.modules.notifications import service as notifications
+from app.modules.notifications.constants import IMPORT_REFUSE
 from app.modules.users.models import User
 
 # Extension donnée à la clé de stockage. Elle ne sert pas à déterminer le type
@@ -99,7 +102,37 @@ async def _lire_avec_plafond(flux: BinaryIO, octets_max: int) -> bytes:
     return b"".join(morceaux)
 
 
+async def _signaler_refus(session: AsyncSession, nom: str, motif: str, par: User) -> None:
+    """Un import refusé prévient son auteur (D41), même si l'écran l'a déjà dit.
+
+    Validé tout de suite : la requête, elle, finit en erreur et annulerait l'avis. Les refus
+    arrivent avant toute écriture, il n'y a rien d'autre à valider.
+    """
+    await notifications.emettre(
+        session,
+        IMPORT_REFUSE,
+        valeurs={"file_name": nom or "fichier", "reason": motif},
+        acteur=par.id_users,
+    )
+    await session.commit()
+
+
 async def deposer(
+    session: AsyncSession,
+    stockage: Stockage,
+    flux: BinaryIO,
+    display_name: str,
+    par: User,
+) -> Media:
+    """Range un fichier et écrit sa ligne ; un refus prévient l'auteur de l'import."""
+    try:
+        return await _deposer(session, stockage, flux, display_name, par)
+    except ApiError as erreur:
+        await _signaler_refus(session, display_name, erreur.message, par)
+        raise
+
+
+async def _deposer(
     session: AsyncSession,
     stockage: Stockage,
     flux: BinaryIO,
@@ -515,17 +548,23 @@ async def _import_image_from_url(
             resolve=resolve,
         )
     except DownloadRefusedError as error:
+        await _signaler_refus(session, _name_from_url(url, fallback_name), str(error), by)
         raise ApiError("image_link_refused", str(error), 422) from error
     # Contrôle complet avant tout dépôt : un lien de page web ou un fichier coupé
     # ne doit rien écrire.
     try:
         await run_in_threadpool(inspect_image, content, settings.MEDIA_MAX_PIXELS)
+    except ImageTropGrandeError as error:
+        await _signaler_refus(session, _name_from_url(url, fallback_name), error.message, by)
+        raise
     except (TypeDeFichierRefuseError, NotAnImageError) as error:
         # Le message du dépôt, qui accepte les vidéos, égarerait ici.
-        raise NotAnImageError(
+        refus = NotAnImageError(
             "Cette adresse ne renvoie pas une image lisible (PNG, JPEG, GIF ou WebP). "
             "Collez l'adresse directe de l'image, pas celle d'une page."
-        ) from error
+        )
+        await _signaler_refus(session, _name_from_url(url, fallback_name), refus.message, by)
+        raise refus from error
 
     return await deposer(
         session, storage, io.BytesIO(content), _name_from_url(url, fallback_name), by

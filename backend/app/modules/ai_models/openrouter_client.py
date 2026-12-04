@@ -55,6 +55,15 @@ def _extraire_message_erreur(rep: httpx.Response) -> str:
     return f"HTTP {rep.status_code}"
 
 
+class ModeleMuetError(ApiError):
+    """Le modèle n'a pas répondu : délai, réseau, panne d'OpenRouter ou modèle introuvable.
+
+    `model_name` est posé par l'appelant, qui sait quel modèle il interrogeait.
+    """
+
+    model_name: str | None = None
+
+
 def _lever_erreur_openrouter(rep: httpx.Response, contexte: str) -> None:
     detail = _extraire_message_erreur(rep)
     if rep.status_code == 401:
@@ -70,7 +79,7 @@ def _lever_erreur_openrouter(rep: httpx.Response, contexte: str) -> None:
             403,
         )
     if rep.status_code == 404:
-        raise ApiError(
+        raise ModeleMuetError(
             "openrouter_not_found",
             f"Ressource introuvable sur OpenRouter ({contexte}) : {detail}",
             404,
@@ -81,7 +90,8 @@ def _lever_erreur_openrouter(rep: httpx.Response, contexte: str) -> None:
             f"Conflit signalé par OpenRouter ({contexte}) : {detail}",
             409,
         )
-    raise ApiError(
+    genre = ModeleMuetError if rep.status_code >= 500 else ApiError
+    raise genre(
         "openrouter_error",
         f"Erreur OpenRouter ({contexte}, HTTP {rep.status_code}) : {detail}",
         502,
@@ -110,13 +120,13 @@ async def _requete(
                 json=json_body,
             )
     except httpx.TimeoutException as err:
-        raise ApiError(
+        raise ModeleMuetError(
             "openrouter_timeout",
             f"OpenRouter n'a pas répondu dans le délai imparti ({contexte}).",
             504,
         ) from err
     except httpx.HTTPError as err:
-        raise ApiError(
+        raise ModeleMuetError(
             "openrouter_unreachable",
             f"Impossible de joindre OpenRouter ({contexte}) : {err}",
             502,
@@ -400,13 +410,13 @@ async def run_chat_completion(
                 json=payload,
             )
     except httpx.TimeoutException as err:
-        raise ApiError(
+        raise ModeleMuetError(
             "openrouter_timeout",
             f"Le modèle {model} n'a pas répondu dans le délai imparti (90s).",
             504,
         ) from err
     except httpx.HTTPError as err:
-        raise ApiError(
+        raise ModeleMuetError(
             "openrouter_unreachable",
             f"Impossible de joindre OpenRouter pour {model} : {err}",
             502,

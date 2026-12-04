@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     SOCIAL_COLLECTION_ENABLED: bool = False
     SOCIAL_COLLECTION_INTERVAL_SECONDS: int = 3600
 
+    # --- notifications ---
+    # Fréquence de la veille (publication non validée à 24 h, données manquantes). Elle n'écrit
+    # que des notifications : rien ne sort d'IAGORA.
+    NOTIFICATION_CHECK_INTERVAL_SECONDS: int = 900
+
     # --- connecteur Zoom ---
     # Les identifiants des comptes vivent en base, chiffrés. Ces deux adresses
     # ne changent que pour pointer vers un simulateur de Zoom en développement.
@@ -145,6 +150,8 @@ class Settings(BaseSettings):
             raise ValueError("PUBLICATION_DISPATCH_INTERVAL_SECONDS doit valoir au moins 1.")
         if self.SOCIAL_COLLECTION_INTERVAL_SECONDS < 1:
             raise ValueError("SOCIAL_COLLECTION_INTERVAL_SECONDS doit valoir au moins 1.")
+        if self.NOTIFICATION_CHECK_INTERVAL_SECONDS < 1:
+            raise ValueError("NOTIFICATION_CHECK_INTERVAL_SECONDS doit valoir au moins 1.")
 
         # Un dépôt qui échouerait faute d'identifiants se verrait au premier
         # fichier envoyé, en pleine utilisation. On le refuse au démarrage.

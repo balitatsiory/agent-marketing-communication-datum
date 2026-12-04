@@ -2681,14 +2681,18 @@ async def generer_textes_publication(
 
     api_key = decrypt_token(key_row.api_key_encrypted)
     debut = time.perf_counter()
-    corps = await openrouter_client.run_chat_completion(
-        api_key,
-        model=effective_model_id,
-        messages=messages,
-        temperature=0.7 if donnees.run_number > 1 else 0.5,
-        reasoning_effort=effective_effort,
-        json_object=True,
-    )
+    try:
+        corps = await openrouter_client.run_chat_completion(
+            api_key,
+            model=effective_model_id,
+            messages=messages,
+            temperature=0.7 if donnees.run_number > 1 else 0.5,
+            reasoning_effort=effective_effort,
+            json_object=True,
+        )
+    except openrouter_client.ModeleMuetError as erreur:
+        erreur.model_name = effective_model_name
+        raise
     latence = int((time.perf_counter() - debut) * 1000)
 
     choices = corps.get("choices")
@@ -3162,15 +3166,19 @@ async def generer_visuel_publication(
 
     api_key = decrypt_token(key_row.api_key_encrypted)
     debut = time.perf_counter()
-    corps = await openrouter_client.run_chat_completion(
-        api_key,
-        model=effective_model_id,
-        messages=prep.messages,
-        temperature=0.6,
-        reasoning_effort=effective_effort,
-        request_image_output=True,
-        image_aspect_ratio=donnees.aspect_ratio,
-    )
+    try:
+        corps = await openrouter_client.run_chat_completion(
+            api_key,
+            model=effective_model_id,
+            messages=prep.messages,
+            temperature=0.6,
+            reasoning_effort=effective_effort,
+            request_image_output=True,
+            image_aspect_ratio=donnees.aspect_ratio,
+        )
+    except openrouter_client.ModeleMuetError as erreur:
+        erreur.model_name = effective_model_name
+        raise
     latence = int((time.perf_counter() - debut) * 1000)
 
     choices = corps.get("choices")

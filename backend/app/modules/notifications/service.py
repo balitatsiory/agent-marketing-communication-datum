@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -186,9 +186,16 @@ async def emettre(
     return len(destinataires)
 
 
-async def _marquer_lues(session: AsyncSession, identifiants: Sequence[int]) -> None:
+async def _marquer_lues(
+    session: AsyncSession, identifiants: Sequence[int], *, sauf_archivees: bool = False
+) -> int:
+    """Marque lues ces notifications. Renvoie le nombre de lignes écrites.
+
+    Args:
+        sauf_archivees: ne rien écrire sur une notification archivée entre-temps.
+    """
     if not identifiants:
-        return
+        return 0
     maintenant = datetime.now(UTC)
     requete = insert(NotificationView).values(
         [
@@ -196,24 +203,44 @@ async def _marquer_lues(session: AsyncSession, identifiants: Sequence[int]) -> N
             for i in identifiants
         ]
     )
-    await session.execute(
+    ecrites = await session.execute(
         requete.on_conflict_do_update(
             index_elements=["id_notifications"],
             set_={
                 "seen_at": func.coalesce(NotificationView.seen_at, maintenant),
                 "read_at": func.coalesce(NotificationView.read_at, maintenant),
             },
-        )
+            where=NotificationView.archived_at.is_(None) if sauf_archivees else None,
+        ).returning(NotificationView.id_notifications)
     )
+    return len(ecrites.all())
+
+
+def _objet(**objets: int | None) -> list[Any]:
+    """Les conditions qui désignent l'objet d'un événement.
+
+    Raises:
+        ValueError: aucun objet désigné (on viserait tout).
+    """
+    conditions = [
+        getattr(NotificationEvent, nom) == valeur
+        for nom, valeur in objets.items()
+        if valeur is not None
+    ]
+    if not conditions:
+        raise ValueError("Désigner l'objet visé par les notifications.")
+    return conditions
 
 
 async def solder(
     session: AsyncSession,
     codes: Iterable[str],
     *,
+    id_webinars: int | None = None,
     id_publications: int | None = None,
     id_publication_targets: int | None = None,
     id_social_accounts: int | None = None,
+    id_newsletter_sends: int | None = None,
     id_users: int | None = None,
 ) -> None:
     """Marque lues, chez leurs destinataires, les notifications d'un objet désormais traité.
@@ -223,14 +250,13 @@ async def solder(
     Raises:
         ValueError: aucun objet désigné (on solderait tout).
     """
-    objets = {
-        NotificationEvent.id_publications: id_publications,
-        NotificationEvent.id_publication_targets: id_publication_targets,
-        NotificationEvent.id_social_accounts: id_social_accounts,
-    }
-    conditions = [colonne == valeur for colonne, valeur in objets.items() if valeur is not None]
-    if not conditions:
-        raise ValueError("Désigner l'objet dont les notifications sont soldées.")
+    conditions = _objet(
+        id_webinars=id_webinars,
+        id_publications=id_publications,
+        id_publication_targets=id_publication_targets,
+        id_social_accounts=id_social_accounts,
+        id_newsletter_sends=id_newsletter_sends,
+    )
     if id_users is not None:
         conditions.append(Notification.id_users == id_users)
     identifiants = (
@@ -249,6 +275,44 @@ async def solder(
         )
     ).scalars()
     await _marquer_lues(session, list(identifiants.all()))
+
+
+async def deja_signale(
+    session: AsyncSession,
+    code: str,
+    *,
+    depuis: datetime | None = None,
+    valeur: tuple[str, str] | None = None,
+    id_publications: int | None = None,
+    id_social_accounts: int | None = None,
+    id_newsletter_sends: int | None = None,
+) -> bool:
+    """Ce cas a-t-il déjà été signalé ? (« chaque cas signalé une fois », D39).
+
+    Args:
+        depuis: ne compter que les événements plus récents (le cas s'est refermé entre-temps).
+        valeur: (nom, texte) que l'événement doit porter, pour distinguer deux cas d'un objet.
+    """
+    conditions = _objet(
+        id_publications=id_publications,
+        id_social_accounts=id_social_accounts,
+        id_newsletter_sends=id_newsletter_sends,
+    )
+    if depuis is not None:
+        conditions.append(NotificationEvent.occurred_at > depuis)
+    if valeur is not None:
+        conditions.append(NotificationEvent.payload_json[valeur[0]].astext == valeur[1])
+    trouve = await session.execute(
+        select(NotificationEvent.id_notification_events)
+        .join(
+            NotificationEventType,
+            NotificationEventType.id_notification_event_types
+            == NotificationEvent.id_notification_event_types,
+        )
+        .where(NotificationEventType.code == code, *conditions)
+        .limit(1)
+    )
+    return trouve.first() is not None
 
 
 # ---------------------------------------------------------------------------
@@ -331,11 +395,18 @@ def _fiche(
     valeurs: dict[str, Any] = dict(evenement.payload_json)
     valeurs.update({nom: getattr(evenement, nom) for nom, _ in _LIENS})
     ancienne = type_.code == TYPE_ANCIENNE
+    # Une ancienne ligne garde son titre, son texte et son origine.
+    titre = str(valeurs.get("title") or type_.label) if ancienne else type_.label
+    source = (
+        str(valeurs.get("source_scope") or type_.source_scope) if ancienne else type_.source_scope
+    )
     try:
-        corps = textes.corps(type_.message_template, valeurs)
+        corps = (str(valeurs.get("body") or "") if ancienne else "") or textes.corps(
+            type_.message_template, valeurs
+        )
     except textes.ValeursManquantesError:
         # Une ancienne ligne sans texte : elle reste lisible plutôt que de bloquer la liste.
-        corps = str(valeurs.get("title") or type_.label)
+        corps = titre
     adresse = textes.adresse(type_.action_route, valeurs)
     objet = next(
         ((genre, valeurs[nom]) for nom, genre in _LIENS if valeurs.get(nom) is not None),
@@ -355,9 +426,9 @@ def _fiche(
             notification_type=type_.code,
             notification_type_label=type_.label,
             priority=priorite,
-            source_scope=type_.source_scope,
+            source_scope=source,
             platform_code=reseau or (valeurs.get("platform_code") if ancienne else None),
-            title=type_.label,
+            title=titre,
             body=corps,
             requires_action=demande_une_action,
             action_label=type_.action_label if adresse else None,
@@ -435,35 +506,121 @@ async def _marquer_vues(session: AsyncSession, identifiants: Sequence[int]) -> N
     await session.commit()
 
 
+def _a_compter(id_users: int) -> Any:
+    """Une ligne par notification de la personne, avec ce que les compteurs regardent.
+
+    Aucune phrase n'est produite : les compteurs du menu sont lus à chaque écran.
+    """
+    ancienne = NotificationEventType.code == TYPE_ANCIENNE
+    valeurs = NotificationEvent.payload_json
+    return (
+        select(
+            Notification.id_notifications.label("id"),
+            Notification.created_at.label("creee"),
+            NotificationEventType.code.label("code"),
+            NotificationPriority.code.label("priorite"),
+            case(
+                (
+                    ancienne,
+                    func.coalesce(
+                        valeurs["source_scope"].astext, NotificationEventType.source_scope
+                    ),
+                ),
+                else_=NotificationEventType.source_scope,
+            ).label("source"),
+            case(
+                (
+                    ancienne,
+                    func.coalesce(SocialPlatform.code, valeurs["platform_code"].astext),
+                ),
+                else_=SocialPlatform.code,
+            ).label("reseau"),
+            case(
+                (ancienne, func.coalesce(valeurs["requires_action"].astext == "true", False)),
+                else_=NotificationPriority.code != PRIORITE_INFO,
+            ).label("action"),
+            NotificationView.archived_at.is_not(None).label("archivee"),
+            NotificationView.read_at.is_not(None).label("lue"),
+        )
+        .join(
+            NotificationEvent,
+            NotificationEvent.id_notification_events == Notification.id_notification_events,
+        )
+        .join(
+            NotificationEventType,
+            NotificationEventType.id_notification_event_types
+            == NotificationEvent.id_notification_event_types,
+        )
+        .join(
+            NotificationPriority,
+            NotificationPriority.id_notification_priorities
+            == NotificationEventType.id_notification_priorities,
+        )
+        .outerjoin(
+            NotificationView,
+            NotificationView.id_notifications == Notification.id_notifications,
+        )
+        .outerjoin(
+            SocialAccount,
+            SocialAccount.id_social_accounts == NotificationEvent.id_social_accounts,
+        )
+        .outerjoin(
+            SocialPlatform,
+            SocialPlatform.id_social_platforms == SocialAccount.id_social_platforms,
+        )
+        .where(Notification.id_users == id_users)
+        .subquery()
+    )
+
+
 async def statistiques(session: AsyncSession, id_users: int) -> NotificationStatsRead:
     """Compteurs des notifications non archivées. Le compteur du menu : les non lues (D36)."""
-    toutes = [x.fiche for x in await _lire(session, id_users, _non_archivee())]
-    non_lues = [f for f in toutes if not f.is_read]
-    actions = [f for f in non_lues if f.requires_action]
+    mes = _a_compter(id_users)
+    colonnes = (mes.c.code, mes.c.source, mes.c.reseau, mes.c.action, mes.c.archivee, mes.c.lue)
+    # Une seule requête : les archivées et les autres viennent du même instantané.
+    groupes = (await session.execute(select(*colonnes, func.count()).group_by(*colonnes))).all()
+
+    total = non_lues = actions = internes = plateformes = archivees = 0
     par_type: dict[str, int] = {}
     par_reseau: dict[str, int] = {}
-    for fiche in toutes:
-        par_type[fiche.notification_type] = par_type.get(fiche.notification_type, 0) + 1
-        cle = fiche.platform_code or SOURCE_INTERNAL
-        par_reseau[cle] = par_reseau.get(cle, 0) + 1
-    archivees = (
+    recus: set[str] = set()
+    for code, source, reseau, action, archivee, lue, nombre in groupes:
+        recus.add(code)
+        if archivee:
+            archivees += nombre
+            continue
+        total += nombre
+        non_lues += 0 if lue else nombre
+        actions += nombre if action and not lue else 0
+        internes += nombre if source == SOURCE_INTERNAL else 0
+        plateformes += nombre if source == SOURCE_PLATFORM else 0
+        par_type[code] = par_type.get(code, 0) + nombre
+        cle = reseau or SOURCE_INTERNAL
+        par_reseau[cle] = par_reseau.get(cle, 0) + nombre
+
+    # Seules les cinq premières actions en attente sont rédigées.
+    premieres: Any = (
         await session.execute(
-            select(func.count())
-            .select_from(Notification)
-            .join(
-                NotificationView,
-                NotificationView.id_notifications == Notification.id_notifications,
-            )
-            .where(Notification.id_users == id_users, NotificationView.archived_at.is_not(None))
+            select(mes.c.id)
+            .where(mes.c.action, ~mes.c.lue, ~mes.c.archivee)
+            .order_by((mes.c.priorite != PRIORITE_CRITIQUE), mes.c.creee.desc(), mes.c.id.desc())
+            .limit(5)
         )
-    ).scalar_one()
-    # Les filtres proposés : les types qu'on peut recevoir, et ceux qu'on a déjà reçus.
+    ).scalars()
+    identifiants: list[int] = list(premieres.all())
+    en_attente = (
+        await _lire(session, id_users, Notification.id_notifications.in_(identifiants))
+        if identifiants
+        else []
+    )
+    # Les filtres proposés : les types qu'on peut recevoir, et ceux qu'on a déjà reçus,
+    # archivés compris.
     types = (
         await session.execute(
             select(NotificationEventType.code, NotificationEventType.label)
             .where(
                 NotificationEventType.is_active.is_(True)
-                | NotificationEventType.code.in_(list(par_type))
+                | NotificationEventType.code.in_(list(recus))
             )
             .order_by(
                 NotificationEventType.source_module,
@@ -472,16 +629,16 @@ async def statistiques(session: AsyncSession, id_users: int) -> NotificationStat
         )
     ).all()
     return NotificationStatsRead(
-        total=len(toutes),
-        unread=len(non_lues),
-        action_required=len(actions),
-        internal_count=sum(f.source_scope == SOURCE_INTERNAL for f in toutes),
-        platform_count=sum(f.source_scope == SOURCE_PLATFORM for f in toutes),
-        archived=int(archivees),
+        total=total,
+        unread=non_lues,
+        action_required=actions,
+        internal_count=internes,
+        platform_count=plateformes,
+        archived=archivees,
         by_type=par_type,
         by_platform=par_reseau,
         types=[NotificationTypeRead(code=code, label=label) for code, label in types],
-        pending_actions=actions[:5],
+        pending_actions=[x.fiche for x in en_attente],
     )
 
 
@@ -550,6 +707,6 @@ async def tout_marquer_lu(session: AsyncSession, id_users: int) -> int:
         x.fiche.id_notifications
         for x in await _lire(session, id_users, _non_archivee(), NotificationView.read_at.is_(None))
     ]
-    await _marquer_lues(session, non_lues)
+    marquees = await _marquer_lues(session, non_lues, sauf_archivees=True)
     await session.commit()
-    return len(non_lues)
+    return marquees
