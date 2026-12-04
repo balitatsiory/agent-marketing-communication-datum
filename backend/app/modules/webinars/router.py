@@ -1,9 +1,10 @@
 """Routes du module Webinaires. Aucune règle métier ici."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
+from pydantic import AwareDatetime
 
 from app.core.deps import SessionDep
 from app.core.errors import ApiError
@@ -30,6 +31,7 @@ from app.modules.webinars.constants import (
 from app.modules.webinars.import_schemas import FlyerManifest, PagesExport, SiteExport
 from app.modules.webinars.queries import WebinarFilters
 from app.modules.webinars.schemas import (
+    ChangeNoticePreparation,
     FlyerBatchResult,
     ImportReport,
     NewsletterAudienceRead,
@@ -319,7 +321,24 @@ async def cancel_webinar(
     stockage: StockageDep,
     par: GestionnaireWebinaires,
 ) -> WebinarDetailRead:
-    return await service.cancel_webinar(session, stockage, id_webinars, corps.comment, par)
+    return await service.cancel_webinar(
+        session, stockage, id_webinars, corps.comment, par, corps.notice
+    )
+
+
+@router.get(
+    "/{id_webinars}/change-notice",
+    response_model=ChangeNoticePreparation,
+    summary="Le message à envoyer pour reporter ou annuler ce webinaire",
+)
+async def change_notice(
+    id_webinars: int,
+    session: SessionDep,
+    par: GestionnaireWebinaires,
+    kind: Annotated[Literal["reschedule", "cancellation"], Query()],
+    starts_at: Annotated[AwareDatetime | None, Query(description="Nouvelle date.")] = None,
+) -> ChangeNoticePreparation:
+    return await service.preparer_annonce(session, id_webinars, kind, starts_at, par)
 
 
 @router.post(

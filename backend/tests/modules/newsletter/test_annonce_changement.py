@@ -1,0 +1,184 @@
+"""Report et annulation annoncés à l'enregistrement (WEB-13 ; D32, D43 à D46)."""
+
+# ruff: noqa: F401, F811  (les fixtures `bureau` et `reglages_par_defaut` viennent de test_lots)
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tests.conftest import entete
+from tests.modules.newsletter.test_lots import (
+    NL,
+    SMTP,
+    Bureau,
+    bureau,
+    envois_de,
+    inscrire,
+    partis,
+    reglages_par_defaut,
+    smtp,
+    webinaire,
+)
+
+pytestmark = pytest.mark.asyncio
+
+WEB = "/api/v1/webinars"
+
+
+async def preparer(
+    client: AsyncClient, bureau: Bureau, *adresses: str
+) -> tuple[dict[str, Any], datetime]:
+    debut = (datetime.now(UTC) + timedelta(days=5)).replace(minute=0, second=0, microsecond=0)
+    fiche = await webinaire(
+        client, bureau, timedelta(days=5), starts_at=debut.isoformat(), timezone="UTC"
+    )
+    if adresses:
+        await inscrire(client, fiche, *adresses)
+    return fiche, debut
+
+
+async def lire(client: AsyncClient, bureau: Bureau, idw: int) -> dict[str, Any]:
+    return dict((await client.get(f"{WEB}/{idw}", headers=bureau.entetes)).json())
+
+
+async def preparation(
+    client: AsyncClient, bureau: Bureau, idw: int, **parametres: str
+) -> dict[str, Any]:
+    reponse = await client.get(
+        f"{WEB}/{idw}/change-notice", headers=bureau.entetes, params=parametres
+    )
+    assert reponse.status_code == 200, reponse.text
+    return dict(reponse.json())
+
+
+async def test_un_report_ne_s_enregistre_pas_sans_son_annonce(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr", "b@exemple.fr")
+    idw = fiche["id_webinars"]
+    nouveau = (debut + timedelta(days=1)).isoformat()
+
+    pret = await preparation(client, bureau, idw, kind="reschedule", starts_at=nouveau)
+    assert pret["required"] is True and pret["recipient_count"] == 2
+    assert pret["blockers"] == [] and pret["template_name"] and pret["sender"]
+    assert str(debut.day) in pret["variables"]["ancienne_date"]
+
+    refus = await client.patch(f"{WEB}/{idw}", headers=bureau.entetes, json={"starts_at": nouveau})
+    assert refus.status_code == 409
+    assert refus.json()["error"]["code"] == "notice_required"
+    assert datetime.fromisoformat((await lire(client, bureau, idw))["starts_at"]) == debut
+
+    with patch(SMTP, new=(faux := smtp())):
+        ok = await client.patch(
+            f"{WEB}/{idw}",
+            headers=bureau.entetes,
+            json={
+                "starts_at": nouveau,
+                "notice": {
+                    "variables": {
+                        "detail_du_changement": "Salle indisponible.",
+                        # Une saisie ne remplace pas la date que les inscrits connaissent.
+                        "ancienne_date": "jamais",
+                    }
+                },
+            },
+        )
+    assert ok.status_code == 200, ok.text
+    courriels = partis(faux)
+    assert len(courriels) == 2
+    corps = str(courriels[0].get_body(preferencelist=("html",)).get_content())
+    assert "Salle indisponible." in corps and "jamais" not in corps
+    # Annoncé : plus rien à proposer sur la fiche.
+    avis = (await client.get(f"{NL}/webinar-notice/{idw}", headers=bureau.entetes)).json()
+    assert avis["kind"] is None
+
+
+async def test_une_simple_correction_s_annonce_aussi_mais_pas_le_reste(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr")
+    url = f"{WEB}/{fiche['id_webinars']}"
+
+    # Le titre, ou la même date renvoyée par le formulaire : rien à annoncer.
+    for corps in ({"title": "Autre titre"}, {"starts_at": debut.isoformat()}):
+        assert (await client.patch(url, headers=bureau.entetes, json=corps)).status_code == 200
+
+    # D44 : un quart d'heure de correction prévient aussi.
+    corrige = {"starts_at": (debut + timedelta(minutes=15)).isoformat()}
+    refus = await client.patch(url, headers=bureau.entetes, json=corrige)
+    assert refus.json()["error"]["code"] == "notice_required"
+    effacee = await client.patch(url, headers=bureau.entetes, json={"starts_at": None})
+    assert effacee.status_code == 409
+
+
+async def test_une_annulation_part_avec_son_message_et_l_archivage_attend(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, _ = await preparer(client, bureau, "a@exemple.fr")
+    url = f"{WEB}/{fiche['id_webinars']}"
+
+    # D46 : archiver retirerait la séance sans rien dire.
+    archive = await client.delete(url, headers=bureau.entetes)
+    assert archive.status_code == 409 and "annulez-le" in archive.json()["error"]["message"]
+    refus = await client.post(f"{url}/cancel", headers=bureau.entetes, json={})
+    assert refus.json()["error"]["code"] == "notice_required"
+
+    with patch(SMTP, new=(faux := smtp())):
+        ok = await client.post(f"{url}/cancel", headers=bureau.entetes, json={"notice": {}})
+
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["status_code"] == "cancelled"
+    assert len(partis(faux)) == 1
+    [envoi] = await envois_de(session, id_webinars=fiche["id_webinars"])
+    assert envoi.is_webinar_audience is True and envoi.is_manual is True
+    assert (await client.delete(url, headers=bureau.entetes)).status_code == 204
+
+
+async def test_sans_inscrit_rien_n_est_exige(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau)
+    url = f"{WEB}/{fiche['id_webinars']}"
+    pret = await preparation(client, bureau, fiche["id_webinars"], kind="cancellation")
+    assert pret["required"] is False
+
+    reporte = await client.patch(
+        url, headers=bureau.entetes, json={"starts_at": (debut + timedelta(days=1)).isoformat()}
+    )
+    assert reporte.status_code == 200, reporte.text
+    assert (await client.post(f"{url}/cancel", headers=bureau.entetes, json={})).status_code == 200
+
+
+async def test_ce_qui_empeche_l_envoi_empeche_le_changement(
+    client: AsyncClient,
+    session: AsyncSession,
+    bureau: Bureau,
+    fabrique_utilisateur: Any,
+    connexion: Any,
+) -> None:
+    fiche, _ = await preparer(client, bureau, "a@exemple.fr")
+    idw = fiche["id_webinars"]
+    url = f"{WEB}/{idw}/cancel"
+
+    # Qui n'a pas le droit d'envoyer ne peut pas annuler une séance attendue.
+    sans_droit = await fabrique_utilisateur(droits=["manage_webinars"])
+    h = entete(await connexion(sans_droit.email))
+    refus = await client.post(url, headers=h, json={"notice": {}})
+    assert refus.status_code == 409, refus.text
+    assert refus.json()["error"]["code"] == "send_right_missing"
+
+    # D43 : sans modèle en service, rien ne s'enregistre.
+    liste = (await client.get(f"{NL}/mail-templates?size=100", headers=bureau.entetes)).json()
+    modele = next(m for m in liste["items"] if m["name"] == "Annulation — séance")
+    await client.delete(
+        f"{NL}/mail-templates/{modele['id_mail_templates']}", headers=bureau.entetes
+    )
+    pret = await preparation(client, bureau, idw, kind="cancellation")
+    assert [b["code"] for b in pret["blockers"]] == ["template_missing"]
+    bloque = await client.post(url, headers=bureau.entetes, json={"notice": {}})
+    assert bloque.json()["error"]["code"] == "template_missing"
+    assert (await lire(client, bureau, idw))["status_code"] == "scheduled"

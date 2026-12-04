@@ -1,7 +1,8 @@
 """Prévenir les inscrits d'un report ou d'une annulation (WEB-9 à WEB-11).
 
 Rien n'est envoyé d'ici : on dit s'il reste des inscrits à prévenir, avec quel modèle, et avec
-quelles valeurs préremplir le message. Une date seulement corrigée n'oblige à rien.
+quelles valeurs préremplir le message. Depuis WEB-13, un changement fait dans IAGORA s'annonce à
+l'enregistrement (`annonce_changement`) ; ce qui reste à proposer vient surtout de zoom.us.
 
 Tout est déduit de ce qui est déjà gardé (journal du webinaire, inscriptions, envois) :
 
@@ -149,7 +150,12 @@ async def modele_pour(session: AsyncSession, kind: str) -> int | None:
     return None
 
 
-def _date_lisible(webinaire: Webinar, quand: datetime) -> str:
+def textes_par_defaut(kind: str) -> tuple[str, str]:
+    """La nature du changement et le détail proposés pour ce cas."""
+    return _TEXTES[kind]
+
+
+def date_lisible(webinaire: Webinar, quand: datetime) -> str:
     """Comme les autres dates des messages, à l'heure du webinaire."""
     valeurs = service.valeurs_du_webinaire(
         Webinar(
@@ -222,7 +228,7 @@ async def avis_de_changement(
     nature, detail = _TEXTES[kind]
     variables = {"nature_du_changement": nature, "detail_du_changement": detail}
     if ancienne is not None:
-        variables[VARIABLE_ANCIENNE_DATE] = _date_lisible(webinaire, ancienne)
+        variables[VARIABLE_ANCIENNE_DATE] = date_lisible(webinaire, ancienne)
     return Avis(
         kind=kind,
         recipient_count=len(destinataires),

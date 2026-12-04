@@ -21,12 +21,15 @@ import {
   WebinarInput,
   WebinarReferenceDto,
   WebinarsApi,
+  ChangeNoticeDto,
+  ChangeNoticeInput,
 } from '../../../core/api/webinars.api';
 import { ZoomAccountDto, ZoomAccountsApi } from '../../../core/api/zoom-accounts.api';
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Dialog } from '../../../shared/dialog/dialog';
 import { Icon } from '../../../shared/icon/icon';
+import { ChangeNoticeDialog } from '../change-notice/change-notice';
 import { SpeakerPicker } from '../speaker-picker/speaker-picker';
 import { VisualPicker } from '../visual-picker/visual-picker';
 import { longSchedule } from '../webinar-format';
@@ -78,7 +81,7 @@ type BooleanSetting =
 @Component({
   selector: 'app-webinar-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, Dialog, VisualPicker, SpeakerPicker],
+  imports: [RouterLink, Topbar, Icon, Dialog, VisualPicker, SpeakerPicker, ChangeNoticeDialog],
   templateUrl: './webinar-editor.html',
   styleUrl: './webinar-editor.scss',
 })
@@ -90,6 +93,10 @@ export class WebinarEditor implements OnInit {
   private readonly zoomApi = inject(ZoomAccountsApi);
   private readonly session = inject(Session);
   private readonly router = inject(Router);
+
+  /** Report en attente de son message aux inscrits (WEB-13). */
+  protected readonly rescheduleNotice = signal<ChangeNoticeDto | null>(null);
+  protected readonly noticeError = signal<string | null>(null);
 
   protected readonly durations = DUREES;
   protected readonly timezones = FUSEAUX;
@@ -550,10 +557,13 @@ export class WebinarEditor implements OnInit {
   }
 
   /** Crée ou met à jour, et garde la fiche : un second clic ne la double pas. */
-  private async enregistrer(): Promise<WebinarDetailDto> {
+  private async enregistrer(message: ChangeNoticeInput | null = null): Promise<WebinarDetailDto> {
     const courante = this.existing();
     const fiche = courante
-      ? await this.api.update(courante.id_webinars, this.saisie())
+      ? await this.api.update(courante.id_webinars, {
+          ...this.saisie(),
+          ...(message ? { notice: message } : {}),
+        })
       : await this.api.create({
           ...this.saisie(),
           publication_links: this.links(),
@@ -644,6 +654,17 @@ export class WebinarEditor implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
+      // WEB-13 : un report ne s'enregistre qu'avec son message aux inscrits.
+      const courante = this.existing();
+      const debut = this.saisie().starts_at;
+      if (courante && courante.status_code !== 'draft' && debut !== undefined) {
+        const preparation = await this.api.changeNotice(courante.id_webinars, 'reschedule', debut);
+        if (preparation.required) {
+          this.noticeError.set(null);
+          this.rescheduleNotice.set(preparation);
+          return;
+        }
+      }
       const fiche = await this.enregistrer();
       await this.router.navigate(['/webinaires'], { queryParams: { fiche: fiche.id_webinars } });
     } catch (erreur) {
@@ -653,6 +674,28 @@ export class WebinarEditor implements OnInit {
           ? `La fiche est enregistrée. ${motif.message}`
           : motif.message,
       );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async saveWithNotice(variables: Record<string, string>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.noticeError.set(null);
+    try {
+      const fiche = await this.enregistrer({ variables });
+      this.rescheduleNotice.set(null);
+      await this.router.navigate(['/webinaires'], { queryParams: { fiche: fiche.id_webinars } });
+    } catch (erreur) {
+      const motif = toApiError(erreur);
+      if (motif.code === 'flyer_not_saved') {
+        // Le report et son message sont faits ; seul le visuel manque.
+        this.rescheduleNotice.set(null);
+        this.error.set(`La fiche est enregistrée et les inscrits prévenus. ${motif.message}`);
+      } else {
+        this.noticeError.set(motif.message);
+      }
     } finally {
       this.busy.set(false);
     }

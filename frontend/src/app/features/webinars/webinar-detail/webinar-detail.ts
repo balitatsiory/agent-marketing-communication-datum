@@ -27,6 +27,8 @@ import {
   WebinarDetailDto,
   WebinarReferenceDto,
   WebinarsApi,
+  ChangeNoticeDto,
+  ChangeNoticeInput,
 } from '../../../core/api/webinars.api';
 import { speakerName, speakerSubtitle } from '../../../core/models/speaker';
 import { publicationLinkTarget } from './publication-link-url';
@@ -37,6 +39,7 @@ import { Icon } from '../../../shared/icon/icon';
 import { Pager } from '../../../shared/pager/pager';
 import { SpeakerAvatar } from '../../../shared/speaker-avatar/speaker-avatar';
 import { RegistrationChart } from '../registration-chart/registration-chart';
+import { ChangeNoticeDialog } from '../change-notice/change-notice';
 import { WebinarSends } from '../webinar-sends/webinar-sends';
 import {
   ANOMALY_LABELS,
@@ -105,6 +108,7 @@ function valeurReglage(nom: string, valeur: string | number | boolean): string {
     RegistrationChart,
     SpeakerAvatar,
     WebinarSends,
+    ChangeNoticeDialog,
   ],
   templateUrl: './webinar-detail.html',
   styleUrl: './webinar-detail.scss',
@@ -154,6 +158,9 @@ export class WebinarDetailDialog {
   protected readonly copied = signal<string | null>(null);
   protected readonly confirming = signal<'archive' | 'schedule' | 'cancel' | null>(null);
   protected readonly cancelReason = signal('');
+  /** Annulation en attente de son message aux inscrits (WEB-13). */
+  protected readonly cancelNotice = signal<ChangeNoticeDto | null>(null);
+  protected readonly cancelError = signal<string | null>(null);
 
   /* ---------- envois ---------- */
 
@@ -296,6 +303,7 @@ export class WebinarDetailDialog {
     this.notice.set(null);
     this.zoomError.set(null);
     this.confirming.set(null);
+    this.cancelNotice.set(null);
     this.visualExpanded.set(false);
     // La liste d'une autre fiche ne doit pas rester sous ce titre.
     this.registrations.set([]);
@@ -449,19 +457,48 @@ export class WebinarDetailDialog {
     });
   }
 
-  /** WEB-1 : annule, avec un motif facultatif gardé au journal. */
+  /**
+   * WEB-1 : annule, avec un motif facultatif gardé au journal. S'il y a des
+   * inscrits à prévenir, le message se valide d'abord (WEB-13).
+   */
   protected cancelWebinar(): Promise<void> {
     const id = this.id();
     return this.agir(async () => {
-      const fiche = await this.api.cancel(id, this.cancelReason().trim() || null);
-      this.confirming.set(null);
-      this.cancelReason.set('');
-      this.changed.emit();
-      if (this.id() === id) {
-        this.webinar.set(fiche);
-        this.notice.set('Webinaire annulé.');
+      const preparation = await this.api.changeNotice(id, 'cancellation');
+      if (this.id() !== id) return;
+      if (preparation.required) {
+        this.cancelError.set(null);
+        this.cancelNotice.set(preparation);
+        return;
       }
+      await this.annuler(id, null);
     });
+  }
+
+  protected async cancelWithNotice(variables: Record<string, string>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.cancelError.set(null);
+    try {
+      await this.annuler(this.id(), { variables });
+    } catch (erreur) {
+      this.cancelError.set(toApiError(erreur).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async annuler(id: number, message: ChangeNoticeInput | null): Promise<void> {
+    const fiche = await this.api.cancel(id, this.cancelReason().trim() || null, message);
+    this.confirming.set(null);
+    this.cancelNotice.set(null);
+    this.cancelReason.set('');
+    this.changed.emit();
+    if (this.id() !== id) return;
+    this.webinar.set(fiche);
+    this.notice.set(
+      message ? 'Webinaire annulé : le message aux inscrits est parti.' : 'Webinaire annulé.',
+    );
   }
 
   protected archive(): Promise<void> {

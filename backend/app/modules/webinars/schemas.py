@@ -184,6 +184,30 @@ class WebinarCreate(BaseModel):
     publication_links: list[PublicationLinkCreate] = Field(default_factory=list, max_length=30)
 
 
+class ChangeNotice(BaseModel):
+    """Le message validé à l'écran, envoyé aux inscrits à l'enregistrement (WEB-13)."""
+
+    variables: dict[str, str] = Field(default_factory=dict, max_length=20)
+
+
+class NoticeBlocker(BaseModel):
+    code: str
+    message: str
+
+
+class ChangeNoticePreparation(BaseModel):
+    """Ce qu'il faudra envoyer avant de pouvoir enregistrer un report ou une annulation."""
+
+    required: bool
+    recipient_count: int
+    id_mail_templates: int | None
+    template_name: str | None
+    sender: str | None
+    variables: dict[str, str]
+    needs_default_name: bool
+    blockers: list[NoticeBlocker]
+
+
 class WebinarUpdate(BaseModel):
     """Modification partielle : seuls les champs envoyés changent."""
 
@@ -206,6 +230,9 @@ class WebinarUpdate(BaseModel):
     meeting_settings: MeetingSettings | None = None
     change_comment: str | None = Field(
         default=None, max_length=2000, description="Motif du report ou du changement."
+    )
+    notice: ChangeNotice | None = Field(
+        default=None, description="Exigé pour reporter un webinaire qui a des inscrits."
     )
 
 
@@ -306,6 +333,9 @@ class WebinarCancel(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     comment: str | None = Field(default=None, max_length=2000)
+    notice: ChangeNotice | None = Field(
+        default=None, description="Exigé si le webinaire a des inscrits et reste à venir."
+    )
 
 
 class WebinarDetailRead(WebinarListItem):

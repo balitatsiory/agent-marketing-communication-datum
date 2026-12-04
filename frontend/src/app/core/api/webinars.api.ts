@@ -231,6 +231,26 @@ export interface WebinarInput {
   readonly publication_links?: readonly PublicationLinkCreate[];
   /** Motif d'un report, gardé au journal. */
   readonly change_comment?: string | null;
+  /** Le message envoyé aux inscrits avec un report (obligatoire s'il y en a). */
+  readonly notice?: ChangeNoticeInput | null;
+}
+
+export type ChangeNoticeKind = 'reschedule' | 'cancellation';
+
+export interface ChangeNoticeInput {
+  readonly variables: Record<string, string>;
+}
+
+/** Ce qu'il faut envoyer avant de pouvoir reporter ou annuler. */
+export interface ChangeNoticeDto {
+  readonly required: boolean;
+  readonly recipient_count: number;
+  readonly id_mail_templates: number | null;
+  readonly template_name: string | null;
+  readonly sender: string | null;
+  readonly variables: Record<string, string>;
+  readonly needs_default_name: boolean;
+  readonly blockers: readonly { readonly code: string; readonly message: string }[];
 }
 
 export interface ZoomSyncDto {
@@ -355,9 +375,24 @@ export class WebinarsApi {
   }
 
   /** Annule un webinaire en préparation ou programmé. La réunion Zoom n'est pas supprimée. */
-  cancel(id: number, comment: string | null): Promise<WebinarDetailDto> {
+  cancel(
+    id: number,
+    comment: string | null,
+    notice: ChangeNoticeInput | null = null,
+  ): Promise<WebinarDetailDto> {
     return firstValueFrom(
-      this.http.post<WebinarDetailDto>(`${this.base}/${id}/cancel`, { comment }),
+      this.http.post<WebinarDetailDto>(`${this.base}/${id}/cancel`, { comment, notice }),
+    );
+  }
+
+  changeNotice(
+    id: number,
+    kind: ChangeNoticeKind,
+    startsAt: string | null = null,
+  ): Promise<ChangeNoticeDto> {
+    const params: Record<string, string> = { kind, ...(startsAt ? { starts_at: startsAt } : {}) };
+    return firstValueFrom(
+      this.http.get<ChangeNoticeDto>(`${this.base}/${id}/change-notice`, { params }),
     );
   }
 

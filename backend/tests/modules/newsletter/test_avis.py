@@ -12,6 +12,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.newsletter.constants import MODELES_STANDARDS
+from app.modules.webinars.constants import STATUS_CANCELLED
+from app.modules.webinars.models import Webinar
+from app.modules.webinars.service import id_statut
 from tests.conftest import entete
 from tests.modules.newsletter.test_lots import (
     NL,
@@ -54,23 +57,28 @@ async def avis(client: AsyncClient, bureau: Bureau, id_webinars: int) -> dict[st
 async def reporter(
     client: AsyncClient, bureau: Bureau, session: AsyncSession, id_webinars: int, quand: datetime
 ) -> None:
+    """Une date changée sans annonce, comme lorsqu'elle est reprise de zoom.us (D45).
+
+    Depuis WEB-13, un report fait dans IAGORA s'annonce à l'enregistrement : seul ce chemin
+    laisse encore quelque chose à proposer.
+    """
     await laisser_passer_le_temps(session)
-    reponse = await client.patch(
-        f"/api/v1/webinars/{id_webinars}",
-        headers=bureau.entetes,
-        json={"starts_at": quand.isoformat(), "change_comment": "motif interne"},
-    )
-    assert reponse.status_code == 200, reponse.text
+    fiche = await session.get(Webinar, id_webinars)
+    assert fiche is not None
+    fiche.journal_commentaire = "motif interne"
+    fiche.starts_at = quand
+    await session.flush()
 
 
 async def annuler(
     client: AsyncClient, bureau: Bureau, session: AsyncSession, id_webinars: int
 ) -> None:
+    """Une annulation restée sans annonce (antérieure à WEB-13)."""
     await laisser_passer_le_temps(session)
-    reponse = await client.post(
-        f"/api/v1/webinars/{id_webinars}/cancel", headers=bureau.entetes, json={}
-    )
-    assert reponse.status_code == 200, reponse.text
+    fiche = await session.get(Webinar, id_webinars)
+    assert fiche is not None
+    fiche.id_webinar_statuses = await id_statut(session, STATUS_CANCELLED)
+    await session.flush()
 
 
 async def prevenir(
@@ -305,4 +313,3 @@ async def test_une_apostrophe_reste_une_apostrophe_dans_l_objet_et_l_apercu(
     assert "&amp;#x27;" not in page and "<en>" not in page
     envois = (await client.get(f"{NL}/sends", headers=bureau.entetes)).json()["items"]
     assert envois[0]["subject"] == "Annulation : « L'IA <en> pratique »"
-
