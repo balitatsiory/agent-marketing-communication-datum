@@ -86,11 +86,15 @@ export class NotificationCenter implements OnInit {
     return [...groups.entries()].map(([label, items]) => ({ label, items }));
   });
 
+  /** Numéro de la dernière lecture demandée : une réponse plus ancienne est ignorée. */
+  private listRequest = 0;
+
   ngOnInit(): void {
     void this.loadAll();
   }
 
   protected async loadAll(): Promise<void> {
+    const request = ++this.listRequest;
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
@@ -100,26 +104,33 @@ export class NotificationCenter implements OnInit {
       ]);
       this.stats.set(statsData);
       this.badgeStore.setFromStats(statsData);
+      if (request !== this.listRequest) return;
       this.items.set(page.items);
       this.total.set(page.total);
     } catch {
-      this.errorMessage.set('Impossible de charger les notifications pour le moment.');
+      if (request === this.listRequest) {
+        this.errorMessage.set('Impossible de charger les notifications pour le moment.');
+      }
     } finally {
-      this.isLoading.set(false);
+      if (request === this.listRequest) this.isLoading.set(false);
     }
   }
 
   protected async reloadList(): Promise<void> {
+    const request = ++this.listRequest;
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
       const page = await this.api.list(this.buildQuery());
+      if (request !== this.listRequest) return;
       this.items.set(page.items);
       this.total.set(page.total);
     } catch {
-      this.errorMessage.set('Impossible de filtrer les notifications.');
+      if (request === this.listRequest) {
+        this.errorMessage.set('Impossible de filtrer les notifications.');
+      }
     } finally {
-      this.isLoading.set(false);
+      if (request === this.listRequest) this.isLoading.set(false);
     }
   }
 

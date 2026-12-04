@@ -27,7 +27,8 @@ from app.modules.publications.models_cibles import (
     PublicationStatus,
     PublicationTarget,
 )
-from app.modules.social_accounts.models import SocialAccount
+from app.modules.social_accounts.constants import STATUT_DEBRANCHE
+from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.models import User
 
 # Publications « prévues » : validées ou en attente de l'être. Un brouillon ne compte pas.
@@ -79,6 +80,33 @@ async def compte_retire(session: AsyncSession, compte: SocialAccount, par: User)
     ).scalars()
     for touche in touches.all():
         await _publications_bloquees(session, touche, par)
+
+
+async def cles_rendues(session: AsyncSession, id_parent: int) -> None:
+    """Le parent a de nouveau des clés : ce qu'il bloquait chez ses emprunteurs peut partir.
+
+    Un emprunteur débranché à part reste débranché : son avis demeure.
+    """
+    emprunteurs = (
+        await session.execute(
+            select(SocialAccount.id_social_accounts)
+            .join(
+                SocialAccountStatus,
+                SocialAccountStatus.id_social_account_statuses
+                == SocialAccount.id_social_account_statuses_current,
+            )
+            .where(
+                SocialAccount.id_social_accounts_parent == id_parent,
+                SocialAccount.credential_mode == "inherited",
+                SocialAccount.deleted_at.is_(None),
+                SocialAccountStatus.code != STATUT_DEBRANCHE,
+            )
+        )
+    ).scalars()
+    for id_compte in emprunteurs.all():
+        await notifications.solder(
+            session, [PUBLICATIONS_BLOQUEES_COMPTE], id_social_accounts=id_compte
+        )
 
 
 async def _publications_bloquees(session: AsyncSession, compte: SocialAccount, par: User) -> None:

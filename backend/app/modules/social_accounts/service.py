@@ -471,6 +471,7 @@ async def reconnecter_compte(
     await etats.remettre_en_service(session, compte, par)
     for emprunteur in await _comptes_herites_en_panne(session, id_compte):
         await etats.remettre_en_service(session, emprunteur, par)
+    await annonces.cles_rendues(session, id_compte)
 
     await session.commit()
     await session.refresh(compte)
