@@ -689,7 +689,13 @@ export class WebinarEditor implements OnInit {
       await this.router.navigate(['/webinaires'], { queryParams: { fiche: fiche.id_webinars } });
     } catch (erreur) {
       const motif = toApiError(erreur);
-      if (motif.code === 'flyer_not_saved') {
+      if (motif.code === 'notice_not_delivered') {
+        // La date est enregistrée : la fiche se relit, et l'échec du message reste affiché.
+        this.rescheduleNotice.set(null);
+        this.error.set(motif.message);
+        const courante = this.existing();
+        if (courante) this.remplir(await this.api.get(courante.id_webinars));
+      } else if (motif.code === 'flyer_not_saved') {
         // Le report et son message sont faits ; seul le visuel manque.
         this.rescheduleNotice.set(null);
         this.error.set(`La fiche est enregistrée et les inscrits prévenus. ${motif.message}`);

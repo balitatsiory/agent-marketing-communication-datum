@@ -9,6 +9,7 @@ Un changement fait sur zoom.us ne passe pas par ici (D45) : IAGORA le découvre,
 propose seulement « Prévenir les inscrits » (`avis`).
 """
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -18,11 +19,14 @@ from app.core.errors import ApiError, ConflictError
 from app.modules.email_accounts import service as comptes_envoi
 from app.modules.newsletter import avis, envois, renderer, service
 from app.modules.newsletter.constants import SEND_NEWSLETTERS, VARIABLE_PRENOM
+from app.modules.newsletter.models import NewsletterSend
 from app.modules.newsletter.schemas import NewsletterSendCreate
 from app.modules.users.deps import codes_de
 from app.modules.users.models import User
 from app.modules.webinars.constants import STATUS_SCHEDULED
 from app.modules.webinars.models import Webinar, WebinarStatus
+
+logger = logging.getLogger(__name__)
 
 REPORT = avis.REPORT
 ANNULATION = avis.ANNULATION
@@ -85,6 +89,23 @@ async def a_des_inscrits(session: AsyncSession, id_webinars: int) -> bool:
     return bool(await envois.inscrits(session, id_webinars))
 
 
+async def _date_connue(session: AsyncSession, webinaire: Webinar, nouvelle: datetime | None) -> str:
+    """La date que les inscrits connaissent.
+
+    Un changement resté sans annonce (repris de zoom.us) laisse sur la fiche une date qu'ils
+    n'ont jamais reçue de nous : c'est la précédente qu'il faut citer, sauf si l'on y revient.
+    """
+    assert webinaire.starts_at is not None  # vérifié par l'appelant
+    actuelle = avis.date_lisible(webinaire, webinaire.starts_at)
+    attente = await avis.avis_de_changement(session, webinaire.id_webinars)
+    connue = (attente.variables or {}).get(avis.VARIABLE_ANCIENNE_DATE)
+    if connue is None or (
+        nouvelle is not None and connue == avis.date_lisible(webinaire, nouvelle)
+    ):
+        return actuelle
+    return connue
+
+
 async def preparer(
     session: AsyncSession,
     webinaire: Webinar,
@@ -117,7 +138,7 @@ async def preparer(
     nature, detail = avis.textes_par_defaut(kind)
     variables = {"nature_du_changement": nature, "detail_du_changement": detail}
     if kind == REPORT and webinaire.starts_at is not None:
-        variables[avis.VARIABLE_ANCIENNE_DATE] = avis.date_lisible(webinaire, webinaire.starts_at)
+        variables[avis.VARIABLE_ANCIENNE_DATE] = await _date_connue(session, webinaire, nouvelle)
 
     nom_modele, a_un_prenom = None, False
     identifiant = await avis.modele_pour(session, kind)
@@ -202,6 +223,49 @@ def _fixes(pret: Preparation) -> dict[str, str]:
     return {cle: pret.variables[cle]} if cle in pret.variables else {}
 
 
+async def _noter_l_echec(session: AsyncSession, id_newsletter_sends: int) -> None:
+    """Un départ interrompu ne vaut pas annonce : l'envoi quitte « en cours ».
+
+    Il se relance depuis la Boîte d'envois, et la fiche propose de nouveau de prévenir.
+    """
+    try:
+        envoi = await session.get(NewsletterSend, id_newsletter_sends, with_for_update=True)
+        if envoi is not None:
+            await envois.recalculer(session, envoi, datetime.now(UTC))
+            await session.commit()
+    except Exception:
+        logger.exception("Annonce %s : état non mis à jour après l'échec.", id_newsletter_sends)
+
+
 async def envoyer(session: AsyncSession, envoi: NewsletterSendCreate, par: User) -> None:
-    """Départ immédiat. Valide la transaction : le changement et son annonce ensemble."""
-    await envois.creer_envoi(session, envoi, par)
+    """Départ immédiat. Le changement et son annonce sont validés ensemble, puis le message part.
+
+    Un message ne se rappelle pas : il ne part donc qu'une fois le changement enregistré. S'il
+    n'est pas accepté, le changement reste, la personne en est avertie, et la fiche propose de
+    nouveau « Prévenir les inscrits » quand rien n'est parti.
+
+    Raises:
+        ApiError: `notice_not_delivered`, après enregistrement.
+    """
+    # Tout ce qui peut être refusé l'est ici, avant que rien ne soit validé.
+    detail = await envois.creer_envoi(session, envoi, par, partir=False)
+    try:
+        await envois.traiter(session, detail.id_newsletter_sends, tout=True)
+    except Exception as erreur:
+        logger.exception("Annonce %s : le départ a échoué.", detail.id_newsletter_sends)
+        await _noter_l_echec(session, detail.id_newsletter_sends)
+        raise ApiError(
+            "notice_not_delivered",
+            "Le changement est enregistré, mais l'envoi aux inscrits a échoué : vérifiez la "
+            "« Boîte d'envois » avant de relancer.",
+            502,
+        ) from erreur
+    apres = await service.obtenir_envoi(session, detail.id_newsletter_sends)
+    manques = apres.recipient_count - apres.delivered_count
+    if manques or not apres.recipient_count:
+        raise ApiError(
+            "notice_not_delivered",
+            f"Le changement est enregistré, mais {manques} message(s) sur "
+            f"{apres.recipient_count} n'ont pas été acceptés : voyez la « Boîte d'envois ».",
+            502,
+        )

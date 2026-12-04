@@ -49,6 +49,11 @@ export class ChangeNoticeDialog {
     return this.preparation().blockers.some((blocker) => blocker.code === code);
   }
 
+  /** Pendant l'envoi la fenêtre reste : son résultat doit être vu. */
+  protected dismiss(): void {
+    if (!this.busy()) this.closed.emit();
+  }
+
   protected send(): void {
     if (!this.canSend() || this.busy()) return;
     const name = this.defaultName().trim();

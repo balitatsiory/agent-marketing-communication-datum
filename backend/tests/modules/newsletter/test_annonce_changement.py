@@ -4,13 +4,15 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.webinars.models import Webinar
 from tests.conftest import entete
+from tests.modules.newsletter.test_avis import laisser_passer_le_temps
 from tests.modules.newsletter.test_lots import (
     NL,
     SMTP,
@@ -23,6 +25,7 @@ from tests.modules.newsletter.test_lots import (
     smtp,
     webinaire,
 )
+from tests.modules.newsletter.test_newsletter import REFUSE
 
 pytestmark = pytest.mark.asyncio
 
@@ -182,3 +185,69 @@ async def test_ce_qui_empeche_l_envoi_empeche_le_changement(
     bloque = await client.post(url, headers=bureau.entetes, json={"notice": {}})
     assert bloque.json()["error"]["code"] == "template_missing"
     assert (await lire(client, bureau, idw))["status_code"] == "scheduled"
+
+
+async def test_un_message_refuse_est_dit_et_reste_a_envoyer(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, _ = await preparer(client, bureau, "a@exemple.fr")
+    idw = fiche["id_webinars"]
+    await laisser_passer_le_temps(session)
+
+    with patch(SMTP, new=smtp((REFUSE,))):
+        reponse = await client.post(
+            f"{WEB}/{idw}/cancel", headers=bureau.entetes, json={"notice": {}}
+        )
+
+    assert reponse.status_code == 502, reponse.text
+    erreur = reponse.json()["error"]
+    assert erreur["code"] == "notice_not_delivered" and "1 message(s) sur 1" in erreur["message"]
+    assert (await lire(client, bureau, idw))["status_code"] == "cancelled"
+    avis = (await client.get(f"{NL}/webinar-notice/{idw}", headers=bureau.entetes)).json()
+    assert avis["kind"] == "cancellation"
+
+
+async def test_une_panne_de_messagerie_n_est_pas_prise_pour_un_succes(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr")
+    url = f"{WEB}/{fiche['id_webinars']}"
+    await laisser_passer_le_temps(session)
+
+    with patch(SMTP, new=AsyncMock(side_effect=OSError("serveur injoignable"))):
+        reponse = await client.patch(
+            url,
+            headers=bureau.entetes,
+            json={"starts_at": (debut + timedelta(days=1)).isoformat(), "notice": {}},
+        )
+
+    assert reponse.status_code == 502, reponse.text
+    assert reponse.json()["error"]["code"] == "notice_not_delivered"
+    avis = await client.get(f"{NL}/webinar-notice/{fiche['id_webinars']}", headers=bureau.entetes)
+    assert avis.json()["kind"] == "reschedule"
+
+
+async def test_la_date_annoncee_est_celle_que_les_inscrits_connaissent(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr")
+    idw = fiche["id_webinars"]
+    # Date changée sans annonce, comme lorsqu'elle est reprise de zoom.us.
+    await laisser_passer_le_temps(session)
+    webinaire_ = await session.get(Webinar, idw)
+    assert webinaire_ is not None
+    webinaire_.starts_at = debut + timedelta(days=1)
+    await session.flush()
+
+    pret = await preparation(
+        client,
+        bureau,
+        idw,
+        kind="reschedule",
+        starts_at=(debut + timedelta(days=2)).isoformat(),
+    )
+    assert f" {debut.day} " in pret["variables"]["ancienne_date"]
+
+    # En revenant à la date connue, on cite celle qui est sur la fiche.
+    retour = await preparation(client, bureau, idw, kind="reschedule", starts_at=debut.isoformat())
+    assert f" {(debut + timedelta(days=1)).day} " in retour["variables"]["ancienne_date"]

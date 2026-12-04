@@ -482,7 +482,20 @@ export class WebinarDetailDialog {
     try {
       await this.annuler(this.id(), { variables });
     } catch (erreur) {
-      this.cancelError.set(toApiError(erreur).message);
+      const motif = toApiError(erreur);
+      if (motif.code !== 'notice_not_delivered') {
+        this.cancelError.set(motif.message);
+        return;
+      }
+      // Le webinaire est annulé : la fiche se relit, et l'échec du message reste affiché.
+      const id = this.id();
+      this.cancelNotice.set(null);
+      this.confirming.set(null);
+      this.changed.emit();
+      const fiche = await this.api.get(id);
+      if (this.id() !== id) return;
+      this.webinar.set(fiche);
+      this.error.set(motif.message);
     } finally {
       this.busy.set(false);
     }

@@ -1,9 +1,9 @@
 @let pret = preparation();
-<div class="modal-back change-notice-back" (click)="closed.emit()">
+<div class="modal-back change-notice-back" (click)="dismiss()">
   <div
     class="modal small"
     appDialog
-    (dialogClosed)="closed.emit()"
+    (dialogClosed)="dismiss()"
     role="dialog"
     aria-modal="true"
     aria-label="Prévenir les inscrits"
@@ -11,7 +11,7 @@
   >
     <div class="modal-head">
       <h2>Prévenir les inscrits</h2>
-      <button class="btn btn-icon btn-ghost" type="button" aria-label="Fermer" (click)="closed.emit()">
+      <button class="btn btn-icon btn-ghost" type="button" aria-label="Fermer" [disabled]="busy()" (click)="dismiss()">
         <app-icon name="close" size="sm" />
       </button>
     </div>
@@ -84,7 +84,7 @@
     </div>
 
     <div class="modal-foot">
-      <button class="btn" type="button" (click)="closed.emit()">Ne rien changer</button>
+      <button class="btn" type="button" [disabled]="busy()" (click)="dismiss()">Ne rien changer</button>
       <button class="btn btn-primary" type="button" [disabled]="!canSend() || busy()" (click)="send()">
         @if (busy()) {
           <span class="spinner" aria-hidden="true"></span>

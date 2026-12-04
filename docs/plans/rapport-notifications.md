@@ -100,18 +100,19 @@ confirmation ou rappel non envoyé, données non reçues depuis deux jours.
 
 # WEB-13 — report et annulation annoncés
 
-Pour essayer sans rien envoyer : `NEWSLETTER_SIMULATION=true` dans `backend/.env` (les messages sont
-écrits en fichiers). **Sans cela, les inscrits reçoivent réellement le message.**
+Pour essayer sans rien envoyer : `NEWSLETTER_SIMULATION=true` dans `backend/.env`, puis **redémarrer
+l'API** (le réglage n'est lu qu'au démarrage ; les messages sont alors écrits en fichiers). **Sans cela, les inscrits reçoivent réellement le message.**
 
 | N° | Faire | Résultat attendu |
 |---|---|---|
-| 26 | Changer la date d'un webinaire validé qui a des inscrits | La fenêtre « Prévenir les inscrits » s'ouvre ; « Enregistrer et prévenir » enregistre et envoie |
+| 26 | Changer la date d'un webinaire validé, séance à venir, avec au moins un inscrit non désabonné | La fenêtre « Prévenir les inscrits » s'ouvre ; « Enregistrer et prévenir » enregistre et envoie |
 | 27 | Même geste, puis « Ne rien changer » | La date reste l'ancienne |
 | 28 | Annuler ce webinaire | La même fenêtre, avec le modèle d'annulation ; la fiche dit que le message est parti |
 | 29 | Archiver un webinaire à venir qui a des inscrits | Refusé : « annulez-le d'abord » |
 | 30 | Retirer le modèle d'annulation, puis annuler | La fenêtre le dit et n'enregistre rien |
 | 31 | Annuler avec un compte sans le droit `send_newsletters` | Refusé, rien ne change |
 | 32 | Reporter un webinaire sans inscrit | Enregistré directement, sans fenêtre |
+| 33 | Annuler avec un serveur de messagerie qui refuse | Le webinaire est annulé, un message dit combien d'inscrits n'ont rien reçu, et la fiche propose « Prévenir les inscrits » |
 
 ## Vérifications (NT4 et WEB-13)
 

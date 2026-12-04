@@ -3,13 +3,13 @@
 **Mise à jour du 04/12.** Tout ce qui est marqué ✅ est dans `main`, dont : PR 59 à 61 (Publications P5 à P7, Webinaires
 W1 à W4, Newsletters N0 à N3), **PR 62** (relevé quotidien et alerte des comptes, RES-1 et RES-3), **PR 63** (prévenir les
 inscrits, WEB-9 à WEB-11 ; durée toujours facultative), **PR 64** (onglet « Envois », WEB-12 et NL-8) et **PR 65**
-(CAL-3). La base de développement est à `0034`.
+(CAL-3). La base de développement est à `0036` ; les migrations `0037` et `0038` sont à appliquer.
 **Essais réels jugés réussis** : refus d'une publication, newsletters, webinaires, « prévenir les inscrits ». Le relevé
 quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter », un
 report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
 **Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D46 sont tranchées (04/12). **NT1 fait**
 et fusionné (PR 66, migration `0035`). À fusionner, dans cet ordre : **PR 67** (NT2 et NT3, migration `0036`), **PR 69**
-(NT4, migration `0037`), **PR 70** (WEB-13). Les points marqués « proposé » restent des propositions de conception.
+(NT4, migrations `0037` et `0038`), **PR 70** (WEB-13). Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -642,6 +642,8 @@ Règles de l'annonce obligatoire (WEB-13 ; D32, D43 à D46) :
   venir ; un changement de date ou d'heure à la minute près, ou une annulation ;
 - le message part tout de suite, avec le modèle en service ; sans compte d'envoi, sans modèle, ou sans le droit
   `send_newsletters`, **rien n'est enregistré** (le droit : choix fait en codant, à confirmer) ;
+- le message part après l'enregistrement ; s'il n'est pas accepté, le changement reste, la personne en est
+  avertie et la fiche propose de nouveau de prévenir (choix fait après relecture, à confirmer) ;
 - une date effacée alors que des inscrits attendent est refusée ; archiver aussi, tant que ce n'est pas annulé ;
 - un changement repris de zoom.us n'envoie rien : la fiche propose « Prévenir les inscrits » ;
 - un changement du seul lien d'accès n'impose pas d'annonce.
