@@ -939,7 +939,7 @@ async def test_apres_l_approbation_seule_une_personne_qui_publie_annule(
     assert ok.json()["status_code"] == "cancelled"
     # L'auteure est prévenue qu'on a annulé sa publication.
     notifications = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()
-    assert any(n["notification_type"] == "team_activity" for n in notifications["items"])
+    assert any(n["notification_type"] == "PUBLICATION_ANNULEE" for n in notifications["items"])
 
 
 async def test_annuler_les_cibles_une_a_une_annule_la_publication(
@@ -1038,21 +1038,43 @@ async def test_les_notifications_suivent_le_cycle(client: AsyncClient, equipe: E
         return [n["notification_type"] for n in corps["items"]]
 
     # La demande de validation va à Paul, pas à Marie, et son lien ouvre le nouvel écran.
-    assert "validation_request" in await types(equipe.h_paul)
+    assert "PUBLICATION_A_VALIDER" in await types(equipe.h_paul)
     chez_paul = (await client.get("/api/v1/notifications", headers=equipe.h_paul)).json()["items"]
     assert any(n["action_url"] == f"/publications/cycle/{pid}" for n in chez_paul)
-    assert "validation_request" not in await types(equipe.h_marie)
+    assert "PUBLICATION_A_VALIDER" not in await types(equipe.h_marie)
     # Léa et Zoé ne relisent pas : rien pour elles.
     assert await types(equipe.h_lea) == []
 
     await client.post(
         f"{BASE}/{pid}/request-changes", headers=equipe.h_paul, json={"comment": "Reprends."}
     )
-    assert "correction_suggested" in await types(equipe.h_marie)
+    assert "PUBLICATION_A_CORRIGER" in await types(equipe.h_marie)
 
     await client.post(f"{BASE}/{pid}/submit", headers=equipe.h_marie)
     await approuver(client, equipe, pid)
-    assert "publication_approved" in await types(equipe.h_marie)
+    assert "PUBLICATION_APPROUVEE" in await types(equipe.h_marie)
+
+
+async def test_une_legende_changee_apres_approbation_redemande_la_relecture(
+    client: AsyncClient, equipe: Equipe
+) -> None:
+    pub = await creer(client, equipe, reseaux=("facebook",))
+    pid = pub["id_publications"]
+    await approuver(client, equipe, pid)
+    cible_ = pub["targets"][0]["id_publication_targets"]
+
+    reponse = await client.patch(
+        f"{BASE}/{pid}/targets/{cible_}",
+        headers=equipe.h_marie,
+        json={"description": "Nouvelle légende"},
+    )
+
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["status_code"] == "pending_review"
+    chez_paul = (await client.get("/api/v1/notifications", headers=equipe.h_paul)).json()["items"]
+    demandes = [n for n in chez_paul if n["notification_type"] == "PUBLICATION_A_VALIDER"]
+    # La première demande est soldée, la nouvelle attend.
+    assert sorted(n["is_read"] for n in demandes) == [False, True]
 
 
 async def test_un_commentaire_ne_change_pas_le_statut(client: AsyncClient, equipe: Equipe) -> None:
@@ -1268,7 +1290,7 @@ async def test_un_refus_est_definitif_et_previent_l_auteure(
     assert modif.status_code == 409
     # L'auteure est prévenue, avec le motif.
     recues = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()["items"]
-    refus = [n for n in recues if n["notification_type"] == "publication_rejected"]
+    refus = [n for n in recues if n["notification_type"] == "PUBLICATION_REFUSEE"]
     assert refus and "Hors ligne éditoriale." in refus[0]["body"]
 
 
@@ -1368,4 +1390,3 @@ async def test_le_lien_exige_un_role_et_une_cible_unique(
         json={"type_code": "other", "id_publications": 999999},
     )
     assert inconnue.status_code == 422, inconnue.text
-

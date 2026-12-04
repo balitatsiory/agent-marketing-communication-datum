@@ -249,3 +249,5 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **4 décembre, réponses :** D30 (tables validées), D31 (tout le monde), D34 (lot envoyé : envois d'une personne), D36 (non lues). D32 (annonce obligatoire aux inscrits : forme à choisir), D33 et D35 à préciser.
 
 **4 décembre — NT1 fait** (branche `claude/notifications-nt1`, migration `0035`) : référentiels des notifications et `notifications/textes.py`. D32 : annonce obligatoire à l'écran et immédiate (WEB-13, à faire). D33 : l'auteur reçoit aussi les informations générales. D35 : une alerte par essai raté. Suite : NT2.
+
+**4 décembre — NT2 et NT3 faits** (branche `claude/notifications-nt2`, migration `0036`) : on émet par `notifications.service.emettre` et on solde par `solder` (jamais de texte stocké ; détails ajoutés par `details`, D37). Décisions D37 à D42 appliquées ou notées pour NT4 (D41 : toujours notifier). L'ancienne table reste sous `notifications_anciennes`. Suite : NT4.

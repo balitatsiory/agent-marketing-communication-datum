@@ -146,9 +146,10 @@ async def test_un_envoi_reussi_publie_le_compte_et_la_publication(
     # L'auteure est prévenue, avec le lien du nouvel écran.
     notifications = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()
     publiee = [
-        n for n in notifications["items"] if n["notification_type"] == "publication_published"
+        n for n in notifications["items"] if n["notification_type"] == "PUBLICATION_CONFIRMEE"
     ]
     assert publiee and publiee[0]["action_url"] == f"/publications/cycle/{pid}"
+    assert "est publiée sur Facebook" in publiee[0]["body"]
 
 
 async def test_rien_ne_part_avant_l_heure(
@@ -183,7 +184,7 @@ async def test_un_echec_net_se_relance_a_la_main_et_jamais_tout_seul(
     }
     # L'auteure est prévenue de l'échec, avec une action à mener.
     notifications = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()
-    echecs = [n for n in notifications["items"] if n["notification_type"] == "publication_failed"]
+    echecs = [n for n in notifications["items"] if n["notification_type"] == "PUBLICATION_ECHOUEE"]
     assert echecs and echecs[0]["requires_action"] is True
 
     # Un nouveau passage ne le renvoie pas.
@@ -199,6 +200,12 @@ async def test_un_echec_net_se_relance_a_la_main_et_jamais_tout_seul(
     final = await lire(client, equipe, pid)
     assert final["status_code"] == "published"
     assert evenements_cible(final, "facebook")[-4:] == ["failed", "retried", "sent", "published"]
+    # La relance solde l'alerte d'échec : elle n'attend plus personne.
+    suite = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()["items"]
+    assert [n["is_read"] for n in suite if n["notification_type"] == "PUBLICATION_ECHOUEE"] == [
+        True
+    ]
+    assert any(n["notification_type"] == "PUBLICATION_CONFIRMEE" for n in suite)
 
 
 async def test_un_resultat_inconnu_est_a_verifier_et_jamais_renvoye(
@@ -231,6 +238,12 @@ async def test_un_reseau_sans_connecteur_echoue_sans_rien_simuler(
     assert instagram["status_code"] == "failed"
     assert "pas pris en charge" in instagram["events"][-1]["error"]["message"]
     assert evenements(vue)[-1] == "partially_published"
+    # Un avis par compte (D17) : l'un confirmé, l'autre en échec, chacun avec son réseau.
+    recues = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()["items"]
+    par_type = {n["notification_type"]: n for n in recues}
+    assert par_type["PUBLICATION_CONFIRMEE"]["platform_code"] == "facebook"
+    assert par_type["PUBLICATION_ECHOUEE"]["platform_code"] == "instagram"
+    assert "pas pris en charge" in par_type["PUBLICATION_ECHOUEE"]["body"]
 
 
 async def test_un_envoi_interrompu_devient_a_verifier(
@@ -265,7 +278,7 @@ async def test_un_envoi_interrompu_devient_a_verifier(
     # L'auteure est prévenue une seule fois, avec la demande de vérifier la Page.
     async def echecs() -> list[dict[str, Any]]:
         corps = (await client.get("/api/v1/notifications", headers=equipe.h_marie)).json()
-        return [n for n in corps["items"] if n["notification_type"] == "publication_failed"]
+        return [n for n in corps["items"] if n["notification_type"] == "PUBLICATION_ECHOUEE"]
 
     prevenue = await echecs()
     assert len(prevenue) == 1
@@ -324,7 +337,7 @@ async def test_un_refus_met_le_compte_en_cause_seulement_si_ses_cles_le_sont(
     statut = await session.get(SocialAccountStatus, compte.id_social_account_statuses_current)
     assert statut is not None and statut.code == etat
     recues = (await client.get("/api/v1/notifications", headers=equipe.h_zoe)).json()["items"]
-    alertes = [n for n in recues if n["notification_type"] == "account_alert"]
+    alertes = [n for n in recues if n["notification_type"] == "COMPTE_A_RECONNECTER"]
     assert len(alertes) == (1 if etat == "to_reconnect" else 0)
 
 

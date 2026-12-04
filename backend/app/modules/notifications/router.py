@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import SessionDep
 from app.core.pagination import Page, PageParams, page_params
@@ -32,6 +32,8 @@ async def lister(
     ),
     unread_only: bool = Query(False, description="Uniquement les notifications non lues."),
     requires_action: bool = Query(False, description="Uniquement celles demandant une action."),
+    seen_only: bool = Query(False, description="Uniquement celles déjà affichées."),
+    archived: bool = Query(False, description="Les notifications archivées, et elles seules."),
 ) -> Page[NotificationRead]:
     items, total = await service.lister(
         session,
@@ -43,11 +45,15 @@ async def lister(
         platforms=platforms,
         unread_only=unread_only,
         requires_action=requires_action,
+        seen_only=seen_only,
+        archived=archived,
     )
     return Page[NotificationRead].build(items, total, params)
 
 
-@router.get("/stats", response_model=NotificationStatsRead, summary="Statistiques des notifications")
+@router.get(
+    "/stats", response_model=NotificationStatsRead, summary="Statistiques des notifications"
+)
 async def statistiques(
     session: SessionDep,
     utilisateur: CurrentUser,
@@ -94,14 +100,27 @@ async def marquer_non_lue(
     return await service.marquer_lue(session, id_notifications, utilisateur.id_users, lue=False)
 
 
-@router.delete(
-    "/{id_notifications}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Supprimer une notification",
+@router.post(
+    "/{id_notifications}/archive",
+    response_model=NotificationRead,
+    summary="Archiver une notification (rien n'est supprimé)",
 )
-async def supprimer(
+async def archiver(
     id_notifications: int,
     session: SessionDep,
     utilisateur: CurrentUser,
-) -> None:
-    await service.supprimer(session, id_notifications, utilisateur.id_users)
+) -> NotificationRead:
+    return await service.archiver(session, id_notifications, utilisateur.id_users)
+
+
+@router.post(
+    "/{id_notifications}/unarchive",
+    response_model=NotificationRead,
+    summary="Ressortir une notification archivée",
+)
+async def desarchiver(
+    id_notifications: int,
+    session: SessionDep,
+    utilisateur: CurrentUser,
+) -> NotificationRead:
+    return await service.archiver(session, id_notifications, utilisateur.id_users, archivee=False)

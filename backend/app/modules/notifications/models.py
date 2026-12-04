@@ -1,6 +1,7 @@
-"""Tables du module Notifications."""
+"""Tables du module Notifications (module 04)."""
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -12,66 +13,120 @@ from sqlalchemy import (
     Integer,
     SmallInteger,
     String,
-    Text,
     UniqueConstraint,
     func,
+    text,
     true,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.modules.notifications.constants import SOURCES_VALIDES, TYPES_NOTIFICATION_VALIDES
+
+
+class NotificationEvent(Base):
+    """Ce qui s'est passé, une fois, avec les valeurs qui remplissent la phrase du type."""
+
+    __tablename__ = "notification_events"
+    __table_args__ = (
+        Index("ix_notification_events_id_publications", "id_publications"),
+        Index("ix_notification_events_id_publication_targets", "id_publication_targets"),
+        Index("ix_notification_events_id_social_accounts", "id_social_accounts"),
+        {"comment": "Ce qui s'est passe, une fois."},
+    )
+
+    id_notification_events: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True
+    )
+    id_notification_event_types: Mapped[int] = mapped_column(
+        ForeignKey(
+            "notification_event_types.id_notification_event_types",
+            name="fk_notification_events_type",
+        )
+    )
+    id_users_actor: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id_users", name="fk_notification_events_actor"),
+        comment="Qui a agi. Vide : le systeme.",
+    )
+    id_webinars: Mapped[int | None] = mapped_column(
+        ForeignKey("webinars.id_webinars", name="fk_notification_events_webinar")
+    )
+    id_publications: Mapped[int | None] = mapped_column(
+        ForeignKey("publications.id_publications", name="fk_notification_events_publication")
+    )
+    id_publication_targets: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "publication_targets.id_publication_targets",
+            name="fk_notification_events_target",
+            ondelete="SET NULL",
+        )
+    )
+    id_social_accounts: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "social_accounts.id_social_accounts", name="fk_notification_events_social_account"
+        )
+    )
+    id_newsletter_sends: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "newsletter_sends.id_newsletter_sends",
+            name="fk_notification_events_newsletter_send",
+        )
+    )
+    payload_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        server_default=text("'{}'::jsonb"),
+        comment="Valeurs figees qui remplissent la phrase du type.",
+    )
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Notification(Base):
-    """Notification interne ou issue d'une plateforme destinée à un utilisateur."""
+    """Un destinataire d'un événement."""
 
     __tablename__ = "notifications"
     __table_args__ = (
-        CheckConstraint(
-            "source_scope IN ('" + "', '".join(SOURCES_VALIDES) + "')",
-            name="source_scope_valide",
-        ),
-        CheckConstraint(
-            "notification_type IN ('" + "', '".join(TYPES_NOTIFICATION_VALIDES) + "')",
-            name="notification_type_valide",
-        ),
-        Index("ix_notifications_recipient_created", "id_users_recipient", "created_at"),
-        Index("ix_notifications_recipient_unread", "id_users_recipient", "is_read"),
-        Index("ix_notifications_entity", "entity_type", "entity_id"),
-        {
-            "comment": (
-                "Notifications internes (validations, corrections, equipe) et "
-                "plateformes (echecs, publications, commentaires, comptes)."
-            )
-        },
+        UniqueConstraint("id_notification_events", "id_users", name="uq_notifications_event_user"),
+        Index("ix_notifications_user", "id_users", "created_at"),
+        {"comment": "Une ligne par destinataire et par evenement."},
     )
 
-    id_notifications: Mapped[int] = mapped_column(Integer, primary_key=True)
-    id_users_recipient: Mapped[int] = mapped_column(
-        ForeignKey("users.id_users", ondelete="CASCADE"),
-        nullable=False,
+    id_notifications: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    id_notification_events: Mapped[int] = mapped_column(
+        ForeignKey("notification_events.id_notification_events", name="fk_notifications_event")
     )
-    id_users_actor: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id_users", ondelete="SET NULL"),
-        nullable=True,
+    id_users: Mapped[int] = mapped_column(
+        ForeignKey("users.id_users", name="fk_notifications_user"), comment="Destinataire."
     )
-    notification_type: Mapped[str] = mapped_column(String(40), nullable=False)
-    source_scope: Mapped[str] = mapped_column(String(20), nullable=False)
-    platform_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    body: Mapped[str] = mapped_column(Text, nullable=False)
-    requires_action: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=func.false()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class NotificationView(Base):
+    """Suivi d'une notification par son destinataire. Pas de ligne : jamais affichée."""
+
+    __tablename__ = "notification_views"
+    __table_args__ = (
+        CheckConstraint("read_at IS NULL OR seen_at IS NOT NULL", name="read_implies_seen"),
+        UniqueConstraint("id_notifications", name="uq_notification_views_notification"),
+        {"comment": "Suivi par destinataire. Pas de ligne : jamais affichee."},
     )
-    action_label: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    action_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    entity_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=func.false())
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
+
+    id_notification_views: Mapped[int] = mapped_column(
+        Integer, Identity(always=False), primary_key=True
+    )
+    id_notifications: Mapped[int] = mapped_column(
+        ForeignKey("notifications.id_notifications", name="fk_notification_views_notification")
+    )
+    seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Premiere fois affichee dans la liste."
+    )
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Premiere fois ouverte."
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Rangee par la personne."
     )
 
 

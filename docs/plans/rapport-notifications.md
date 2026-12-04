@@ -1,0 +1,80 @@
+# Notifications — lots NT1 à NT3
+
+4 décembre. Migrations `0035` (référentiels) et `0036` (événements, destinataires, suivi).
+
+## Ce qui a été fait
+
+- Un événement est enregistré une fois ; chaque destinataire a son suivi : vu, lu, archivé. Le texte
+  n'est jamais stocké.
+- Publications et comptes réseaux émettent par `notifications.service.emettre` ; ce qui est traité est
+  marqué lu par `solder`.
+- Écran : « Critiques non lues » en tête, « Archiver » à la place de la suppression, filtres « Déjà
+  vues » et « Archivées », types lus dans la base.
+- Les anciennes lignes sont reprises sous le titre « Ancienne notification » ; l'ancienne table est
+  gardée sous `notifications_anciennes`.
+
+## Changements visibles
+
+- Le titre est le nom du type ; le nom de la publication est dans la phrase.
+- Une publication parue sur plusieurs comptes donne un avis par compte (D17).
+- Une légende changée après approbation prévient de nouveau les relecteurs.
+
+## Pour l'essayer
+
+Appliquer les migrations (dossier `backend`), puis redémarrer l'API :
+
+```powershell
+.\.venv\Scripts\alembic.exe upgrade head
+```
+
+Il faut deux comptes : **A** (auteur : `read_publications`, `create_publications`) et **R**
+(relecteur : `read_publications`, `review_publications`). Une demande de validation va à tous les
+relecteurs sauf l'auteur.
+
+| N° | Faire | Résultat attendu |
+|---|---|---|
+| 1 | Ouvrir `/notifications` après la migration | Les anciennes lignes s'appellent « Ancienne notification », avec le même état lu ou non lu |
+| 2 | A crée une publication et l'envoie à la validation | R reçoit « Publication à valider » : « « T » attend votre validation. Envoyée par A. », bouton « Voir et valider » ; le compteur du menu augmente ; A ne reçoit rien |
+| 3 | R demande une correction : « préciser l'heure » | La demande de R passe en lue toute seule ; A reçoit « Publication à corriger » avec le motif et « Demandé par R. » |
+| 4 | A corrige et renvoie | R reçoit une nouvelle demande, « Renvoyée par A. » ; l'ancienne reste lue |
+| 5 | R approuve, date future, envoi désactivé | A reçoit « Publication approuvée » : « Par R : elle est programmée. L'envoi vers les réseaux n'est pas activé… » |
+| 6 | A change la légende d'un compte de cette publication | La publication repart en relecture ; R reçoit une nouvelle demande |
+| 7 | Sur une autre publication en relecture, R refuse avec un motif | A reçoit « Publication refusée » avec le motif |
+| 8 | R annule une publication de A pas encore partie | A reçoit « Publication annulée » : « annulée par R », puis le motif |
+| 9 | Archiver une notification | Elle quitte la liste ; elle est sous « Archivées » ; « Désarchiver » la ramène |
+| 10 | « Tout marquer comme lu » | Le compteur du menu tombe à zéro ; rien ne disparaît |
+| 11 | Chercher un mot du motif | Seules les notifications qui le contiennent restent |
+| 12 | Se connecter avec un autre compte | Ni lecture ni archivage de A ne s'y voient : chacun a son suivi |
+
+### Alerte de compte (appelle réellement Meta)
+
+| N° | Faire | Résultat attendu |
+|---|---|---|
+| 13 | « Vérifier » un compte Facebook dont le jeton ne fonctionne plus | Tout le monde reçoit « Compte à reconnecter », dans « Critiques non lues », bouton « Voir le compte » |
+| 14 | Reconnecter ce compte | L'alerte passe en lue chez tout le monde |
+
+### Échec d'envoi (facultatif)
+
+**Attention :** avec `PUBLICATION_SENDING_ENABLED=true`, toute publication Facebook programmée et
+arrivée à échéance part **pour de vrai**. Vérifier qu'aucune n'attend, et remettre `false` après.
+
+| N° | Faire | Résultat attendu |
+|---|---|---|
+| 15 | Programmer à quelques minutes une publication visant **Instagram seul**, l'approuver, attendre | A reçoit « Publication échouée » : « n'a pas été publiée sur Instagram : L'envoi automatique n'est pas pris en charge… » |
+| 16 | Relancer le compte en échec | L'alerte passe en lue ; un nouvel échec arrive au passage suivant |
+
+Instagram n'a pas de connecteur : rien n'est envoyé au réseau.
+
+## Vérifications
+
+- Suite complète du serveur : 650 réussis, 1 échec déjà connu (`test_config`, stockage `r2`).
+- Écran : compilation réussie, 17 essais réussis.
+- Migration : montée, retour et remontée sur une copie de la base de développement.
+- Écran essayé sur une base jetable : liste, archivage, vue « Archivées », largeur réduite.
+- **Non essayé** : envoi réel vers un réseau ; vrai Meta ; scénarios 6 et 11 à l'écran (le premier est
+  vérifié par les essais du serveur).
+
+## Limites
+
+- Les 17 types de NT4 sont inactifs : webinaires, newsletters, génération, droits n'émettent rien.
+- Le retour arrière de `0036` perd les notifications créées depuis la montée.

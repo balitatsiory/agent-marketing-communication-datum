@@ -46,6 +46,13 @@ if not config.get_main_option("sqlalchemy.url", None):
 
 target_metadata = Base.metadata
 
+# Gardée après la reprise des notifications (migration 0036) : aucun modèle ne la décrit.
+TABLES_SANS_MODELE = {"notifications_anciennes"}
+
+
+def inclure(objet: object, nom: str | None, genre: str, reflete: bool, compare: object) -> bool:
+    return not (genre == "table" and reflete and nom in TABLES_SANS_MODELE)
+
 
 def run_migrations_offline() -> None:
     """Produit le SQL sans se connecter, pour relecture."""
@@ -67,6 +74,7 @@ def do_run_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        include_object=inclure,
     )
     with context.begin_transaction():
         context.run_migrations()

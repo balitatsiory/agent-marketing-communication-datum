@@ -43,6 +43,20 @@ def texte(modele: str, valeurs: Mapping[str, object]) -> str:
     return modele.format_map({nom: valeurs[nom] for nom in variables(modele)})
 
 
+def corps(modele: str, valeurs: Mapping[str, object]) -> str:
+    """La phrase, suivie des détails que l'émetteur ajoute (`details`, D37).
+
+    Raises:
+        ValeursManquantesError: une variable du modèle n'a pas de valeur.
+    """
+    phrase = texte(modele, valeurs)
+    details = str(valeurs.get("details") or "").strip()
+    if not details:
+        return phrase
+    ponctuation = "" if phrase.endswith((".", "!", "?")) else "."
+    return f"{phrase}{ponctuation} {details}"
+
+
 def adresse(route: str | None, valeurs: Mapping[str, object]) -> str | None:
     """L'écran à ouvrir, ou `None` : pas d'adresse, ou l'objet visé n'est plus connu."""
     if route is None or _absentes(route, valeurs):
