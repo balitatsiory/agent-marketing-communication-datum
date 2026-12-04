@@ -12,7 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import encrypt_token
-from app.modules.notifications.models import Notification
+from app.modules.notifications import service as notifications
+from app.modules.notifications.models import Notification, NotificationEvent
+from app.modules.notifications.schemas import NotificationRead
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts import collecte, etats, service, stats_collector
 from app.modules.social_accounts.models import (
@@ -176,22 +178,26 @@ async def _passages(session: AsyncSession, id_compte: int) -> list[SocialAccount
     )
 
 
-async def _alertes(session: AsyncSession, id_compte: int) -> list[Notification]:
-    return list(
-        (
-            await session.execute(
-                select(Notification)
-                .where(
-                    Notification.notification_type == "account_alert",
-                    Notification.entity_id == id_compte,
-                )
-                .order_by(Notification.id_notifications)
-                .execution_options(populate_existing=True)
+async def _alertes(session: AsyncSession, id_compte: int) -> list[NotificationRead]:
+    """Les alertes de ce compte, chez chacun de leurs destinataires, dans l'ordre d'émission."""
+    destinataires = (
+        await session.execute(
+            select(Notification.id_users)
+            .join(
+                NotificationEvent,
+                NotificationEvent.id_notification_events == Notification.id_notification_events,
             )
+            .where(NotificationEvent.id_social_accounts == id_compte)
+            .distinct()
         )
-        .scalars()
-        .all()
-    )
+    ).scalars()
+    fiches = [
+        lue.fiche
+        for id_users in destinataires.all()
+        for lue in await notifications._lire(session, id_users)
+        if lue.fiche.entity_type == "social_account" and lue.fiche.entity_id == id_compte
+    ]
+    return sorted(fiches, key=lambda f: f.id_notifications)
 
 
 async def _passer(session: AsyncSession, quand: datetime | None = None) -> int:
@@ -312,7 +318,8 @@ async def test_un_jeton_expire_arrete_les_releves_et_previent_tout_le_monde_une_
     assert gestion.suspendu.id_users not in destinataires
     assert len(alertes) == len(destinataires)
     premiere = alertes[0]
-    assert premiere.title.startswith("Compte à reconnecter — facebook EXP-FB")
+    assert premiere.notification_type == "COMPTE_A_RECONNECTER"
+    assert premiere.body.startswith("Le compte facebook EXP-FB (")
     assert premiere.requires_action and premiere.action_url == f"/reseaux/{page}"
     assert premiere.platform_code == "facebook"
 
@@ -348,7 +355,7 @@ async def test_une_verification_reussie_solde_les_alertes(
     meta.verification = ResultatVerification(valide=False, cause_code="permission_missing")
     await client.post(f"{BASE}/{page}/verify", headers=gestion.h)
     assert await _etat(session, page) == "authorization_incomplete"
-    assert (await _alertes(session, page))[0].title.startswith("Autorisation incomplète")
+    assert (await _alertes(session, page))[0].notification_type == "AUTORISATION_INCOMPLETE"
 
     meta.verification = ResultatVerification(valide=True)
     await client.post(f"{BASE}/{page}/verify", headers=gestion.h)

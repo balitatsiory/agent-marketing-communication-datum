@@ -7,17 +7,15 @@ import { Page, PageQuery } from './page';
 
 export type NotificationSourceScope = 'internal' | 'platform';
 
-export type NotificationTypeCode =
-  | 'validation_request'
-  | 'correction_suggested'
-  | 'publication_approved'
-  | 'publication_rejected'
-  | 'publication_published'
-  | 'publication_failed'
-  | 'message_reply'
-  | 'account_alert'
-  | 'webinar_reminder'
-  | 'team_activity';
+/** Code d'un type de `notification_event_types` : la liste vient de la base. */
+export type NotificationTypeCode = string;
+
+export type NotificationPriority = 'critical' | 'to_process' | 'info';
+
+export interface NotificationTypeDto {
+  readonly code: NotificationTypeCode;
+  readonly label: string;
+}
 
 export interface NotificationDto {
   readonly id_notifications: number;
@@ -27,6 +25,7 @@ export interface NotificationDto {
   readonly actor_initials: string | null;
   readonly notification_type: NotificationTypeCode;
   readonly notification_type_label: string;
+  readonly priority: NotificationPriority;
   readonly source_scope: NotificationSourceScope;
   readonly platform_code: string | null;
   readonly title: string;
@@ -36,7 +35,9 @@ export interface NotificationDto {
   readonly action_url: string | null;
   readonly entity_type: string | null;
   readonly entity_id: number | null;
+  readonly is_seen: boolean;
   readonly is_read: boolean;
+  readonly is_archived: boolean;
   readonly read_at: string | null;
   readonly created_at: string;
 }
@@ -47,6 +48,8 @@ export interface NotificationStatsDto {
   readonly action_required: number;
   readonly internal_count: number;
   readonly platform_count: number;
+  readonly archived: number;
+  readonly types: readonly NotificationTypeDto[];
   readonly by_type: Readonly<Record<string, number>>;
   readonly by_platform: Readonly<Record<string, number>>;
   readonly pending_actions: readonly NotificationDto[];
@@ -59,6 +62,8 @@ export interface NotificationQuery extends PageQuery {
   readonly platforms?: readonly string[];
   readonly unread_only?: boolean;
   readonly requires_action?: boolean;
+  readonly seen_only?: boolean;
+  readonly archived?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +79,8 @@ export class NotificationsApi {
     if (query.source) params = params.set('source', query.source);
     if (query.unread_only) params = params.set('unread_only', 'true');
     if (query.requires_action) params = params.set('requires_action', 'true');
+    if (query.seen_only) params = params.set('seen_only', 'true');
+    if (query.archived) params = params.set('archived', 'true');
     for (const t of query.types ?? []) {
       params = params.append('type', t);
     }
@@ -99,7 +106,12 @@ export class NotificationsApi {
     return firstValueFrom(this.http.post<{ updated: number }>(`${this.base}/read-all`, {}));
   }
 
-  delete(id: number): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}`));
+  /** Range sans supprimer : une notification n'est jamais effacée. */
+  archive(id: number): Promise<NotificationDto> {
+    return firstValueFrom(this.http.post<NotificationDto>(`${this.base}/${id}/archive`, {}));
+  }
+
+  unarchive(id: number): Promise<NotificationDto> {
+    return firstValueFrom(this.http.post<NotificationDto>(`${this.base}/${id}/unarchive`, {}));
   }
 }

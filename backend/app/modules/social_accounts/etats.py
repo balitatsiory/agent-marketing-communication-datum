@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.modules.notifications import service as notification_service
-from app.modules.notifications.constants import SOURCE_PLATFORM, TYPE_ACCOUNT_ALERT
+from app.modules.notifications.constants import AUTORISATION_INCOMPLETE, COMPTE_A_RECONNECTER
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts.constants import (
     STATUT_A_RECONNECTER,
@@ -28,12 +28,10 @@ from app.modules.social_accounts.models import (
 )
 from app.modules.users.models import User
 
-ENTITE_COMPTE = "social_account"
-
-# États qui demandent qu'une personne agisse, et le début du titre de l'alerte.
+# États qui demandent qu'une personne agisse, et le type de l'alerte.
 _ALERTES = {
-    STATUT_A_RECONNECTER: "Compte à reconnecter",
-    STATUT_AUTORISATION_INCOMPLETE: "Autorisation incomplète",
+    STATUT_A_RECONNECTER: COMPTE_A_RECONNECTER,
+    STATUT_AUTORISATION_INCOMPLETE: AUTORISATION_INCOMPLETE,
 }
 # Codes des connecteurs qui ne sont pas des codes de notre table.
 _EQUIVALENTS = {"token_revoked": "authorization_removed"}
@@ -110,11 +108,8 @@ async def remettre_en_service(
 
 async def solder_les_alertes(session: AsyncSession, id_social_accounts: int) -> None:
     """Marque lues, chez chacun, les alertes de ce compte : il n'y a plus rien à faire."""
-    await notification_service.marquer_lues_pour_tous(
-        session,
-        notification_type=TYPE_ACCOUNT_ALERT,
-        entity_type=ENTITE_COMPTE,
-        entity_id=id_social_accounts,
+    await notification_service.solder(
+        session, _ALERTES.values(), id_social_accounts=id_social_accounts
     )
 
 
@@ -122,38 +117,26 @@ async def _prevenir_l_equipe(
     session: AsyncSession,
     compte: SocialAccount,
     cause: SocialAccountErrorCause,
-    debut_du_titre: str,
+    code: str,
 ) -> None:
     plateforme = await session.get(SocialPlatform, compte.id_social_platforms)
-    texte = cause.recommended_action
+    conseil = cause.recommended_action
     if compte.credential_mode == "inherited" and compte.id_social_accounts_parent:
         parent = await session.get(SocialAccount, compte.id_social_accounts_parent)
         if parent is not None:
-            texte += (
+            conseil += (
                 f" Ce compte emprunte les clés de « {parent.account_display_name} » : "
                 "c'est ce compte-là qu'il faut reconnecter."
             )
     # Une alerte encore non lue sur ce compte est dépassée par celle-ci.
     await solder_les_alertes(session, compte.id_social_accounts)
-    destinataires = (
-        await session.execute(
-            select(User.id_users).where(User.deleted_at.is_(None), User.is_active.is_(True))
-        )
-    ).scalars()
-    nom = compte.account_display_name
     reseau = plateforme.label if plateforme else "réseau social"
-    for destinataire in destinataires.all():
-        await notification_service.creer(
-            session,
-            id_users_recipient=destinataire,
-            notification_type=TYPE_ACCOUNT_ALERT,
-            source_scope=SOURCE_PLATFORM,
-            platform_code=plateforme.code if plateforme else None,
-            title=f"{debut_du_titre} — {nom} ({reseau})"[:200],
-            body=texte,
-            requires_action=True,
-            action_label="Voir le compte",
-            action_url=f"/reseaux/{compte.id_social_accounts}",
-            entity_type=ENTITE_COMPTE,
-            entity_id=compte.id_social_accounts,
-        )
+    await notification_service.emettre(
+        session,
+        code,
+        valeurs={
+            "account_name": f"{compte.account_display_name} ({reseau})",
+            "advice": conseil,
+        },
+        id_social_accounts=compte.id_social_accounts,
+    )

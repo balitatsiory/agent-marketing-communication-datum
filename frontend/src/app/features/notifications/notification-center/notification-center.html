@@ -76,7 +76,7 @@
     >
       <span class="label">Demandent une action</span>
       <span class="v num is-warn">{{ stats()?.action_required ?? 0 }}</span>
-      <span class="d">validations & corrections</span>
+      <span class="d">non lues à traiter</span>
     </button>
 
     <div class="stat stat-split">
@@ -143,7 +143,7 @@
 
       <div class="fgroup">
         <div class="label">Types de notification</div>
-        @for (opt of typeOptions; track opt.code) {
+        @for (opt of typeOptions(); track opt.code) {
           <label class="fopt" [class.is-empty]="typeCount(opt.code) === 0">
             <input
               type="checkbox"
@@ -195,6 +195,15 @@
           <span>Demandent une action</span>
           <span class="n">{{ stats()?.action_required ?? 0 }}</span>
         </label>
+        <label class="fopt">
+          <input type="checkbox" [checked]="seenOnly()" (change)="toggleSeenOnly()" />
+          <span>Déjà vues</span>
+        </label>
+        <label class="fopt">
+          <input type="checkbox" [checked]="archivedView()" (change)="toggleArchivedView()" />
+          <span>Archivées</span>
+          <span class="n">{{ stats()?.archived ?? 0 }}</span>
+        </label>
       </div>
 
       @if (hasActiveFilters()) {
@@ -242,7 +251,7 @@
           [class.is-on]="actionOnly()"
           (click)="applyQuickChip('action')"
         >
-          À valider <span class="n">{{ stats()?.action_required ?? 0 }}</span>
+          À traiter <span class="n">{{ stats()?.action_required ?? 0 }}</span>
         </button>
         <button
           class="chip"
@@ -259,6 +268,14 @@
           (click)="applyQuickChip('platform')"
         >
           Plateformes <span class="n">{{ stats()?.platform_count ?? 0 }}</span>
+        </button>
+        <button
+          class="chip"
+          type="button"
+          [class.is-on]="archivedView()"
+          (click)="toggleArchivedView()"
+        >
+          Archivées <span class="n">{{ stats()?.archived ?? 0 }}</span>
         </button>
       </div>
 
@@ -319,7 +336,6 @@
                     >
                       {{ item.source_scope === 'internal' ? 'Interne' : (item.platform_code ?? 'Plateforme') }}
                     </span>
-                    <span class="n-type">{{ item.notification_type_label }}</span>
                     @if (item.actor_name) {
                       <span class="n-actor">· {{ item.actor_name }}</span>
                     }
@@ -348,6 +364,13 @@
                       (click)="toggleRead(item, $event)"
                     >
                       <app-icon name="check" size="sm" />
+                    </button>
+                    <button
+                      class="btn btn-sm btn-ghost"
+                      type="button"
+                      (click)="toggleArchive(item, $event)"
+                    >
+                      {{ item.is_archived ? 'Désarchiver' : 'Archiver' }}
                     </button>
                   </div>
                 </div>

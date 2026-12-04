@@ -22,12 +22,12 @@ from app.core.pagination import Page, PageParams
 from app.modules.media.models import Media
 from app.modules.notifications import service as notification_service
 from app.modules.notifications.constants import (
-    SOURCE_INTERNAL,
-    TYPE_CORRECTION_SUGGESTED,
-    TYPE_PUBLICATION_APPROVED,
-    TYPE_PUBLICATION_REJECTED,
-    TYPE_TEAM_ACTIVITY,
-    TYPE_VALIDATION_REQUEST,
+    PUBLICATION_A_CORRIGER,
+    PUBLICATION_A_VALIDER,
+    PUBLICATION_ANNULEE,
+    PUBLICATION_APPROUVEE,
+    PUBLICATION_ECHOUEE,
+    PUBLICATION_REFUSEE,
 )
 from app.modules.platforms.models import SocialPlatform
 from app.modules.publications.constants import (
@@ -45,7 +45,6 @@ from app.modules.publications.cycle_constants import (
     CIB_SCHEDULED,
     CIBLES_ANNULABLES,
     CIBLES_EN_VIE_EXCLUES,
-    ENTITE_NOTIFICATION,
     EV_CIB_CANCELLED,
     EV_CIB_CREATED,
     EV_CIB_DESCRIPTION_EDITED,
@@ -113,7 +112,7 @@ from app.modules.referentials.models import Format
 from app.modules.social_accounts.constants import STATUT_DEBRANCHE
 from app.modules.social_accounts.models import SocialAccount, SocialAccountStatus
 from app.modules.users.deps import codes_de
-from app.modules.users.models import Permission, User, UserPermission
+from app.modules.users.models import User
 from app.modules.webinars import service as webinars_service
 from app.modules.webinars.schemas import PublicationLinkCreate
 
@@ -520,90 +519,40 @@ async def _exiger_soumettable(ctx: _Contexte) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def _ids_avec_droit(session: AsyncSession, code_droit: str) -> set[int]:
-    return set(
-        (
-            await session.execute(
-                select(UserPermission.id_users)
-                .join(Permission, Permission.id_permissions == UserPermission.id_permissions)
-                .where(Permission.code == code_droit, UserPermission.deleted_at.is_(None))
-            )
-        )
-        .scalars()
-        .all()
-    )
-
-
-async def _relecteurs(ctx: _Contexte) -> list[int]:
-    """Qui reçoit la demande de validation : l'équipe qui relit, sauf l'auteur."""
-    relecteurs = await _ids_avec_droit(ctx.session, DROIT_RELIRE)
-    autres = (
-        (
-            await ctx.session.execute(
-                select(User.id_users).where(
-                    User.id_users.in_(relecteurs),
-                    User.id_users != ctx.pub.id_users_created_by,
-                    User.deleted_at.is_(None),
-                    User.is_active.is_(True),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    if autres:
-        return list(autres)
-    # Équipe d'une personne : l'auteur relit lui-même s'il en a le droit.
-    if ctx.pub.id_users_created_by in relecteurs and ctx.est_auteur and ctx.peut_approuver:
-        return [ctx.pub.id_users_created_by]
-    return []
-
-
 async def _notifier(
-    ctx: _Contexte,
-    destinataire: int,
-    type_: str,
-    titre: str,
-    texte: str,
-    *,
-    action: str | None = None,
-    requiert_action: bool = False,
+    ctx: _Contexte, code: str, *, details: str | None = None, **valeurs: str
 ) -> None:
-    await notification_service.creer(
+    """Événement sur cette publication, au nom de la personne qui agit.
+
+    Les destinataires viennent du type : relecteurs ou auteur.
+    """
+    await notification_service.emettre(
         ctx.session,
-        id_users_recipient=destinataire,
-        id_users_actor=ctx.utilisateur.id_users,
-        notification_type=type_,
-        source_scope=SOURCE_INTERNAL,
-        platform_code=None,
-        title=titre,
-        body=texte,
-        requires_action=requiert_action,
-        action_label=action,
-        action_url=f"/publications/cycle/{ctx.pub.id_publications}",
-        entity_type=ENTITE_NOTIFICATION,
-        entity_id=ctx.pub.id_publications,
+        code,
+        valeurs={
+            "title": ctx.pub.title,
+            "actor_name": ctx.utilisateur.nom_affiche,
+            "details": details,
+            **valeurs,
+        },
+        acteur=ctx.utilisateur.id_users,
+        auteur=ctx.pub.id_users_created_by,
+        id_publications=ctx.pub.id_publications,
     )
+
+
+async def _solder(ctx: _Contexte, *codes: str) -> None:
+    """La notification suit l'objet : ce qui est traité n'attend plus personne."""
+    await notification_service.solder(ctx.session, codes, id_publications=ctx.pub.id_publications)
 
 
 async def _demander_validation(ctx: _Contexte, *, premiere_fois: bool) -> None:
-    await notification_service.marquer_lues_par_entite(
-        ctx.session,
-        id_users_recipient=ctx.pub.id_users_created_by,
-        entity_type=ENTITE_NOTIFICATION,
-        entity_id=ctx.pub.id_publications,
+    # La demande précédente et ce que l'auteur avait à faire sont dépassés.
+    await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_A_CORRIGER, PUBLICATION_ECHOUEE)
+    verbe = "Envoyée" if premiere_fois else "Renvoyée"
+    await _notifier(
+        ctx, PUBLICATION_A_VALIDER, details=f"{verbe} par {ctx.utilisateur.nom_affiche}."
     )
-    verbe = "a envoyé à la validation" if premiere_fois else "a renvoyé pour validation"
-    for destinataire in await _relecteurs(ctx):
-        await _notifier(
-            ctx,
-            destinataire,
-            TYPE_VALIDATION_REQUEST,
-            f"Validation demandée — « {ctx.pub.title} »",
-            f"{ctx.utilisateur.nom_affiche} {verbe} cette publication.",
-            action="Voir et valider",
-            requiert_action=True,
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -942,20 +891,12 @@ async def demander_correction(
     _ecrire_publication(
         ctx, EV_PUB_CORRECTION_REQUESTED, PUB_NEEDS_CORRECTION, commentaire=commentaire
     )
-    await notification_service.marquer_lues_par_entite(
-        session,
-        id_users_recipient=utilisateur.id_users,
-        entity_type=ENTITE_NOTIFICATION,
-        entity_id=ctx.pub.id_publications,
-    )
+    await _solder(ctx, PUBLICATION_A_VALIDER)
     await _notifier(
         ctx,
-        ctx.pub.id_users_created_by,
-        TYPE_CORRECTION_SUGGESTED,
-        f"Correction suggérée — « {ctx.pub.title} »",
-        f"{utilisateur.nom_affiche} : « {commentaire} »",
-        action="Voir et corriger",
-        requiert_action=True,
+        PUBLICATION_A_CORRIGER,
+        reason=(commentaire or "").strip() or "sans motif précisé",
+        details=f"Demandé par {utilisateur.nom_affiche}.",
     )
     await session.commit()
     return await lire(session, id_publications, utilisateur)
@@ -979,20 +920,13 @@ async def refuser(
     for cible in ctx.cibles_en_vie:
         _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, CIB_CANCELLED, commentaire=motif)
     _ecrire_publication(ctx, EV_PUB_REJECTED, PUB_REJECTED, commentaire=motif)
-    await notification_service.marquer_lues_par_entite(
-        session,
-        id_users_recipient=utilisateur.id_users,
-        entity_type=ENTITE_NOTIFICATION,
-        entity_id=ctx.pub.id_publications,
-    )
+    await _solder(ctx, PUBLICATION_A_VALIDER)
     if ctx.pub.id_users_created_by != utilisateur.id_users:
         await _notifier(
             ctx,
-            ctx.pub.id_users_created_by,
-            TYPE_PUBLICATION_REJECTED,
-            f"Publication refusée — « {ctx.pub.title} »",
-            f"{utilisateur.nom_affiche} : « {motif} »",
-            action="Voir la publication",
+            PUBLICATION_REFUSEE,
+            reason=(motif or "").strip() or "sans motif précisé",
+            details=f"Refusée par {utilisateur.nom_affiche}.",
         )
     await session.commit()
     return await lire(session, id_publications, utilisateur)
@@ -1052,25 +986,14 @@ async def approuver(
     ):
         _programmer_cibles(ctx, vivantes)
         _ecrire_publication(ctx, EV_PUB_SCHEDULED, PUB_SCHEDULED)
-    await notification_service.marquer_lues_par_entite(
-        session,
-        id_users_recipient=utilisateur.id_users,
-        entity_type=ENTITE_NOTIFICATION,
-        entity_id=ctx.pub.id_publications,
-    )
+    await _solder(ctx, PUBLICATION_A_VALIDER)
     if ctx.pub.id_users_created_by != utilisateur.id_users:
         programmee = ctx.statut == PUB_SCHEDULED
         suite = " : elle est programmée." if programmee else " : il reste à la programmer."
         if programmee and not get_settings().PUBLICATION_SENDING_ENABLED:
             # Jamais laisser croire qu'elle partira : l'envoi est coupé sur ce serveur.
             suite += " L'envoi vers les réseaux n'est pas activé : elle ne partira pas toute seule."
-        await _notifier(
-            ctx,
-            ctx.pub.id_users_created_by,
-            TYPE_PUBLICATION_APPROVED,
-            f"Publication approuvée — « {ctx.pub.title} »",
-            f"{utilisateur.nom_affiche} a approuvé votre publication{suite}",
-        )
+        await _notifier(ctx, PUBLICATION_APPROUVEE, details=f"Par {utilisateur.nom_affiche}{suite}")
     await session.commit()
     return await lire(session, id_publications, utilisateur)
 
@@ -1206,6 +1129,7 @@ async def modifier_cible(
         if renvoi_en_relecture:
             _ecrire_publication(ctx, EV_PUB_CONTENT_MODIFIED, PUB_PENDING_REVIEW)
             _unscheduled(ctx)
+            await _demander_validation(ctx, premiere_fois=False)
 
     # ---- publiée, partiellement publiée, en échec ----
     elif statut in (PUB_PUBLISHED, PUB_PARTIALLY_PUBLISHED, PUB_FAILED):
@@ -1313,13 +1237,12 @@ async def annuler(
         if ctx.statut_cible(cible) in CIBLES_ANNULABLES:
             _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, "cancelled", commentaire=commentaire)
     _ecrire_publication(ctx, EV_PUB_CANCELLED, PUB_CANCELLED, commentaire=commentaire)
+    await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_A_CORRIGER, PUBLICATION_ECHOUEE)
     if not ctx.est_auteur:
         await _notifier(
             ctx,
-            ctx.pub.id_users_created_by,
-            TYPE_TEAM_ACTIVITY,
-            f"Publication annulée — « {ctx.pub.title} »",
-            f"{utilisateur.nom_affiche} a annulé cette publication avant son envoi."
+            PUBLICATION_ANNULEE,
+            details="Annulée avant son envoi."
             + (f" Motif : « {commentaire} »" if commentaire else ""),
         )
     await session.commit()
@@ -1348,6 +1271,7 @@ async def annuler_cible(
     _ecrire_cible(ctx, cible, EV_CIB_CANCELLED, "cancelled", commentaire=commentaire)
     if not ctx.cibles_en_vie:
         _ecrire_publication(ctx, EV_PUB_CANCELLED, PUB_CANCELLED, commentaire=commentaire)
+        await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_A_CORRIGER)
     elif ctx.statut == PUB_SCHEDULED:
         recalculer_statut(ctx, personne=True)
     await session.commit()
@@ -1374,6 +1298,9 @@ async def relancer_cible(
     cible.current_scheduled_at_denormalized = quand
     _ecrire_cible(ctx, cible, EV_CIB_RETRIED, CIB_SCHEDULED, scheduled_at=quand)
     _ecrire_publication(ctx, EV_PUB_RETRIED, PUB_PUBLISHING)
+    await notification_service.solder(
+        session, [PUBLICATION_ECHOUEE], id_publication_targets=id_publication_targets
+    )
     await session.commit()
     return await lire(session, id_publications, utilisateur)
 

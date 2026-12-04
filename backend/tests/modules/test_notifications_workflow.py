@@ -83,13 +83,13 @@ async def test_cycle_validation_et_notifications(
     assert stats_b["action_required"] == 1
     assert stats_b["internal_count"] == 1
     assert stats_b["platform_count"] == 0
-    assert stats_b["by_type"]["validation_request"] == 1
+    assert stats_b["by_type"]["PUBLICATION_A_VALIDER"] == 1
     assert stats_b["by_platform"]["internal"] == 1
 
     res_list_b = await client.get(
         "/api/v1/notifications",
         headers=headers_b,
-        params={"source": "internal", "type": "validation_request"},
+        params={"source": "internal", "type": "PUBLICATION_A_VALIDER"},
     )
     assert res_list_b.status_code == 200
     items_b = res_list_b.json()["items"]
@@ -127,7 +127,7 @@ async def test_cycle_validation_et_notifications(
     assert res_list_a.status_code == 200
     items_a = res_list_a.json()["items"]
     assert len(items_a) == 1
-    assert items_a[0]["notification_type"] == "correction_suggested"
+    assert items_a[0]["notification_type"] == "PUBLICATION_A_CORRIGER"
     assert items_a[0]["action_url"] == fiche
     assert "GMT" in items_a[0]["body"]
 
@@ -166,11 +166,11 @@ async def test_cycle_validation_et_notifications(
     stats_a_final = (await client.get("/api/v1/notifications/stats", headers=headers_a)).json()
     assert stats_a_final["total"] == 2
     assert stats_a_final["internal_count"] == 2
-    assert stats_a_final["by_type"]["publication_approved"] == 1
-    assert "publication_published" not in stats_a_final["by_type"]
+    assert stats_a_final["by_type"]["PUBLICATION_APPROUVEE"] == 1
+    assert "PUBLICATION_CONFIRMEE" not in stats_a_final["by_type"]
     notifications_a = (await client.get("/api/v1/notifications", headers=headers_a)).json()
     approbation = next(
-        n for n in notifications_a["items"] if n["notification_type"] == "publication_approved"
+        n for n in notifications_a["items"] if n["notification_type"] == "PUBLICATION_APPROUVEE"
     )
     assert "n'est pas activé" in approbation["body"]
 

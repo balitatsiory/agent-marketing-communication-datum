@@ -15,6 +15,7 @@ class NotificationRead(BaseModel):
     actor_initials: str | None = None
     notification_type: str
     notification_type_label: str
+    priority: str
     source_scope: str
     platform_code: str | None
     title: str
@@ -24,9 +25,16 @@ class NotificationRead(BaseModel):
     action_url: str | None
     entity_type: str | None
     entity_id: int | None
+    is_seen: bool
     is_read: bool
+    is_archived: bool
     read_at: datetime | None
     created_at: datetime
+
+
+class NotificationTypeRead(BaseModel):
+    code: str
+    label: str
 
 
 class NotificationStatsRead(BaseModel):
@@ -35,8 +43,10 @@ class NotificationStatsRead(BaseModel):
     action_required: int
     internal_count: int
     platform_count: int
+    archived: int
     by_type: dict[str, int]
     by_platform: dict[str, int]
+    types: list[NotificationTypeRead]
     pending_actions: list[NotificationRead]
 
 

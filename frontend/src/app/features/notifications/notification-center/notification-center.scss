@@ -354,6 +354,20 @@
   gap: 6px;
 }
 
+/* Colonne étroite : l'heure et les boutons passent sous le texte. */
+@media (max-width: 1100px) {
+  .n-row {
+    flex-wrap: wrap;
+  }
+  .n-side {
+    flex-basis: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding-left: 46px;
+  }
+}
+
 .n-foot {
   display: flex;
   align-items: center;

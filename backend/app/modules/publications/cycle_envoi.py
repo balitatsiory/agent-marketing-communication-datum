@@ -8,8 +8,9 @@ Une boucle (`boucle`) tourne dans le serveur quand `PUBLICATION_SENDING_ENABLED`
    n'envoie, ne modifie ni n'annule la publication.
 2. **Envoyer** : le réseau est appelé compte par compte.
 3. **Enregistrer** : le résultat de chaque compte (`published` ou `failed`) est validé **tout de
-   suite**, avec le journal, avant tout autre compte. Quand tous les comptes sont terminés, la
-   publication passe à `published`, `partially_published` ou `failed` et son auteur est prévenu.
+   suite**, avec le journal, avant tout autre compte ; l'auteur est prévenu de ce résultat (un
+   avis par compte, D17). Quand tous les comptes sont terminés, la publication passe à
+   `published`, `partially_published` ou `failed`.
 
 Un envoi ne part jamais deux fois tout seul. Si le serveur s'arrête, ou si le réseau ne répond pas
 après avoir reçu la requête, le compte reste « en cours » ; passé `DELAI_ENVOI_PERIME_MINUTES`, il
@@ -24,7 +25,6 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -34,11 +34,7 @@ from app.core.security import decrypt_token
 from app.core.storage import Stockage, get_stockage
 from app.modules.media.models import Media
 from app.modules.notifications import service as notification_service
-from app.modules.notifications.constants import (
-    SOURCE_PLATFORM,
-    TYPE_PUBLICATION_FAILED,
-    TYPE_PUBLICATION_PUBLISHED,
-)
+from app.modules.notifications.constants import PUBLICATION_CONFIRMEE, PUBLICATION_ECHOUEE
 from app.modules.platforms.models import SocialPlatform
 from app.modules.publications.connectors import (
     Connecteur,
@@ -52,14 +48,10 @@ from app.modules.publications.constants import DELAI_ENVOI_PERIME_MINUTES
 from app.modules.publications.cycle_constants import (
     CIB_PUBLISHING,
     CIB_SCHEDULED,
-    ENTITE_NOTIFICATION,
     EV_CIB_FAILED,
     EV_CIB_PUBLISHED,
     EV_CIB_SENT,
     EV_PUB_SENT,
-    PUB_FAILED,
-    PUB_PARTIALLY_PUBLISHED,
-    PUB_PUBLISHED,
     PUB_PUBLISHING,
     PUB_SCHEDULED,
 )
@@ -165,13 +157,13 @@ async def preparer_envoi(
         return []
 
     # Horloge réelle : `maintenant` peut être simulé, l'heure d'un envoi en cours, jamais.
-    avant = ctx.statut
     limite = datetime.now(UTC) - timedelta(minutes=DELAI_ENVOI_PERIME_MINUTES)
     for cible in ctx.cibles:
         if ctx.statut_cible(cible) != CIB_PUBLISHING:
             continue
         depart = await _dernier_depart(session, ctx, cible)
         if depart is None or depart <= limite:
+            message = "Le serveur s'est arrêté pendant l'envoi."
             _ecrire_cible(
                 ctx,
                 cible,
@@ -180,15 +172,16 @@ async def preparer_envoi(
                 personne=False,
                 erreur={
                     "message": (
-                        "Le serveur s'est arrêté pendant l'envoi : la publication a peut-être "
-                        "paru. Vérifiez la Page avant de relancer."
+                        f"{message[:-1]} : la publication a peut-être paru. "
+                        "Vérifiez la Page avant de relancer."
                     ),
                     "uncertain": True,
                 },
             )
+            await _prevenir_l_auteur(ctx, cible, erreur=message, incertain=True)
     if any(ctx.statut_cible(c) == CIB_PUBLISHING for c in ctx.cibles):
         # Un autre passage est en train d'envoyer cette publication.
-        await _recalculer_et_prevenir(ctx, avant)
+        recalculer_statut(ctx)
         await session.commit()
         return []
 
@@ -200,7 +193,7 @@ async def preparer_envoi(
         and c.current_scheduled_at_denormalized <= maintenant
     ]
     if not dues:
-        await _recalculer_et_prevenir(ctx, avant)
+        recalculer_statut(ctx)
         await session.commit()
         return []
     for cible in dues:
@@ -270,12 +263,12 @@ async def enregistrer_envoi(
     if ctx.statut_cible(cible) != CIB_PUBLISHING:
         await session.commit()
         return
-    avant = ctx.statut
 
     if erreur is None and external_id:
         post = await _creer_post(session, ctx, cible, external_id, permalink, media_url)
         cible.id_social_posts = post.id_social_posts
         _ecrire_cible(ctx, cible, EV_CIB_PUBLISHED, "published", personne=False)
+        await _prevenir_l_auteur(ctx, cible)
     else:
         message = erreur or "Le réseau n'a pas confirmé la publication."
         _ecrire_cible(
@@ -286,70 +279,52 @@ async def enregistrer_envoi(
             personne=False,
             erreur={"message": message, "uncertain": incertain},
         )
-    await _recalculer_et_prevenir(ctx, avant)
+        await _prevenir_l_auteur(ctx, cible, erreur=message, incertain=incertain)
+    recalculer_statut(ctx)
     await session.commit()
 
 
-async def _recalculer_et_prevenir(ctx: _Contexte, avant: str) -> None:
-    """Remet le statut d'accord avec les comptes ; prévient l'auteur d'une publication terminée."""
-    recalculer_statut(ctx)
-    if ctx.statut != avant and ctx.statut in (PUB_PUBLISHED, PUB_PARTIALLY_PUBLISHED, PUB_FAILED):
-        await _prevenir_l_auteur(ctx)
-
-
-async def _prevenir_l_auteur(ctx: _Contexte) -> None:
-    termine = ctx.statut == PUB_PUBLISHED
-    echecs = [c for c in ctx.cibles if ctx.statut_cible(c) == "failed"]
-    a_verifier = await _comptes_a_verifier(ctx, echecs)
-    if termine:
-        titre = f"Publication publiée — « {ctx.pub.title} »"
-        texte = "Elle est parue sur tous les comptes visés."
-    elif ctx.statut == PUB_PARTIALLY_PUBLISHED:
-        titre = f"Publication partiellement publiée — « {ctx.pub.title} »"
-        texte = f"{len(echecs)} compte(s) en échec ou à vérifier : ouvrez-la pour relancer."
-    else:
-        titre = f"Envoi en échec — « {ctx.pub.title} »"
-        texte = "Aucun compte n'a confirmé la publication. Ouvrez-la pour voir les raisons."
-    if a_verifier:
-        texte += (
-            " Résultat inconnu sur au moins un compte : vérifiez la Page avant de relancer, "
-            "la publication a peut-être paru."
-        )
-    await notification_service.creer(
-        ctx.session,
-        id_users_recipient=ctx.pub.id_users_created_by,
-        id_users_actor=None,
-        notification_type=TYPE_PUBLICATION_PUBLISHED if termine else TYPE_PUBLICATION_FAILED,
-        source_scope=SOURCE_PLATFORM,
-        platform_code=None,
-        title=titre,
-        body=texte,
-        requires_action=not termine,
-        action_label="Voir la publication",
-        action_url=f"/publications/cycle/{ctx.pub.id_publications}",
-        entity_type=ENTITE_NOTIFICATION,
-        entity_id=ctx.pub.id_publications,
+async def _prevenir_l_auteur(
+    ctx: _Contexte,
+    cible: PublicationTarget,
+    *,
+    erreur: str | None = None,
+    incertain: bool = False,
+) -> None:
+    """Le résultat d'un compte, à l'auteur (D17). Un succès solde l'échec précédent."""
+    compte = await ctx.session.get(SocialAccount, cible.id_social_accounts)
+    plateforme = (
+        await ctx.session.get(SocialPlatform, compte.id_social_platforms) if compte else None
     )
-
-
-async def _comptes_a_verifier(ctx: _Contexte, echecs: list[PublicationTarget]) -> bool:
-    """Vrai si un compte en échec a un résultat inconnu (dernier événement `failed` incertain)."""
-    for cible in echecs:
-        erreur: Any = (
-            await ctx.session.execute(
-                select(PublicationTargetHistory.error_message_json)
-                .where(
-                    PublicationTargetHistory.id_publication_targets == cible.id_publication_targets,
-                    PublicationTargetHistory.id_delivery_event_types
-                    == ctx.refs.evenement_cib[EV_CIB_FAILED],
-                )
-                .order_by(PublicationTargetHistory.id_history_publication_targets.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        if isinstance(erreur, dict) and erreur.get("uncertain") is True:
-            return True
-    return False
+    nom = compte.account_display_name if compte else "compte retiré"
+    details = f"Compte : {nom}."
+    if incertain:
+        details += (
+            " Résultat inconnu : vérifiez la Page avant de relancer, la publication a peut-être "
+            "paru."
+        )
+    valeurs = {
+        "title": ctx.pub.title,
+        "platform": plateforme.label if plateforme else "le réseau",
+        "details": details,
+    }
+    if erreur is None:
+        await notification_service.solder(
+            ctx.session,
+            [PUBLICATION_ECHOUEE],
+            id_publication_targets=cible.id_publication_targets,
+        )
+    else:
+        valeurs["reason"] = erreur
+    await notification_service.emettre(
+        ctx.session,
+        PUBLICATION_CONFIRMEE if erreur is None else PUBLICATION_ECHOUEE,
+        valeurs=valeurs,
+        auteur=ctx.pub.id_users_created_by,
+        id_publications=ctx.pub.id_publications,
+        id_publication_targets=cible.id_publication_targets,
+        id_social_accounts=cible.id_social_accounts,
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -17,11 +17,6 @@ import { Topbar } from '../../../layout/topbar/topbar';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 
-interface TypeFilterOption {
-  readonly code: NotificationTypeCode;
-  readonly label: string;
-}
-
 interface DayGroup {
   readonly label: string;
   readonly items: readonly NotificationDto[];
@@ -46,22 +41,10 @@ export class NotificationCenter implements OnInit {
 
   protected readonly networks = SOCIAL_NETWORKS;
 
-  protected readonly typeOptions: readonly TypeFilterOption[] = [
-    { code: 'validation_request', label: 'Demandes de validation' },
-    { code: 'correction_suggested', label: 'Corrections suggérées' },
-    { code: 'publication_approved', label: 'Publications approuvées' },
-    { code: 'publication_rejected', label: 'Publications refusées' },
-    { code: 'publication_published', label: 'Publications publiées' },
-    { code: 'publication_failed', label: 'Échecs de publication' },
-    { code: 'message_reply', label: 'Messages & commentaires' },
-    { code: 'account_alert', label: 'Alertes comptes' },
-    { code: 'webinar_reminder', label: 'Rappels webinaires' },
-    { code: 'team_activity', label: 'Activité équipe' },
-  ];
-
   protected readonly items = signal<readonly NotificationDto[]>([]);
   protected readonly total = signal(0);
   protected readonly stats = signal<NotificationStatsDto | null>(null);
+  protected readonly typeOptions = computed(() => this.stats()?.types ?? []);
   protected readonly isLoading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
@@ -73,6 +56,8 @@ export class NotificationCenter implements OnInit {
   protected readonly selectedPlatforms = signal<ReadonlySet<string>>(new Set());
   protected readonly unreadOnly = signal(false);
   protected readonly actionOnly = signal(false);
+  protected readonly seenOnly = signal(false);
+  protected readonly archivedView = signal(false);
 
   protected readonly hasActiveFilters = computed(
     () =>
@@ -81,13 +66,19 @@ export class NotificationCenter implements OnInit {
       this.selectedTypes().size > 0 ||
       this.selectedPlatforms().size > 0 ||
       this.unreadOnly() ||
-      this.actionOnly(),
+      this.actionOnly() ||
+      this.seenOnly() ||
+      this.archivedView(),
   );
 
   protected readonly groupedByDay = computed<readonly DayGroup[]>(() => {
     const groups = new Map<string, NotificationDto[]>();
     for (const item of this.items()) {
-      const label = dayLabel(item.created_at);
+      // Les critiques non lues restent en tête, quelle que soit leur date.
+      const label =
+        item.priority === 'critical' && !item.is_read
+          ? 'Critiques non lues'
+          : dayLabel(item.created_at);
       const list = groups.get(label) ?? [];
       list.push(item);
       groups.set(label, list);
@@ -143,6 +134,8 @@ export class NotificationCenter implements OnInit {
       platforms: [...this.selectedPlatforms()],
       unread_only: this.unreadOnly(),
       requires_action: this.actionOnly(),
+      seen_only: this.seenOnly(),
+      archived: this.archivedView(),
     };
   }
 
@@ -173,6 +166,16 @@ export class NotificationCenter implements OnInit {
     void this.reloadList();
   }
 
+  protected toggleSeenOnly(): void {
+    this.seenOnly.update((v) => !v);
+    void this.reloadList();
+  }
+
+  protected toggleArchivedView(): void {
+    this.archivedView.update((v) => !v);
+    void this.reloadList();
+  }
+
   protected onSearchChange(value: string): void {
     this.searchTerm.set(value);
     void this.reloadList();
@@ -183,6 +186,8 @@ export class NotificationCenter implements OnInit {
     this.selectedPlatforms.set(new Set());
     this.unreadOnly.set(preset === 'unread');
     this.actionOnly.set(preset === 'action');
+    this.seenOnly.set(false);
+    this.archivedView.set(false);
     this.selectedSource.set(
       preset === 'internal' ? 'internal' : preset === 'platform' ? 'platform' : 'all',
     );
@@ -196,6 +201,8 @@ export class NotificationCenter implements OnInit {
     this.selectedPlatforms.set(new Set());
     this.unreadOnly.set(false);
     this.actionOnly.set(false);
+    this.seenOnly.set(false);
+    this.archivedView.set(false);
     void this.reloadList();
   }
 
@@ -239,6 +246,22 @@ export class NotificationCenter implements OnInit {
     }
   }
 
+  protected async toggleArchive(item: NotificationDto, event: Event): Promise<void> {
+    event.stopPropagation();
+    try {
+      if (item.is_archived) {
+        await this.api.unarchive(item.id_notifications);
+        this.notice.set('Notification remise dans la liste.');
+      } else {
+        await this.api.archive(item.id_notifications);
+        this.notice.set('Notification archivée : retrouvez-la sous « Archivées ».');
+      }
+      await this.loadAll();
+    } catch {
+      this.errorMessage.set("Impossible d'archiver cette notification.");
+    }
+  }
+
   protected async markAllAsRead(): Promise<void> {
     try {
       const res = await this.api.markAllRead();
@@ -261,21 +284,16 @@ export class NotificationCenter implements OnInit {
 
   protected markTone(item: NotificationDto): 'err' | 'accent' | 'ok' | '' {
     if (
-      item.notification_type === 'publication_failed' ||
-      item.notification_type === 'publication_rejected' ||
-      item.notification_type === 'account_alert'
+      item.priority === 'critical' ||
+      item.notification_type === 'PUBLICATION_ECHOUEE' ||
+      item.notification_type === 'PUBLICATION_REFUSEE'
     ) {
       return 'err';
     }
+    if (item.priority === 'to_process') return 'accent';
     if (
-      item.notification_type === 'validation_request' ||
-      item.notification_type === 'correction_suggested'
-    ) {
-      return 'accent';
-    }
-    if (
-      item.notification_type === 'publication_approved' ||
-      item.notification_type === 'publication_published'
+      item.notification_type === 'PUBLICATION_APPROUVEE' ||
+      item.notification_type === 'PUBLICATION_CONFIRMEE'
     ) {
       return 'ok';
     }
