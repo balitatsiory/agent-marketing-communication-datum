@@ -363,3 +363,32 @@ async def test_une_annulation_cite_la_seance_que_les_inscrits_attendent(
     texte = str(message["Subject"]) + str(message.get_body(preferencelist=("html",)).get_content())
     assert "jamais" not in texte
     assert f" {debut.day} " in texte and f" {reprise.day} " not in texte
+
+
+async def test_une_saisie_ne_remplace_jamais_les_dates_de_la_fiche(
+    client: AsyncClient, session: AsyncSession, bureau: Bureau
+) -> None:
+    # Aucune date reprise sans annonce : le message tient ses dates de la fiche.
+    fiche, debut = await preparer(client, bureau, "a@exemple.fr")
+    url = f"{WEB}/{fiche['id_webinars']}"
+    nouveau = debut + timedelta(days=2)
+    saisie = {"date": "jamais", "heure": "jamais", "fuseau": "jamais"}
+
+    with patch(SMTP, new=(faux := smtp())):
+        reporte = await client.patch(
+            url,
+            headers=bureau.entetes,
+            json={"starts_at": nouveau.isoformat(), "notice": {"variables": saisie}},
+        )
+        annule = await client.post(
+            f"{url}/cancel", headers=bureau.entetes, json={"notice": {"variables": saisie}}
+        )
+
+    assert (reporte.status_code, annule.status_code) == (200, 200), annule.text
+    messages = partis(faux)
+    assert len(messages) == 2
+    for message in messages:
+        texte = str(message["Subject"]) + str(
+            message.get_body(preferencelist=("html",)).get_content()
+        )
+        assert "jamais" not in texte and f" {nouveau.day} " in texte

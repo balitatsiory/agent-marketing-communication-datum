@@ -28,6 +28,9 @@ from app.modules.webinars.models import Webinar, WebinarStatus
 
 logger = logging.getLogger(__name__)
 
+# Ce que la saisie ne remplace jamais : les dates viennent de ce qu'IAGORA sait.
+_DATES = (avis.VARIABLE_ANCIENNE_DATE, *avis.VARIABLES_DU_DEBUT)
+
 REPORT = avis.REPORT
 ANNULATION = avis.ANNULATION
 
@@ -211,20 +214,16 @@ async def exiger(
             409,
         )
     assert pret.id_mail_templates is not None  # sinon un blocage a été levé
-    saisies = {nom: valeur for nom, valeur in variables.items() if valeur.strip()}
-    # Les dates annoncées ne se saisissent pas.
+    saisies = {
+        nom: valeur for nom, valeur in variables.items() if valeur.strip() and nom not in _DATES
+    }
+    # Les dates annoncées ne se saisissent pas : celles de la préparation, sinon de la fiche.
     return NewsletterSendCreate(
         id_mail_templates=pret.id_mail_templates,
         id_webinars=webinaire.id_webinars,
         webinar_audience=True,
-        variables={**pret.variables, **saisies, **_fixes(pret)},
+        variables={**pret.variables, **saisies},
     )
-
-
-def _fixes(pret: Preparation) -> dict[str, str]:
-    """Les dates viennent de ce qu'IAGORA sait, jamais d'une saisie."""
-    cles = (avis.VARIABLE_ANCIENNE_DATE, *avis.VARIABLES_DU_DEBUT)
-    return {cle: pret.variables[cle] for cle in cles if cle in pret.variables}
 
 
 async def _noter_l_echec(session: AsyncSession, id_newsletter_sends: int) -> None:

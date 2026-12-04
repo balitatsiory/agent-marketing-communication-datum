@@ -304,6 +304,7 @@ export class WebinarDetailDialog {
     this.zoomError.set(null);
     this.confirming.set(null);
     this.cancelNotice.set(null);
+    this.cancelReason.set('');
     this.visualExpanded.set(false);
     // La liste d'une autre fiche ne doit pas rester sous ce titre.
     this.registrations.set([]);
@@ -509,11 +510,12 @@ export class WebinarDetailDialog {
 
   private async annuler(id: number, message: ChangeNoticeInput | null): Promise<void> {
     const fiche = await this.api.cancel(id, this.cancelReason().trim() || null, message);
+    this.changed.emit();
+    // Une autre fiche est ouverte : sa confirmation et son motif restent les siens.
+    if (this.id() !== id) return;
     this.confirming.set(null);
     this.cancelNotice.set(null);
     this.cancelReason.set('');
-    this.changed.emit();
-    if (this.id() !== id) return;
     this.webinar.set(fiche);
     this.notice.set(
       message ? 'Webinaire annulé : le message aux inscrits est parti.' : 'Webinaire annulé.',
