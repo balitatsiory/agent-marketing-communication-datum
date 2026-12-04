@@ -8,8 +8,8 @@ inscrits, WEB-9 à WEB-11 ; durée toujours facultative), **PR 64** (onglet « E
 quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter », un
 report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
 **Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D42 sont tranchées (04/12). **NT1 fait**
-(PR 66, ouverte, migration `0035`) ; **NT2 et NT3 faits** sur la branche `claude/notifications-nt2`, à relire (migration
-`0036`). Les points marqués « proposé » restent des propositions de conception.
+(PR 66, ouverte, migration `0035`) ; **NT2 et NT3 faits**
+(PR 67, ouverte, migration `0036`), à fusionner après la 66. Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -19,7 +19,7 @@ Ordre proposé le 04/12 : les Notifications passent en premier (choix du 04/12).
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | **Notifications** : NT4 (webinaires, génération, comptes, droits ; publication non validée à 24 h) ; NT1 à NT3 ✅ à relire et fusionner | Le socle est prêt : il reste à brancher les modules | Fusionner PR 66, puis NT2 et NT3 |
+| 1 | **Notifications** : NT4 (webinaires, génération, comptes, droits ; publication non validée à 24 h) ; NT1 à NT3 ✅ à fusionner | Le socle est prêt : il reste à brancher les modules | Fusionner la PR 66, puis la 67 |
 | 2 | **WEB-13** (D32) : prévenir obligatoirement les inscrits d'un report ou d'une annulation | Évite les oublis | Préciser les trois points du chapitre 5.3 |
 | 3 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
 | 4 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
