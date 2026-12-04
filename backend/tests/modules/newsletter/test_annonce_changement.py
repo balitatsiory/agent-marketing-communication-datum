@@ -10,6 +10,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ApiError
 from app.modules.newsletter import envois
 from app.modules.webinars.models import Webinar
 from tests.conftest import entete
@@ -302,3 +303,31 @@ async def test_une_date_intermediaire_passee_ne_fait_pas_oublier_la_date_connue(
     assert f" {debut.day} " in pret["variables"]["ancienne_date"]
     # Les inscrits l'attendent encore : l'annuler les prévient aussi.
     assert (await preparation(client, bureau, idw, kind="cancellation"))["required"] is True
+
+
+async def test_un_compte_d_envoi_perdu_avant_le_depart_laisse_l_annonce_a_faire(
+    client: AsyncClient,
+    session: AsyncSession,
+    bureau: Bureau,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fiche, _ = await preparer(client, bureau, "a@exemple.fr")
+    idw = fiche["id_webinars"]
+    await laisser_passer_le_temps(session)
+    reel = envois.compte_expediteur
+    appels: list[int] = []
+
+    async def archive_entre_temps(*arguments: Any) -> Any:
+        appels.append(1)
+        if len(appels) > 1:  # il existait à l'enregistrement, plus au départ
+            raise ApiError("email_account_missing", "Compte archivé.", 409)
+        return await reel(*arguments)
+
+    monkeypatch.setattr(envois, "compte_expediteur", archive_entre_temps)
+
+    reponse = await client.post(f"{WEB}/{idw}/cancel", headers=bureau.entetes, json={"notice": {}})
+
+    assert reponse.status_code == 502, reponse.text
+    assert reponse.json()["error"]["code"] == "notice_not_delivered"
+    avis_ = (await client.get(f"{NL}/webinar-notice/{idw}", headers=bureau.entetes)).json()
+    assert avis_["kind"] == "cancellation"

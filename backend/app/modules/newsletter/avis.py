@@ -8,8 +8,9 @@ Tout est déduit de ce qui est déjà gardé (journal du webinaire, inscriptions
 
 * **la date que les inscrits connaissent** est celle en vigueur au plus tardif de ces moments :
   la validation, la première inscription, le dernier message de changement envoyé aux inscrits ;
-* **un message de changement** compte s'il vise tous les inscrits et n'est ni annulé ni
-  entièrement en échec : un essai à une adresse saisie ne fait pas disparaître la proposition ;
+* **un message de changement** compte s'il vise tous les inscrits, n'est ni annulé ni en
+  échec, et qu'un message en a été accepté, part en ce moment ou partira à une date à venir :
+  un essai à une adresse saisie ne fait pas disparaître la proposition ;
 * après la date de la séance, il n'y a plus rien à proposer.
 """
 
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
@@ -26,6 +27,7 @@ from app.modules.newsletter.constants import (
     CATEGORY_CHANGE_OR_CANCELLATION,
     SEND_STATUS_CANCELLED,
     SEND_STATUS_FAILED,
+    SEND_STATUS_SCHEDULED,
 )
 from app.modules.newsletter.models import (
     MailCategory,
@@ -98,15 +100,21 @@ async def _journal(session: AsyncSession, id_webinars: int) -> list[_Ligne]:
     return resultat
 
 
-def _tente_sans_succes() -> Any:
-    """Un destinataire de l'envoi a été tenté, sans acceptation, et n'est plus en départ."""
-    return exists().where(
+def _vaut_annonce() -> Any:
+    """L'envoi a prévenu quelqu'un, est en train de le faire, ou le fera à sa date.
+
+    Tout le reste laisse l'annonce à faire : rien d'accepté après un départ en panne, qu'il
+    ait atteint le serveur d'envoi ou qu'il ait échoué avant (compte archivé).
+    """
+    maintenant = datetime.now(UTC)
+    en_depart = exists().where(
         NewsletterSendRecipient.id_newsletter_sends == NewsletterSend.id_newsletter_sends,
-        NewsletterSendRecipient.sent_at.is_not(None),
-        NewsletterSendRecipient.is_delivered.is_(False),
-        NewsletterSendRecipient.sending_until.is_(None)
-        | (NewsletterSendRecipient.sending_until <= datetime.now(UTC)),
+        NewsletterSendRecipient.sending_until > maintenant,
     )
+    programme = (NewsletterSendStatus.code == SEND_STATUS_SCHEDULED) & (
+        NewsletterSend.scheduled_at > maintenant
+    )
+    return or_(NewsletterSend.delivered_count > 0, programme, en_depart)
 
 
 async def _dernier_message(session: AsyncSession, id_webinars: int) -> datetime | None:
@@ -126,9 +134,7 @@ async def _dernier_message(session: AsyncSession, id_webinars: int) -> datetime 
                 NewsletterSend.is_webinar_audience.is_(True),
                 MailCategory.code == CATEGORY_CHANGE_OR_CANCELLATION,
                 NewsletterSendStatus.code.not_in((SEND_STATUS_CANCELLED, SEND_STATUS_FAILED)),
-                # Au moins un message accepté, ou aucun encore tenté sans succès : un départ
-                # interrompu au premier lot laisse l'envoi « en cours » sans avoir rien annoncé.
-                (NewsletterSend.delivered_count > 0) | ~_tente_sans_succes(),
+                _vaut_annonce(),
             )
         )
     ).scalar_one_or_none()
