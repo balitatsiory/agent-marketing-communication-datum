@@ -1,10 +1,38 @@
+# Ce qui ne doit PAS entrer dans l'image de l'API.
+#
+# .env en tête : il porte les clés de signature et de chiffrement. Copié dans
+# l'image par le « COPY . . » du Dockerfile, il partirait avec elle à chaque
+# envoi vers un registre, et resterait lisible dans une couche même après
+# suppression. La configuration de production arrive par env_file, au
+# démarrage du conteneur.
+.env
+.env.*
+!.env.example
+
+# Environnements et caches locaux : inutiles, volumineux, et liés au poste.
 .venv/
+venv/
 __pycache__/
 *.py[cod]
-.env
-.mypy_cache/
 .pytest_cache/
+.mypy_cache/
 .ruff_cache/
 .vscode/
+
+# Données écrites par l'application en développement.
+var/
+
+# Tests et outils de développement : l'image n'exécute pas la suite.
 tests/
-scripts/
+requirements-dev.txt
+
+# « scripts/ » n'est PLUS exclu, et c'est volontaire : la création du premier
+# administrateur d'une installation passe par
+# « python -m scripts.creer_administrateur », exécuté DANS le conteneur. Exclu,
+# le dossier manquerait à l'image et la commande échouerait sur un
+# « No module named scripts » — sur une base neuve, personne ne pourrait se
+# connecter. Les scripts pèsent quelques dizaines de kilo-octets.
+
+# Sauvegardes et notes.
+*.sauvegarde.md
+sauvegarde_tables_pilote_publications_*.json

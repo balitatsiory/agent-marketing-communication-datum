@@ -112,6 +112,21 @@ Arrêter sans perdre les données : `docker compose -f backend/docker-compose.ym
 
 Aucun serveur nécessaire : ouvrir `prototype/index.html`.
 
+### Déploiement en production
+
+Le VPS OVH de DATUM Academy sert la plateforme sur
+**marketing.datumacademy.com**. Trois conteneurs — base, API, frontend
+derrière nginx — décrits par [`docker-compose.prod.yml`](docker-compose.prod.yml),
+et un script qui vérifie, construit, démarre et migre :
+
+```bash
+cp deploiement/.env.production.example .env   # puis le remplir
+./deploiement/deployer.sh
+```
+
+Procédure complète, accès au serveur, branchement du domaine, sauvegardes et
+pannes connues : **[docs/deploiement-ovh.md](docs/deploiement-ovh.md)**.
+
 ## Structure
 
 ```

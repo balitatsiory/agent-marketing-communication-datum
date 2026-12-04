@@ -1,0 +1,15 @@
+# Fins de ligne des fichiers qui sont LUS PAR LINUX, quel que soit le réglage
+# core.autocrlf du poste qui les commite.
+#
+# Un script shell enregistré en CRLF n'est pas exécutable sur le serveur :
+# le noyau lit « #!/bin/bash\r » et répond « bad interpreter ». Même piège
+# pour un script d'amorçage PostgreSQL joué par l'image, et pour une
+# configuration nginx où un \r traîne en fin de directive.
+*.sh   text eol=lf
+*.conf text eol=lf
+
+# Les deux Dockerfile de la pile déployée, nommés un par un : une règle
+# « Dockerfile » générale renormaliserait aussi ceux de _archives/, qui ne
+# sont plus construits et qu'il n'y a aucune raison de toucher.
+/backend/Dockerfile  text eol=lf
+/frontend/Dockerfile text eol=lf

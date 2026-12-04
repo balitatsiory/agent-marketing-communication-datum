@@ -1,0 +1,12 @@
+# Ce qui ne doit PAS entrer dans l'image du frontend.
+#
+# node_modules est exclu pour deux raisons : la construction fait son propre
+# « npm ci » à partir de package-lock.json, et les paquets installés sous
+# Windows embarquent des binaires natifs inutilisables dans une image Linux.
+node_modules/
+dist/
+.angular/
+
+.env
+.env.*
+*.log

@@ -1,0 +1,121 @@
+# Pile IAGORA — production (VPS OVH).
+#
+#   cd ~/projet/agent-marketing-communication-datum
+#   cp deploiement/.env.production.example .env   # puis le remplir
+#   ./deploiement/deployer.sh
+#
+# Ce que ce fichier ne fait PAS, et pourquoi :
+#
+#   - il ne prend ni le port 80 ni le 443. Le VPS est partagé : un nginx de
+#     l'hôte y sert déjà marketing.datumacademy.com et porte le certificat.
+#     Seul le service « web » publie un port, sur 127.0.0.1, et c'est ce port
+#     que le nginx de l'hôte relaie.
+#   - il ne publie pas la base. Elle n'est joignable que par le réseau interne
+#     de la pile : rien, depuis le VPS ou l'extérieur, ne peut s'y connecter.
+#   - il ne contient aucun secret. Tout vient du fichier .env, qui n'est pas
+#     versionné.
+#
+# Le fichier docker-compose.yml de la racine reste celui du DÉVELOPPEMENT, où
+# seule la base tourne en conteneur. Les deux ne se mélangent pas : le nom de
+# projet diffère, donc les conteneurs et les volumes aussi.
+
+name: iagora-prod
+
+services:
+  # --------------------------------------------------------------------------
+  # Base de données
+  # --------------------------------------------------------------------------
+  db:
+    # Même image qu'en développement : PostgreSQL 16 et l'extension vectorielle
+    # dont dépend la base de connaissances.
+    image: pgvector/pgvector:pg16
+    container_name: iagora-prod-db
+    restart: unless-stopped
+    environment:
+      # « :? » et non « :- » : une variable manquante arrête le démarrage avec
+      # son nom. Un mot de passe par défaut, lui, partirait en production sans
+      # que personne ne le remarque.
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB manquant dans .env}
+      # Horodatages et tris identiques quel que soit le réglage du serveur.
+      TZ: UTC
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      # Joué UNE SEULE FOIS, à la création du volume : crée l'extension vector
+      # et la base de test. Le modifier ensuite n'a aucun effet.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Aucune section « ports » : voulu. La base ne sort pas de la pile.
+
+  # --------------------------------------------------------------------------
+  # API FastAPI
+  # --------------------------------------------------------------------------
+  api:
+    build: ./backend
+    image: iagora-api:prod
+    container_name: iagora-prod-api
+    restart: unless-stopped
+    # Toute la configuration de l'application, lue par pydantic-settings.
+    env_file: .env
+    depends_on:
+      db:
+        # On attend que la base RÉPONDE, pas seulement que son conteneur soit
+        # lancé : sinon l'API démarre, échoue à se connecter et redémarre en
+        # boucle pendant la quinzaine de secondes d'initialisation de
+        # PostgreSQL.
+        condition: service_healthy
+    volumes:
+      # Un volume par dossier, et non un seul monté sur /app/var : les
+      # adresses fabriquées par StockageLocal sont « /medias/<clé> », que
+      # nginx résout depuis la racine du volume. Un volume commun monté un
+      # cran plus haut y ajouterait un niveau — le fichier serait rangé en
+      # /medias/<clé> et cherché en /medias/medias/<clé>, donc introuvable.
+      - medias:/app/var/medias
+      # Courriels écrits en fichiers quand NEWSLETTER_SIMULATION vaut true.
+      # Dans un volume, ils survivent au remplacement du conteneur : sans
+      # cela, la preuve de ce qui a été « envoyé » disparaîtrait au
+      # déploiement suivant.
+      - courriels:/app/var/courriels
+    healthcheck:
+      # L'image n'a ni curl ni wget. /health répond 503 quand la base est
+      # injoignable : urlopen lève alors une erreur, et le conteneur est
+      # déclaré « unhealthy » — ce qui est exactement le cas à signaler.
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    # Aucune section « ports » : l'API n'est joignable qu'à travers « web ».
+
+  # --------------------------------------------------------------------------
+  # Frontend Angular + nginx interne
+  # --------------------------------------------------------------------------
+  web:
+    build: ./frontend
+    image: iagora-web:prod
+    container_name: iagora-prod-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    volumes:
+      # Lecture seule : nginx sert les médias, il ne les écrit jamais.
+      - medias:/srv/medias:ro
+    ports:
+      # 127.0.0.1 EXPLICITE : sans cela Docker ouvre le port sur toutes les
+      # interfaces ET écrit une règle iptables que l'UFW du serveur ne voit
+      # pas — l'application serait accessible en clair sur
+      # http://51.75.27.131:8081, en contournant le pare-feu et le TLS.
+      - "127.0.0.1:${WEB_PORT:-8081}:80"
+
+volumes:
+  db_data:
+  medias:
+  courriels:
