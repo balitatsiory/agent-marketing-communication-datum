@@ -1,0 +1,63 @@
+# Caddy de l'hôte — marketing.datumacademy.com
+#
+# Le frontal du VPS est Caddy (relevé du 4 décembre 2026 : `caddy active`,
+# `/etc/caddy/Caddyfile`, en-tête `Server: Caddy`). C'est lui qui termine TLS
+# et obtient le certificat tout seul.
+#
+# À AJOUTER PAR L'ADMINISTRATEUR DU VPS dans /etc/caddy/Caddyfile, en
+# remplaçant le bloc qui affiche aujourd'hui « Plateforme commerciale en
+# préparation » :
+#
+#   sudo nano /etc/caddy/Caddyfile
+#   sudo caddy validate --config /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# Si le Caddyfile contient un « import » d'un dossier accessible en écriture
+# au compte de déploiement, ce fichier peut y être déposé directement, sans
+# droits root.
+
+marketing.datumacademy.com {
+	# Le port publié par docker-compose.prod.yml (WEB_PORT dans le .env).
+	# Écoute sur 127.0.0.1 seulement : rien n'est joignable de l'extérieur
+	# sans passer par Caddy.
+	reverse_proxy 127.0.0.1:8081
+}
+
+# ---------------------------------------------------------------------------
+# Pourquoi ce bloc est aussi court
+# ---------------------------------------------------------------------------
+# Avec nginx, deux réglages auraient été indispensables. Caddy n'en a besoin
+# d'aucun des deux, parce que ses valeurs par défaut sont justement l'absence
+# de limite :
+#
+#   * TAILLE DU CORPS DE REQUÊTE. nginx refuse par défaut au-delà d'un
+#     mégaoctet (client_max_body_size 1m) : le dépôt des visuels de
+#     publication, plafonné à 50 Mo par l'API, aurait échoué sur un 413 sans
+#     que l'API en voie la trace. Caddy ne fixe aucune limite par défaut.
+#     Pour en poser une quand même, en garde-fou :
+#
+#         request_body {
+#             max_size 60MB
+#         }
+#
+#     60 et non 50 : la limite doit rester AU-DESSUS de
+#     MEDIA_MAX_UPLOAD_BYTES, sinon c'est le frontal qui refuse le fichier,
+#     par une erreur brute, au lieu du message métier de l'API.
+#
+#   * DÉLAI DE LECTURE DE L'AMONT. nginx coupe à 60 s : une génération de
+#     contenu, qui interroge un modèle d'IA, aurait été interrompue alors
+#     qu'elle aboutit côté API — travail perdu, 504 côté navigateur. Caddy
+#     n'impose aucun délai par défaut. Pour en fixer un :
+#
+#         reverse_proxy 127.0.0.1:8081 {
+#             transport http {
+#                 read_timeout 300s
+#             }
+#         }
+#
+# Caddy ajoute de lui-même X-Forwarded-For, X-Forwarded-Proto et
+# X-Forwarded-Host : le nginx du conteneur les lit et sait ainsi qu'il est
+# servi en HTTPS, alors qu'il ne voit que du HTTP sur son port 80.
+#
+# Le fichier deploiement/nginx-hote-marketing.conf reste dans le dépôt au cas
+# où le frontal changerait, mais il ne s'applique pas à ce serveur.

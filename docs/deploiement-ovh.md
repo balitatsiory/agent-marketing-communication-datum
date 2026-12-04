@@ -83,16 +83,29 @@ chemin complet, à l'aveugle, au lieu de le chercher :
 ls -ld /srv/datum-admin/platforms/marketing && test -w /srv/datum-admin/platforms/marketing && echo "ecriture: OK"
 ```
 
-**Si ce test réussit**, c'est là qu'il faut déployer : c'est l'emplacement
-voulu par l'encadrante, et son arborescence `platforms/` dit assez qu'un
-dispositif commun y est prévu.
+**Le test a réussi le 4 décembre** : le dossier est accessible en écriture, et
+c'est donc là qu'il faut déployer.
 
-**S'il échoue**, déployer dans `/srv/datum-stagiaires/balita/projet`, qui
-appartient bien à ce compte. Ce n'est pas un contournement : l'emplacement du
-dépôt sur le disque n'a **aucune** influence sur ce que servira le domaine.
-Ce qui compte, c'est le port que la pile publie sur `127.0.0.1` et la ligne du
-serveur frontal qui le relaie. Il faudra alors le dire à l'encadrante, pour
-qu'elle sache où chercher.
+```
+drwxrws---+ 2 root datum-stagiaires  /srv/datum-admin/platforms/marketing
+group:datum-stagiaires:rwx
+flags: -s-
+```
+
+Tout y est voulu, et bien fait : `rwx` pour le groupe `datum-stagiaires`, dont
+le compte est membre, et le **bit setgid** (`s` dans `drwxrws---`, `flags: -s-`)
+qui force chaque fichier créé à appartenir au groupe. Autrement dit, ce que le
+compte dépose ici reste lisible par l'encadrante et par l'autre stagiaire, sans
+`chgrp` à refaire. `other::---` ferme la porte à tout le reste du serveur.
+
+Seul le dossier parent, `/srv/datum-admin`, n'est pas listable — ce qui ne gêne
+en rien, le chemin complet fonctionne.
+
+> Déployer dans `/srv/datum-stagiaires/balita/projet` resterait possible et ne
+> changerait rien au fonctionnement : ce qui compte est le port publié sur
+> `127.0.0.1` et la ligne du frontal qui le relaie, pas l'emplacement du code.
+> Mais l'arborescence `platforms/` de l'encadrante est manifestement prévue
+> pour héberger les plateformes du serveur : autant s'y ranger.
 
 ---
 
@@ -143,24 +156,23 @@ Trois réponses décident de la suite :
 | Compte | `balita` (uid 1003), groupes `balita`, `users`, `datum-stagiaires` |
 | `sudo` | **non** |
 | Docker | binaire présent, `docker compose` v5.7.1 — mais **`permission denied` sur le socket** : le compte n'est pas dans le groupe `docker` |
-| Ports 80 et 443 | **occupés**, par un processus que ce compte ne peut pas nommer |
-| nginx | **`inactive`**, et pas de `/etc/nginx/sites-enabled/` |
+| Ports 80 et 443 | **Caddy** (`caddy active`, `/etc/caddy/Caddyfile`, en-tête `Server: Caddy`) |
+| nginx, Apache, Traefik | `inactive` — aucun n'est installé |
+| Dossier de l'encadrante | `/srv/datum-admin/platforms/marketing` : **accessible en écriture**, groupe `datum-stagiaires`, setgid |
 | Node / npm | absents du système — sans importance, l'image du frontend apporte son Node |
 | git, python3, curl, openssl | présents |
 
-Deux constats changent la suite, et sont traités en §11 :
+**Un seul blocage reste : Docker.** Le socket appartient à `root:docker` en
+`srw-rw----`, et le groupe est vide :
 
-- **Docker est inutilisable par ce compte.** Rien ne peut démarrer avant que
-  l'appartenance au groupe `docker` soit accordée. C'est le blocage numéro un.
-- **Ce n'est pas nginx qui sert le domaine.** Le service nginx est à l'arrêt,
-  et il n'y a pas d'arborescence `sites-enabled`, alors que les ports 80 et
-  443 écoutent. Le frontal est donc autre chose : Caddy, Apache, ou — le plus
-  probable au vu de l'arborescence `/srv/datum-admin/platforms/` — un
-  conteneur de répartition (Traefik, nginx-proxy) piloté par le compte
-  d'administration. **Tant que ce point n'est pas tranché,
-  `deploiement/nginx-hote-marketing.conf` ne doit pas être présenté comme la
-  configuration à installer** : s'il s'agit de Traefik, le raccordement se
-  fait par des étiquettes dans le compose, pas par un fichier de site.
+```
+srw-rw---- 1 root docker /var/run/docker.sock
+docker:x:988:
+```
+
+Personne n'y est encore. Rien ne peut démarrer avant un `usermod -aG docker`,
+demandé en §11. Le reste du terrain est dégagé : le dossier de déploiement est
+accessible, et le frontal est identifié (§7).
 
 ---
 
@@ -284,22 +296,48 @@ ce qui relève du projet est fait.
 
 ## 7. Brancher le domaine
 
-> **À confirmer avant de suivre cette section.** Le relevé du 4 décembre
-> montre que le service nginx du VPS est à l'arrêt alors que les ports 80 et
-> 443 écoutent : le frontal n'est donc pas un nginx système. Ce qui suit vaut
-> pour un nginx installé en paquet ; si le frontal est Traefik ou un
-> conteneur de répartition, le raccordement se fait autrement — par des
-> étiquettes dans le compose, ou par un fichier de configuration propre à cet
-> outil. La question est posée à l'encadrante en §11.
->
-> Ce qui ne change pas, quel que soit le frontal : la pile publie
-> `127.0.0.1:8081`, et c'est cette adresse qu'il faut relayer. Les deux
-> réglages à ne pas oublier sont la taille maximale du corps de requête
-> (60 Mo) et le délai de lecture (300 s).
+**Le frontal du VPS est Caddy**, et non nginx : relevé le 4 décembre par
+`caddy active`, `/etc/caddy/Caddyfile` présent, et l'en-tête `Server: Caddy`
+sur les trois requêtes d'essai. C'est donc
+[`deploiement/Caddyfile-marketing`](../deploiement/Caddyfile-marketing) qui
+s'applique, et le fichier nginx ne sert pas sur ce serveur.
 
-Cette étape, et elle seule, demande les droits root :
+Le bloc à ajouter tient en trois lignes :
+
+```
+marketing.datumacademy.com {
+	reverse_proxy 127.0.0.1:8081
+}
+```
+
+```bash
+sudo nano /etc/caddy/Caddyfile      # remplacer le bloc « en préparation »
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+```
+
+Caddy obtient et renouvelle le certificat lui-même : pas de certbot à lancer.
+Et surtout, il n'a besoin **d'aucun** des deux réglages qu'un nginx aurait
+exigés — ses valeurs par défaut sont justement l'absence de limite :
+
+| Réglage | nginx par défaut | Caddy par défaut |
+|---|---|---|
+| Taille du corps de requête | **1 Mo** — le dépôt d'un visuel échoue en `413` | aucune limite |
+| Délai de lecture de l'amont | **60 s** — une génération IA est coupée | aucun délai |
+
+Les deux restent documentés en commentaire dans le fichier, au cas où il
+faudrait poser des garde-fous explicites.
+
+> **Si le `/etc/caddy/Caddyfile` contient un `import`** d'un dossier accessible
+> en écriture au compte de déploiement, le bloc peut y être déposé sans droits
+> root — et cette étape cesse d'attendre l'administrateur. À vérifier avec
+> `cat /etc/caddy/Caddyfile`.
+
+### Le fichier nginx, si le frontal changeait
+
 [`deploiement/nginx-hote-marketing.conf`](../deploiement/nginx-hote-marketing.conf)
-est prêt à être installé.
+reste dans le dépôt. Il ne s'applique pas à ce serveur, mais il porte les deux
+réglages ci-dessus, qui redeviendraient indispensables.
 
 ```bash
 sudo cp deploiement/nginx-hote-marketing.conf /etc/nginx/sites-available/marketing.datumacademy.com
@@ -461,7 +499,37 @@ du nginx du conteneur ne s'applique pas. À vérifier avec
 
 ## 11. Ce qu'il faut demander à l'encadrante
 
-Trois points, dans cet ordre d'importance. Le premier bloque tout.
+**Une seule demande, après le relevé du 4 décembre** : l'accès à Docker. Le
+dossier de déploiement s'est révélé accessible (§2) et le frontal est
+identifié (§7), donc les deux autres points tombent.
+
+> Bonjour Arame,
+>
+> Pardon, j'ai été trop technique. En une phrase : il me manque une commande
+> de ta part sur le VPS.
+>
+> ```
+> sudo usermod -aG docker balita
+> ```
+>
+> Mon compte n'a pas le droit de lancer des conteneurs Docker, et toute
+> l'application tourne en conteneurs. Sans cette commande, je ne peux rien
+> démarrer.
+>
+> Pour le reste, j'ai trouvé : le serveur utilise Caddy, et
+> `/srv/datum-admin/platforms/marketing` est bien accessible — je déploie donc
+> là, comme tu l'avais prévu.
+>
+> Quand l'application tournera, il restera trois lignes à ajouter dans
+> `/etc/caddy/Caddyfile` pour que `marketing.datumacademy.com` l'affiche. Je te
+> les enverrai, c'est l'affaire de deux minutes.
+>
+> Merci !
+
+### La version longue, si elle en demande le détail
+
+Ce qui suit était la demande initiale, en trois points. Elle s'est révélée
+trop détaillée pour être lue : le premier point suffit.
 
 > Bonjour Arame,
 >
