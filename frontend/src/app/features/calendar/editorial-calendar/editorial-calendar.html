@@ -81,10 +81,15 @@
                 <span class="dnum">{{ day.dayNumber }}</span>
 
                 @for (webinar of day.webinars; track webinar.id_webinars) {
-                  <a class="cal-item is-webinar" [routerLink]="['/webinaires', webinar.id_webinars]">
+                  <button
+                    class="cal-item is-webinar"
+                    type="button"
+                    aria-haspopup="dialog"
+                    (click)="openedWebinar.set(webinar.id_webinars)"
+                  >
                     <app-icon name="video" size="sm" />
                     <span class="cal-item-title">{{ webinar.title }}</span>
-                  </a>
+                  </button>
                 }
 
                 @for (publication of day.publications; track (publication.source ?? 'cycle') + publication.id) {
@@ -140,11 +145,16 @@
           <div class="panel-head"><h2>À venir</h2></div>
           <div class="panel-body">
             @for (webinar of monthWebinars(); track webinar.id_webinars) {
-              <a class="up-row" [routerLink]="['/webinaires', webinar.id_webinars]">
+              <button
+                class="up-row"
+                type="button"
+                aria-haspopup="dialog"
+                (click)="openedWebinar.set(webinar.id_webinars)"
+              >
                 <span class="up-when num">{{ webinarTime(webinar) }}</span>
                 <span class="up-title">{{ webinar.title }}</span>
                 <app-icon name="video" size="sm" />
-              </a>
+              </button>
             }
             @for (publication of monthPublications(); track (publication.source ?? 'cycle') + publication.id) {
               <button class="up-row" type="button" (click)="select(publication)">
@@ -196,3 +206,7 @@
     </div>
   }
 </div>
+
+@if (openedWebinar(); as id) {
+  <app-webinar-detail [id]="id" (closed)="openedWebinar.set(null)" (changed)="refreshWebinars()" />
+}
