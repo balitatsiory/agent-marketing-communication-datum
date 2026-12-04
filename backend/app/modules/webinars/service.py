@@ -10,6 +10,7 @@ import secrets
 import unicodedata
 from collections import Counter
 from collections.abc import Collection
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -22,6 +23,7 @@ from app.core.storage import Stockage
 from app.modules.media.models import Media
 from app.modules.meeting_speakers import service as speakers_service
 from app.modules.meeting_speakers.schemas import SpeakerWebinar
+from app.modules.newsletter import annonce_changement
 from app.modules.platforms import service as platforms_service
 from app.modules.publications.models_cibles import (
     PublicationRecord,
@@ -69,6 +71,8 @@ from app.modules.webinars.models import (
 from app.modules.webinars.queries import WebinarFilters
 from app.modules.webinars.schemas import (
     AccountStats,
+    ChangeNotice,
+    ChangeNoticePreparation,
     CountItem,
     DailyCount,
     MeetingSettings,
@@ -899,11 +903,23 @@ async def update_webinar(
     categories = champs.pop("category_codes", None)
     speaker_ids = champs.pop("speaker_ids", None)
     motif = champs.pop("change_comment", None)
+    champs.pop("notice", None)
     # Ces colonnes ne sont pas nullables : un `null` envoyé veut dire « inchangé ».
     for nom in ("title", "link_mode", "registration_mode", "is_date_confirmed"):
         if champs.get(nom) is None:
             champs.pop(nom, None)
     _refuser_si_detenu_par_zoom(webinaire, champs)
+    # WEB-13 : avant tout changement, pour que rien ne soit écrit si l'annonce manque.
+    annonce = None
+    if "starts_at" in champs:
+        annonce = await annonce_changement.exiger(
+            session,
+            webinaire,
+            annonce_changement.REPORT,
+            par,
+            donnees.notice.variables if donnees.notice else None,
+            champs["starts_at"],
+        )
     # La réunion ne se crée qu'à la validation d'un brouillon : une fiche déjà
     # validée passée en « Zoom » resterait sans réunion ni lien.
     if (
@@ -958,6 +974,8 @@ async def update_webinar(
         await appliquer_inscription(session, webinaire)
     if statut == STATUS_SCHEDULED:
         await annonces.modifie(session, webinaire, avant, par.id_users)
+    if annonce is not None:
+        await annonce_changement.envoyer(session, annonce, par)
     return await get_webinar(session, stockage, id_webinars, can_manage=True)
 
 
@@ -990,18 +1008,28 @@ async def cancel_webinar(
     id_webinars: int,
     commentaire: str | None,
     par: User,
+    message: ChangeNotice | None = None,
 ) -> WebinarDetailRead:
     """Annule un webinaire en brouillon ou programmé (WEB-1). Les formulaires IAGORA ferment.
 
-    La réunion Zoom, s'il y en a une, n'est pas supprimée ; les inscrits ne sont pas prévenus.
+    La réunion Zoom, s'il y en a une, n'est pas supprimée. S'il a des inscrits et reste à venir,
+    l'annonce part avec l'annulation (WEB-13).
 
     Raises:
-        NotFoundError, ConflictError (webinaire passé ou déjà annulé).
+        NotFoundError, ConflictError (webinaire passé ou déjà annulé),
+        ApiError (annonce obligatoire absente ou impossible).
     """
     webinaire = await charger(session, id_webinars, verrouiller=True)
     statut = await code_statut(session, webinaire)
     if statut not in (STATUS_DRAFT, STATUS_SCHEDULED):
         raise ConflictError("Seul un webinaire en préparation ou programmé peut être annulé.")
+    annonce = await annonce_changement.exiger(
+        session,
+        webinaire,
+        annonce_changement.ANNULATION,
+        par,
+        message.variables if message else None,
+    )
     webinaire.journal_par = par.id_users
     webinaire.journal_commentaire = commentaire or None
     webinaire.id_webinar_statuses = await id_statut(session, STATUS_CANCELLED)
@@ -1017,6 +1045,8 @@ async def cancel_webinar(
     await session.flush()
     if statut == STATUS_SCHEDULED:
         await annonces.retire(session, webinaire, par.id_users)
+    if annonce is not None:
+        await annonce_changement.envoyer(session, annonce, par)
     logger.info("Webinaire %s annulé", id_webinars)
     return await get_webinar(session, stockage, id_webinars, can_manage=True)
 
@@ -1046,11 +1076,33 @@ async def _journal(session: AsyncSession, id_webinars: int) -> list[WebinarHisto
     ]
 
 
+async def preparer_annonce(
+    session: AsyncSession,
+    id_webinars: int,
+    kind: str,
+    starts_at: datetime | None,
+    par: User,
+) -> ChangeNoticePreparation:
+    """Ce que l'écran doit montrer avant un report ou une annulation (WEB-13)."""
+    webinaire = await charger(session, id_webinars)
+    pret = await annonce_changement.preparer(session, webinaire, kind, par, starts_at)
+    return ChangeNoticePreparation.model_validate(asdict(pret))
+
+
 async def archive_webinar(session: AsyncSession, id_webinars: int, par: User) -> None:
     """Archive la fiche et ferme ses formulaires. La réunion Zoom n'est pas touchée."""
     webinaire = await charger(session, id_webinars, verrouiller=True)
     # Un webinaire déjà annulé a été annoncé au moment de l'annulation.
     etait_programme = await code_statut(session, webinaire) == STATUS_SCHEDULED
+    # D46 : archiver ne doit pas retirer en silence une séance que des inscrits attendent.
+    if (
+        etait_programme
+        and (webinaire.starts_at is None or webinaire.starts_at > datetime.now(UTC))
+        and await annonce_changement.a_des_inscrits(session, id_webinars)
+    ):
+        raise ConflictError(
+            "Ce webinaire a des inscrits : annulez-le d'abord, ils seront prévenus."
+        )
     webinaire.deleted_at = datetime.now(UTC)
     webinaire.id_users_changed_by = par.id_users
     pages = await session.execute(

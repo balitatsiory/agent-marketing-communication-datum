@@ -516,3 +516,14 @@
     </div>
   </div>
 }
+
+@if (rescheduleNotice(); as preparation) {
+  <app-change-notice
+    kind="reschedule"
+    [preparation]="preparation"
+    [busy]="busy()"
+    [error]="noticeError()"
+    (confirmed)="saveWithNotice($event)"
+    (closed)="rescheduleNotice.set(null)"
+  />
+}

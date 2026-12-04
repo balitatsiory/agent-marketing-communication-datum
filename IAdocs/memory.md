@@ -253,3 +253,5 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **4 décembre — NT2 et NT3 faits** (branche `claude/notifications-nt2`, migration `0036`) : on émet par `notifications.service.emettre` et on solde par `solder` (jamais de texte stocké ; détails ajoutés par `details`, D37). Décisions D37 à D42 appliquées ou notées pour NT4 (D41 : toujours notifier). L'ancienne table reste sous `notifications_anciennes`. Suite : NT4.
 
 **4 décembre — NT4 fait** (branche `claude/notifications-nt4`, migration `0037`) : les modules émettent leurs avis (`*/annonces.py`) ; `notifications/veille.py` regarde ce qu'aucune action ne déclenche. Un avis émis sur un chemin d'erreur doit être validé avant que la requête échoue. D43 à D46 : réponses pour WEB-13.
+
+**4 décembre — WEB-13 fait** (branche `claude/web-13-annonce`) : `newsletter/annonce_changement.py` ; on exige l'annonce **avant** de modifier la fiche, et l'envoi valide la transaction. Choix à confirmer : sans le droit `send_newsletters`, le report ou l'annulation est refusé.

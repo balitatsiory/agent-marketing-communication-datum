@@ -242,12 +242,15 @@ async def _communes(
 
 
 async def creer_envoi(
-    session: AsyncSession, donnees: NewsletterSendCreate, par: User
+    session: AsyncSession, donnees: NewsletterSendCreate, par: User, *, partir: bool = True
 ) -> NewsletterSendDetailRead:
     """Envoie tout de suite, ou programme, un modèle dont une version est en service.
 
     Chacun reçoit son propre message : une copie cachée afficherait le même « Bonjour » à tout
     le monde et exposerait les adresses les unes aux autres.
+
+    Args:
+        partir: faux pour seulement enregistrer un envoi immédiat ; l'appelant le fait partir.
     """
     modele, categorie, _ = await service.charger_modele(session, donnees.id_mail_templates)
     versions = (await service.versions_de(session, [modele.id_mail_templates]))[
@@ -380,7 +383,7 @@ async def creer_envoi(
     await poser_statut(session, envoi, SEND_STATUS_SCHEDULED, par)
     await session.commit()
 
-    if donnees.scheduled_at is None:
+    if donnees.scheduled_at is None and partir:
         await traiter(session, envoi.id_newsletter_sends, tout=True)
     detail = await service.obtenir_envoi(session, envoi.id_newsletter_sends)
     return detail.model_copy(update={"excluded_unsubscribed": ecartes})
@@ -520,6 +523,12 @@ async def _traiter_un_paquet(
         ):
             await _abandonner(session, envoi, SEND_STATUS_CANCELLED, "Webinaire annulé.")
             return False
+
+    # Un départ qui n'a jamais rendu de résultat (arrêt du serveur) est clos : le message
+    # reste « résultat inconnu » et n'est pas renvoyé tout seul.
+    for ligne in await _lignes(session, id_newsletter_sends):
+        if ligne.sending_until is not None and not en_depart(ligne, maintenant):
+            ligne.sending_until = None
 
     if envoi.id_mail_templates is None:
         return False

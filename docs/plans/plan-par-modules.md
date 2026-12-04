@@ -3,14 +3,13 @@
 **Mise à jour du 04/12.** Tout ce qui est marqué ✅ est dans `main`, dont : PR 59 à 61 (Publications P5 à P7, Webinaires
 W1 à W4, Newsletters N0 à N3), **PR 62** (relevé quotidien et alerte des comptes, RES-1 et RES-3), **PR 63** (prévenir les
 inscrits, WEB-9 à WEB-11 ; durée toujours facultative), **PR 64** (onglet « Envois », WEB-12 et NL-8) et **PR 65**
-(CAL-3). La base de développement est à `0034`.
+(CAL-3). La base de développement est à `0036` ; les migrations `0037` et `0038` sont à appliquer.
 **Essais réels jugés réussis** : refus d'une publication, newsletters, webinaires, « prévenir les inscrits ». Le relevé
 quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter », un
 report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
-**Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D42 sont tranchées (04/12). **NT1 fait**
-(PR 66, ouverte, migration `0035`) ; **NT2 et NT3 faits**
-(PR 67, ouverte, migration `0036`), à fusionner après la 66 ; **NT4 fait** sur `claude/notifications-nt4`, à relire
-(migration `0037`). Les points marqués « proposé » restent des propositions de conception.
+**Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D46 sont tranchées (04/12). **NT1 fait**
+et fusionné (PR 66, migration `0035`). À fusionner, dans cet ordre : **PR 67** (NT2 et NT3, migration `0036`), **PR 69**
+(NT4, migrations `0037` et `0038`), **PR 70** (WEB-13). Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -20,14 +19,13 @@ Ordre proposé le 04/12 : les Notifications passent en premier (choix du 04/12).
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | **Notifications** : NT1 à NT4 ✅, à relire et fusionner | Les 26 types branchés sont prêts | Fusionner la PR 67 après le retour de CodeRabbit, puis NT4 |
-| 2 | **WEB-13** (D32) : prévenir obligatoirement les inscrits d'un report ou d'une annulation | Évite les oublis | Préciser les trois points du chapitre 5.3 |
-| 3 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
-| 4 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
-| 5 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
-| 6 | Messagerie (MSG-1) : écran fictif ; la branche `messagerie_unifiee_messages` (1 commit) a plus de 80 commits de retard sur `main` | Le travail existe et s'éloigne de `main` | Dire si elle est à reprendre ou à refaire |
-| 7 | Écrans des webinaires : WEB-6 (supports), WEB-7 (relevés), WEB-3 (présence) | L'API des deux premiers est prête | Un compte Zoom pour essayer |
-| 8 | Prompts et modèles IA (I1 à I3) | Dernier grand lot non commencé avec les Notifications | Après les Notifications |
+| 1 | **Notifications** : NT1 à NT4 ✅, à relire et fusionner | Les 26 types branchés sont prêts, WEB-13 aussi (PR 70) | Fusionner la PR 67 après le retour de CodeRabbit, puis la 69, puis la 70 |
+| 2 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
+| 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
+| 4 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
+| 5 | Messagerie (MSG-1) : écran fictif ; la branche `messagerie_unifiee_messages` (1 commit) a plus de 80 commits de retard sur `main` | Le travail existe et s'éloigne de `main` | Dire si elle est à reprendre ou à refaire |
+| 6 | Écrans des webinaires : WEB-6 (supports), WEB-7 (relevés), WEB-3 (présence) | L'API des deux premiers est prête | Un compte Zoom pour essayer |
+| 7 | Prompts et modèles IA (I1 à I3) | Dernier grand lot non commencé avec les Notifications | Après les Notifications |
 | Avant la production | Newsletters : adresse publique (`PUBLIC_APP_URL` : les liens de désinscription envoyés aujourd'hui mènent à votre poste), limite d'envoi IONOS, essai Zoom ; premier envoi réel sur Facebook | Sans adresse publique, un destinataire ne peut pas se désinscrire | L'adresse et l'hébergement |
 | Plus tard | Journal des appels et erreurs non classées (C1, RES-2) | | Valider les tables de C1 |
 | Plus tard | Droits journalisés (AUT-2), variantes de médias (MED-1), retrait après envoi, dépôt de documents (RAG-1), fil d'activité (ACT-1), paramètres (SET-1) | Moins urgent ou à concevoir | Une conception pour RAG-1, ACT-1 et SET-1 |
@@ -90,7 +88,7 @@ pas sur `main`. La base compte aussi 35 tables absentes de la conception ou nomm
 ### Corrections par priorité
 
 Chaque module a trois sous-chapitres : « Corrections » (la liste, 66 au total), « Corrigé » et
-« Reste à faire ». Quarante-huit corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, quinze le 03/12, trois le 04/12. Les
+« Reste à faire ». Quarante-neuf corrections sont appliquées (✅) : quatre le 01/12, vingt-six le 02/12, quinze le 03/12, quatre le 04/12. Les
 constats viennent d'une lecture du code de `origin/main` (`10c3263`) ; ils n'ont pas été rejoués dans
 l'application et sont à reconfirmer au moment de corriger. La colonne « Possible » dit si une
 correction peut se faire sans attendre un lot.
@@ -98,9 +96,9 @@ correction peut se faire sans attendre un lot.
 | Priorité | Sens | Nombre | Appliquées ✅ | Restantes |
 |---|---|---|---|---|
 | 1 · Critique | Sécurité, données fausses affichées ou envoyées, travail perdu | 11 | 11 | 0 |
-| 2 · Importante | Fonction attendue absente ou incomplète | 36 | 26 | 10 |
+| 2 · Importante | Fonction attendue absente ou incomplète | 36 | 27 | 9 |
 | 3 · Confort | Finition et nettoyage | 19 | 11 | 8 |
-| **Total** | | **66** | **48** | **18** |
+| **Total** | | **66** | **49** | **17** |
 
 Ordre conseillé pour la priorité 1 :
 
@@ -631,12 +629,24 @@ Proposé : **ne rien renommer** et préfixer les nouvelles tables en `webinar_`.
 | WEB-10 ✅ | 3 · Confort | `/newsletter/envois` | L'ancienne date du message de report se recopie à la main | ✅ Appliquée le 03/12 : date que les inscrits connaissent, tirée du journal |
 | WEB-11 ✅ | 2 · Importante | `/newsletter/modeles` | Le seul modèle de changement est écrit pour un report : il annonce une « nouvelle séance » même en cas d'annulation | ✅ Appliquée le 03/12 : modèle standard « Annulation — séance », installable seul depuis la fiche |
 | WEB-12 ✅ | 2 · Importante | Fiche | Les messages d'un webinaire (rappels, report, annulation…) ne se voient que mêlés aux autres dans la Boîte d'envois | ✅ Appliquée le 04/12 (PR 64) : onglet « Envois » avec les programmés puis l'historique ; « Voir » ouvre l'envoi |
-| WEB-13 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Un report ou une annulation s'enregistre sans prévenir personne : l'oubli est possible (D32) | Maintenant |
+| WEB-13 ✅ | 2 · Importante | `/webinaires/:id/modifier`, fiche | Un report ou une annulation s'enregistre sans prévenir personne : l'oubli est possible (D32) | ✅ Faite le 04/12 (branche `claude/web-13-annonce`) : le message se valide à l'écran et part à l'enregistrement |
 
 ### 5.2 Corrigé
 
 WEB-1, WEB-2 et WEB-5 (03/12, PR 59), avec les lots W1 à W4 ; WEB-4 (03/12, PR 61) ; WEB-8 (02/12) ;
-WEB-9 à WEB-11 (03/12, PR 63) ; WEB-12 (04/12).
+WEB-9 à WEB-11 (03/12, PR 63) ; WEB-12 (04/12) ; WEB-13 (04/12).
+
+Règles de l'annonce obligatoire (WEB-13 ; D32, D43 à D46) :
+
+- elle vaut pour un webinaire validé, avec des inscrits non désabonnés, dont la séance (ancienne ou nouvelle) est à
+  venir ; un changement de date ou d'heure à la minute près, ou une annulation ;
+- le message part tout de suite, avec le modèle en service ; sans compte d'envoi, sans modèle, ou sans le droit
+  `send_newsletters`, **rien n'est enregistré** (le droit : choix fait en codant, à confirmer) ;
+- le message part après l'enregistrement ; s'il n'est pas accepté, le changement reste, la personne en est
+  avertie et la fiche propose de nouveau de prévenir (choix fait après relecture, à confirmer) ;
+- une date effacée alors que des inscrits attendent est refusée ; archiver aussi, tant que ce n'est pas annulé ;
+- un changement repris de zoom.us n'envoie rien : la fiche propose « Prévenir les inscrits » ;
+- un changement du seul lien d'accès n'impose pas d'annonce.
 
 Règles de la proposition (WEB-9) :
 
@@ -650,15 +660,10 @@ Fait hors liste et déjà fusionné : les intervenants (tables, liens avec les w
 
 ### 5.3 Reste à faire
 
-Corrections : 4 restantes sur 13.
-
-**WEB-13 (D32), à préciser au démarrage :** une date changée sur zoom.us puis « Actualiser » ne peut pas être
-bloquée à l'écran (la proposition « Prévenir les inscrits » reste) ; que faire sans compte d'envoi ou sans modèle en
-service ; une simple correction de date enverra aussi un message (choix assumé).
+Corrections : 3 restantes sur 13.
 
 | N° | Priorité | Page | Possible |
 |---|---|---|---|
-| WEB-13 | 2 · Importante | `/webinaires/:id/modifier`, fiche | Maintenant (D32) |
 | WEB-3 | 2 · Importante | Fiche, onglet inscriptions | Maintenant (colonnes créées par W1 ; API et écran à écrire) |
 | WEB-6 | 3 · Confort | Fiche, détail | Maintenant (supports : API prête ; compte rendu : aucune saisie ni lecture Zoom) |
 | WEB-7 | 3 · Confort | `/webinaires`, statistiques | Maintenant (API prête) |

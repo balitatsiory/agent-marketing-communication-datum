@@ -1,0 +1,98 @@
+@let pret = preparation();
+<div class="modal-back change-notice-back" (click)="dismiss()">
+  <div
+    class="modal small"
+    appDialog
+    (dialogClosed)="dismiss()"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Prévenir les inscrits"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h2>Prévenir les inscrits</h2>
+      <button class="btn btn-icon btn-ghost" type="button" aria-label="Fermer" [disabled]="busy()" (click)="dismiss()">
+        <app-icon name="close" size="sm" />
+      </button>
+    </div>
+
+    <div class="modal-body change-notice">
+      <p>
+        {{ pret.recipient_count }} inscrit(s) attendent cette séance :
+        {{ kind() === 'cancellation' ? 'son annulation' : 'sa nouvelle date' }} leur est envoyée
+        <b>tout de suite</b>, en même temps que l’enregistrement.
+      </p>
+      @if (pret.variables['ancienne_date']; as ancienne) {
+        <p class="cap">Date annoncée comme ancienne : {{ ancienne }} (heure du webinaire).</p>
+      }
+
+      @for (blocker of pret.blockers; track blocker.code) {
+        <p class="notice is-error"><app-icon name="warn" size="sm" />{{ blocker.message }}</p>
+      }
+      @if (blockedBy('email_account_missing')) {
+        <a class="link" routerLink="/newsletter/comptes-envoi">Ouvrir « Comptes d’envoi »</a>
+      }
+      @if (blockedBy('template_missing')) {
+        <a class="link" routerLink="/newsletter/modeles">Ouvrir « Modèles de mail »</a>
+      }
+
+      @if (!pret.blockers.length) {
+        <p class="cap">Modèle « {{ pret.template_name }} », envoyé depuis {{ pret.sender }}.</p>
+      }
+
+      <div class="field">
+        <label for="cn-nature">Ce qui change</label>
+        <input
+          id="cn-nature"
+          class="input"
+          type="text"
+          maxlength="200"
+          data-autofocus
+          [value]="nature()"
+          (input)="nature.set($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label for="cn-detail">Précision pour les inscrits</label>
+        <textarea
+          id="cn-detail"
+          class="textarea"
+          rows="3"
+          maxlength="1000"
+          [value]="detail()"
+          (input)="detail.set($any($event.target).value)"
+        ></textarea>
+      </div>
+      @if (pret.needs_default_name) {
+        <div class="field">
+          <label for="cn-prenom">Prénom par défaut</label>
+          <input
+            id="cn-prenom"
+            class="input"
+            type="text"
+            maxlength="80"
+            [value]="defaultName()"
+            (input)="defaultName.set($any($event.target).value)"
+          />
+          <span class="cap">Certains inscrits n’ont pas de nom : le message le leur donne à la place.</span>
+        </div>
+      }
+
+      @if (error(); as refus) {
+        <p class="notice is-error" role="alert"><app-icon name="warn" size="sm" />{{ refus }}</p>
+      }
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn" type="button" [disabled]="busy()" (click)="dismiss()">Ne rien changer</button>
+      <button class="btn btn-primary" type="button" [disabled]="!canSend() || busy()" (click)="send()">
+        @if (busy()) {
+          <span class="spinner" aria-hidden="true"></span>
+        } @else {
+          <app-icon name="send" size="sm" />
+        }
+        {{ kind() === 'cancellation' ? 'Annuler et prévenir' : 'Enregistrer et prévenir' }}
+      </button>
+    </div>
+  </div>
+</div>

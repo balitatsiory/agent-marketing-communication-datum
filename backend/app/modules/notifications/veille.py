@@ -97,7 +97,7 @@ async def publications_non_validees(session: AsyncSession, maintenant: datetime)
             await notifications.emettre(
                 session,
                 PUBLICATION_NON_VALIDEE,
-                valeurs={"title": titre, "time": dates.moment(echeance), "echeance": repere},
+                valeurs={"title": titre, "time": dates.heure_et_jour(echeance), "echeance": repere},
                 auteur=auteur,
                 id_publications=id_publications,
             )

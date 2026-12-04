@@ -661,7 +661,7 @@
             [value]="cancelReason()"
             (input)="cancelReason.set($any($event.target).value)"
           />
-          <span class="cap">La réunion Zoom reste. Les inscrits ne sont pas prévenus automatiquement.</span>
+          <span class="cap">La réunion Zoom reste. S’il y a des inscrits, leur message est à valider ensuite.</span>
           <button class="btn" type="button" (click)="confirming.set(null)">Revenir</button>
           <button class="btn btn-danger" type="button" [disabled]="busy()" (click)="cancelWebinar()">
             Annuler le webinaire
@@ -755,4 +755,15 @@
       </div>
     </div>
   }
+}
+
+@if (cancelNotice(); as preparation) {
+  <app-change-notice
+    kind="cancellation"
+    [preparation]="preparation"
+    [busy]="busy()"
+    [error]="cancelError()"
+    (confirmed)="cancelWithNotice($event)"
+    (closed)="cancelNotice.set(null)"
+  />
 }

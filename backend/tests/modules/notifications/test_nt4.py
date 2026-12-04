@@ -1,6 +1,7 @@
 """Notifications, lot NT4 : chaque module livre ses avis."""
 
 import io
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -19,6 +20,7 @@ from app.modules.media.images import ImageTropGrandeError
 from app.modules.newsletter import annonces, automatisation, envois
 from app.modules.newsletter.models import NewsletterSend, NewsletterSendRecipient
 from app.modules.notifications import service, veille
+from app.modules.notifications.models import NotificationEvent
 from app.modules.notifications.schemas import NotificationRead
 from app.modules.social_accounts.models import SocialAccount
 from tests.conftest import entete
@@ -345,6 +347,7 @@ async def test_une_publication_non_validee_se_signale_une_fois(
 
     [alerte] = await recues(session, equipe.marie.id_users, "PUBLICATION_NON_VALIDEE")
     assert "sans validation" in alerte.body and alerte.priority == "critical"
+    assert re.search(r"est prévue à \d{1,2} h \d{2} le \w+ ", alerte.body), alerte.body
     await approuver(client, equipe, pid)
     [apres] = await recues(session, equipe.marie.id_users, "PUBLICATION_NON_VALIDEE")
     assert apres.is_read is True
@@ -455,3 +458,49 @@ async def test_une_image_trop_grande_par_adresse_previent_aussi(
 
     [refus] = await recues(session, marie.id_users, "IMPORT_REFUSE")
     assert "grande.png" in refus.body
+
+
+async def test_un_depart_abandonne_est_clos_et_l_avis_de_fin_part(
+    client: AsyncClient,
+    session: AsyncSession,
+    bureau: Bureau,  # noqa: F811
+    fabrique_utilisateur: Fabrique,
+) -> None:
+    with patch(SMTP, new=smtp()):
+        reponse = await envoyer(
+            client,
+            bureau,
+            recipients=[
+                {"email": "aina@exemple.fr", "display_name": "Aina"},
+                {"email": "bao@exemple.fr", "display_name": "Bao"},
+            ],
+        )
+    identifiant = reponse.json()["id_newsletter_sends"]
+    relecteur = await fabrique_utilisateur(droits=["review_publications"])
+    # Comme après un arrêt du serveur en plein départ : un message sans résultat.
+    ligne = (
+        await session.execute(
+            select(NewsletterSendRecipient)
+            .where(NewsletterSendRecipient.id_newsletter_sends == identifiant)
+            .limit(1)
+        )
+    ).scalar_one()
+    ligne.is_delivered = False
+    ligne.sending_until = datetime.now(UTC) - timedelta(minutes=1)
+    evenements = (
+        await session.execute(
+            select(NotificationEvent).where(NotificationEvent.id_newsletter_sends == identifiant)
+        )
+    ).scalars()
+    for evenement in evenements.all():
+        evenement.id_newsletter_sends = None  # l'avis du premier passage ne compte pas ici
+    await session.flush()
+
+    with patch(SMTP, new=(faux := smtp())):
+        await automatisation.traiter_les_dus(session, datetime.now(UTC))
+
+    assert faux.await_count == 0  # jamais renvoyé tout seul
+    await session.refresh(ligne)
+    assert ligne.sending_until is None
+    [fin] = await recues(session, relecteur.id_users, "LOT_ENVOYE")
+    assert fin.body.endswith("envoyé à 1 destinataires")

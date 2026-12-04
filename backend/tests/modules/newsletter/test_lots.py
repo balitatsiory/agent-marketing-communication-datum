@@ -240,9 +240,7 @@ async def test_un_envoi_programme_s_annule_avant_son_heure(
         assert annule.json()["history"][-1]["comment"] == "Erreur de date"
         await automatisation.passer(session, quand + timedelta(minutes=1))
         assert faux.await_count == 0
-    encore = await client.post(
-        f"{NL}/sends/{identifiant}/cancel", headers=bureau.entetes, json={}
-    )
+    encore = await client.post(f"{NL}/sends/{identifiant}/cancel", headers=bureau.entetes, json={})
     assert encore.status_code == 409
 
 
@@ -270,16 +268,17 @@ async def test_les_rappels_suivent_la_seance(
 
     # Report : le rappel encore prévu suit ; la veille, annulée pour l'ancienne date, revient.
     nouveau = debut + timedelta(days=1)
-    reporte = await client.patch(
-        f"/api/v1/webinars/{fiche['id_webinars']}",
-        headers=bureau.entetes,
-        json={"starts_at": nouveau.isoformat()},
-    )
+    with patch(SMTP, new=smtp()):
+        reporte = await client.patch(
+            f"/api/v1/webinars/{fiche['id_webinars']}",
+            headers=bureau.entetes,
+            json={"starts_at": nouveau.isoformat(), "notice": {}},
+        )
     assert reporte.status_code == 200, reporte.text
     await automatisation.planifier_rappels(session, maintenant)
     apres = {e.id_newsletter_sends: e for e in await envois_de(session)}
     assert apres[heure].scheduled_at == nouveau - timedelta(minutes=60)
-    assert len(apres) == 3
+    assert len(apres) == 4  # les trois rappels, et l'annonce du report
 
     # À son heure, le rappel part aux inscrits, avec le mot du délai.
     with patch(SMTP, new=(faux := smtp())):
@@ -292,9 +291,13 @@ async def test_les_rappels_suivent_la_seance(
     assert messages[0]["Subject"].startswith("Dans une heure")
 
     # Le webinaire annulé, plus aucun rappel ne reste prévu.
-    await client.post(
-        f"/api/v1/webinars/{fiche['id_webinars']}/cancel", headers=bureau.entetes, json={}
-    )
+    with patch(SMTP, new=smtp()):
+        annule = await client.post(
+            f"/api/v1/webinars/{fiche['id_webinars']}/cancel",
+            headers=bureau.entetes,
+            json={"notice": {}},
+        )
+    assert annule.status_code == 200, annule.text
     await automatisation.planifier_rappels(session, maintenant)
     restants = [
         await statut(client, bureau, e.id_newsletter_sends) for e in await envois_de(session)
@@ -345,9 +348,7 @@ async def test_la_simulation_ecrit_les_messages_sans_rien_envoyer(
 # --- N3 : essais, relance, confirmation -------------------------------------
 
 
-async def test_la_relance_ne_renvoie_qu_aux_echecs(
-    client: AsyncClient, bureau: Bureau
-) -> None:
+async def test_la_relance_ne_renvoie_qu_aux_echecs(client: AsyncClient, bureau: Bureau) -> None:
     destinataires = [
         {"email": "aina@exemple.fr", "display_name": "Aina"},
         {"email": "bao@exemple.fr", "display_name": "Bao"},
@@ -435,9 +436,7 @@ async def test_la_confirmation_part_avec_le_lien_et_seulement_si_activee(
         headers=bureau.entetes,
     )
     assert efface.status_code in (200, 204), efface.text
-    adresses = (
-        await session.execute(select(NewsletterSendRecipient.email))
-    ).scalars().all()
+    adresses = (await session.execute(select(NewsletterSendRecipient.email))).scalars().all()
     assert "aina@exemple.fr" not in adresses and "bao@exemple.fr" in adresses
 
 
@@ -573,4 +572,3 @@ async def test_la_liste_se_limite_aux_envois_d_un_webinaire(
     assert [e["id_webinars"] for e in liste["items"]] == [premier["id_webinars"]]
     assert liste["items"][0]["status_code"] == "scheduled"
     assert (await client.get(f"{NL}/sends", headers=bureau.entetes)).json()["total"] == 3
-
