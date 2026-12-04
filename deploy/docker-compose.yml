@@ -1,0 +1,76 @@
+# Pile IAGORA en ligne : base, API, site et HTTPS. Voir docs/deploiement.md.
+#
+#   docker compose up -d --build
+#
+# Les secrets sont dans deploy/.env (modèle : .env.example), jamais dans git.
+
+name: iagora-prod
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?à renseigner dans deploy/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à renseigner dans deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?à renseigner dans deploy/.env}
+      TZ: UTC
+    # Aucun port publié : la base n'est joignable que par les services de la pile.
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      PUBLIC_APP_URL: https://${DOMAINE}
+    # Les migrations avant de servir. Un seul processus : les envois programmés tournent
+    # dedans. Pas de journal des accès : leurs adresses portent des jetons.
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+        --proxy-headers --forwarded-allow-ips='*' --no-access-log
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build: ../frontend
+    restart: unless-stopped
+    environment:
+      DOMAINE: ${DOMAINE:?à renseigner dans deploy/.env}
+    ports:
+      - "${PORT_HTTP:-80}:80"
+      - "${PORT_HTTPS:-443}:443"
+    volumes:
+      # Les certificats HTTPS : à garder d'un démarrage à l'autre.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

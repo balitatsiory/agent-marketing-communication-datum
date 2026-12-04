@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import get_settings
 from app.modules.notifications import dates
 from app.modules.notifications import service as notifications
 from app.modules.notifications.constants import DONNEES_MANQUANTES, PUBLICATION_NON_VALIDEE
@@ -37,6 +38,7 @@ from app.modules.social_accounts.models import (
     SocialAccountStatus,
     SocialAccountSync,
 )
+from app.modules.webhooks import service as webhooks
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +181,8 @@ async def passer(
             voulue, et on ne la signale pas.
     """
     maintenant = maintenant or datetime.now(UTC)
+    # Ménage du même tour : les événements reçus ne se gardent pas indéfiniment.
+    await webhooks.purger(session, get_settings().WEBHOOK_RETENTION_DAYS, maintenant)
     signales = await publications_non_validees(session, maintenant)
     if releves_actifs:
         signales += await donnees_manquantes(session, maintenant)

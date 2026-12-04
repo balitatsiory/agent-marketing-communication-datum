@@ -1,0 +1,3 @@
+# Les scripts lancés sur le serveur gardent des fins de ligne Unix.
+*.sh text eol=lf
+Caddyfile text eol=lf

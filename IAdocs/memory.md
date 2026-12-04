@@ -255,3 +255,8 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 **4 décembre — NT4 fait** (branche `claude/notifications-nt4`, migration `0037`) : les modules émettent leurs avis (`*/annonces.py`) ; `notifications/veille.py` regarde ce qu'aucune action ne déclenche. Un avis émis sur un chemin d'erreur doit être validé avant que la requête échoue. D43 à D46 : réponses pour WEB-13.
 
 **4 décembre — WEB-13 fait** (branche `claude/web-13-annonce`) : `newsletter/annonce_changement.py` ; on exige l'annonce **avant** de modifier la fiche, et l'envoi valide la transaction. Choix à confirmer : sans le droit `send_newsletters`, le report ou l'annulation est refusé.
+
+**5 décembre — Messagerie unifiée :** étude (plan, chapitre 11) avec webhook Meta et mise en ligne sur un VPS OVH ; rien n'est codé, D47 à D53 à prendre. Le dépôt est public : les comptes de `seed_dev.py` ne doivent jamais exister sur un serveur.
+
+**5 décembre — D0 et M1** (branche `claude/messagerie`) : `deploy/`, `docs/deploiement.md`, `app/outils/` (préparer le serveur, abonner la Page), module `webhooks` (migration `0039`). L'image de l'API exclut `scripts/` : les commandes du serveur vivent dans `app/outils`. D53 (migration `0004`) sans réponse.
+

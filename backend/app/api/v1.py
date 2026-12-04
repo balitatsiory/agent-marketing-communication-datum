@@ -20,6 +20,7 @@ from app.modules.publications.cycle_router import router as publications_cycle_r
 from app.modules.referentials.router import router as referentials_router
 from app.modules.social_accounts.router import router as social_accounts_router
 from app.modules.users.router import router as users_router
+from app.modules.webhooks.router import router as webhooks_router
 from app.modules.webinars.router import public_router as public_registration_router
 from app.modules.webinars.router import router as webinars_router
 from app.modules.zoom_accounts.router import router as zoom_accounts_router
@@ -43,8 +44,9 @@ api_v1_router.include_router(zoom_accounts_router)
 api_v1_router.include_router(webinars_router)
 api_v1_router.include_router(public_registration_router)
 api_v1_router.include_router(unsubscribe_router)
+api_v1_router.include_router(webhooks_router)
 
 # Les routeurs des modules suivants viendront ici, dans l'ordre de dépendance :
 # notifications, comptes réseaux sociaux, génération de contenu,
 # connecteurs, publications, calendrier, messagerie,
-# tableau de bord, activité, base de connaissances, webhooks.
+# tableau de bord, activité, base de connaissances.
