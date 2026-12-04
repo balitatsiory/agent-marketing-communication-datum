@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { EChartsOption } from 'echarts';
 import { toApiError } from '../../../core/api/api-error';
 import { WebinarDto, WebinarsApi } from '../../../core/api/webinars.api';
 import {
@@ -16,13 +17,24 @@ import {
   PublicationStatus,
   publicationLink,
 } from '../../../core/models/publication';
+import { SocialNetworkCode } from '../../../core/models/social-network';
 import { PublicationStore } from '../../../core/services/publication-store';
 import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
+import { Chart } from '../../../shared/chart/chart';
+import { cssToken, networkSeriesColors } from '../../../shared/chart/chart-theme';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { WebinarDetailDialog } from '../../webinars/webinar-detail/webinar-detail';
+
+const NETWORK_LABELS: Readonly<Record<SocialNetworkCode, string>> = {
+  linkedin: 'LinkedIn',
+  facebook: 'Facebook',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  youtube: 'YouTube',
+};
 
 /** Une case du calendrier mensuel. */
 interface CalendarDay {
@@ -57,7 +69,7 @@ const KANBAN_STATUSES: readonly PublicationStatus[] = [
 @Component({
   selector: 'app-editorial-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, NetworkLogo, StatusBadge, WebinarDetailDialog],
+  imports: [RouterLink, Topbar, Icon, NetworkLogo, StatusBadge, WebinarDetailDialog, Chart],
   templateUrl: './editorial-calendar.html',
   styleUrl: './editorial-calendar.scss',
 })
@@ -200,6 +212,242 @@ export class EditorialCalendar implements OnInit {
         return date.getFullYear() === first.getFullYear() && date.getMonth() === first.getMonth();
       })
       .sort((left, right) => sortKey(left).localeCompare(sortKey(right)));
+  });
+
+  /** Indicateurs éditoriaux calculés sur le mois affiché. */
+  protected readonly monthStats = computed(() => {
+    const first = this.cursor();
+    const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const pubs = this.monthPublications();
+    const webs = this.monthWebinars();
+
+    const pubDays = new Set<string>();
+    let publishedCount = 0;
+    let scheduledCount = 0;
+    for (const pub of pubs) {
+      const iso = pub.scheduledAt ?? pub.publishedAt;
+      if (iso) pubDays.add(dateKey(new Date(iso)));
+      if (pub.status === 'published') publishedCount += 1;
+      else if (pub.status === 'scheduled' || pub.status === 'approved') scheduledCount += 1;
+    }
+
+    const webinarDays = new Set<string>();
+    for (const web of webs) {
+      if (web.starts_at) webinarDays.add(dateKey(new Date(web.starts_at)));
+    }
+
+    const coveredByPublications = pubDays.size;
+    let coveredByWebinarsOnly = 0;
+    for (const key of webinarDays) {
+      if (!pubDays.has(key)) coveredByWebinarsOnly += 1;
+    }
+    const coveredTotal = coveredByPublications + coveredByWebinarsOnly;
+    const emptyDays = Math.max(0, daysInMonth - coveredTotal);
+    const publicationCoveragePct = Math.round((coveredByPublications / daysInMonth) * 100);
+    const totalCoveragePct = Math.round((coveredTotal / daysInMonth) * 100);
+    const totalContent = pubs.length + webs.length;
+    const avgPerWeek = Math.round((totalContent / (daysInMonth / 7)) * 10) / 10;
+
+    return {
+      daysInMonth,
+      coveredByPublications,
+      coveredByWebinarsOnly,
+      coveredTotal,
+      emptyDays,
+      publicationCoveragePct,
+      totalCoveragePct,
+      publicationsCount: pubs.length,
+      webinarsCount: webs.length,
+      publishedCount,
+      scheduledCount,
+      avgPerWeek,
+    };
+  });
+
+  /** Graphique 1 (Donut) : part du mois couverte par des publications et webinaires. */
+  protected readonly coverageChartOption = computed<EChartsOption>(() => {
+    const s = this.monthStats();
+    const accent = cssToken('--accent', '#167fa4');
+    const webinarColor = cssToken('--series-facebook', '#a855f7');
+    const emptyColor = cssToken('--ground-2', '#eaf1f4');
+    const ink = cssToken('--ink', '#212529');
+    const muted = cssToken('--muted', '#5d6d76');
+
+    const slices: { name: string; value: number; itemStyle: { color: string } }[] = [
+      {
+        name: 'Jours avec publication',
+        value: s.coveredByPublications,
+        itemStyle: { color: accent },
+      },
+    ];
+    if (s.coveredByWebinarsOnly > 0) {
+      slices.push({
+        name: 'Webinaire seul',
+        value: s.coveredByWebinarsOnly,
+        itemStyle: { color: webinarColor },
+      });
+    }
+    slices.push({
+      name: 'Jours sans contenu',
+      value: s.emptyDays,
+      itemStyle: { color: emptyColor },
+    });
+
+    return {
+      tooltip: {
+        trigger: 'item',
+        formatter: '{b} : <b>{c} j</b> ({d}%)',
+      },
+      legend: {
+        bottom: 0,
+        left: 'center',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { fontSize: 11 },
+      },
+      title: {
+        text: `${s.publicationCoveragePct} %`,
+        subtext: `${s.coveredByPublications} / ${s.daysInMonth} j`,
+        left: 'center',
+        top: '34%',
+        itemGap: 2,
+        textStyle: { fontSize: 20, fontWeight: 700, color: ink },
+        subtextStyle: { fontSize: 11, color: muted },
+      },
+      series: [
+        {
+          name: 'Couverture',
+          type: 'pie',
+          radius: ['54%', '74%'],
+          center: ['50%', '43%'],
+          avoidLabelOverlap: true,
+          label: { show: false },
+          emphasis: { scale: true, scaleSize: 4 },
+          data: slices,
+        },
+      ],
+    };
+  });
+
+  /** Graphique 2 (Barres empilées) : cadence hebdomadaire sur le mois affiché. */
+  protected readonly weeklyChartOption = computed<EChartsOption>(() => {
+    const accent = cssToken('--accent', '#167fa4');
+    const webinarColor = cssToken('--series-facebook', '#a855f7');
+
+    const activeWeeks = this.weeks()
+      .map((week) => week.filter((day) => day.isInMonth))
+      .filter((days) => days.length > 0);
+
+    const labels = activeWeeks.map((days, idx) => {
+      const start = days[0].dayNumber;
+      const end = days[days.length - 1].dayNumber;
+      return `S${idx + 1} (${start}–${end})`;
+    });
+    const pubCounts = activeWeeks.map((days) =>
+      days.reduce((sum, d) => sum + d.publications.length, 0),
+    );
+    const webCounts = activeWeeks.map((days) =>
+      days.reduce((sum, d) => sum + d.webinars.length, 0),
+    );
+
+    return {
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+      },
+      legend: {
+        bottom: 0,
+        left: 'center',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { fontSize: 11 },
+      },
+      grid: {
+        left: 34,
+        right: 12,
+        top: 14,
+        bottom: 46,
+      },
+      xAxis: {
+        type: 'category',
+        data: labels,
+      },
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+      },
+      series: [
+        {
+          name: 'Publications',
+          type: 'bar',
+          stack: 'activite',
+          barMaxWidth: 26,
+          itemStyle: { color: accent, borderRadius: [4, 4, 0, 0] },
+          data: pubCounts,
+        },
+        {
+          name: 'Webinaires',
+          type: 'bar',
+          stack: 'activite',
+          barMaxWidth: 26,
+          itemStyle: { color: webinarColor, borderRadius: [4, 4, 0, 0] },
+          data: webCounts,
+        },
+      ],
+    };
+  });
+
+  /** Graphique 3 (Barres horizontales) : répartition des publications du mois par réseau. */
+  protected readonly networkChartOption = computed<EChartsOption | null>(() => {
+    const pubs = this.monthPublications();
+    if (pubs.length === 0) return null;
+
+    const counts = new Map<SocialNetworkCode, number>();
+    for (const pub of pubs) {
+      for (const net of pub.networks) {
+        counts.set(net, (counts.get(net) ?? 0) + 1);
+      }
+    }
+    if (counts.size === 0) return null;
+
+    const palette = networkSeriesColors();
+    const entries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+
+    return {
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+      },
+      grid: {
+        left: 78,
+        right: 20,
+        top: 10,
+        bottom: 24,
+      },
+      xAxis: {
+        type: 'value',
+        minInterval: 1,
+      },
+      yAxis: {
+        type: 'category',
+        inverse: true,
+        data: entries.map(([code]) => NETWORK_LABELS[code]),
+      },
+      series: [
+        {
+          name: 'Publications',
+          type: 'bar',
+          barMaxWidth: 18,
+          data: entries.map(([code, value]) => ({
+            value,
+            itemStyle: {
+              color: palette[code],
+              borderRadius: [0, 4, 4, 0],
+            },
+          })),
+        },
+      ],
+    };
   });
 
   protected readonly kanbanColumns = computed<readonly KanbanColumn[]>(() =>

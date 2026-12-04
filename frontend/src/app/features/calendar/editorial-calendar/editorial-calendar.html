@@ -61,6 +61,46 @@
   </div>
 
   @if (view() === 'month') {
+    @if (monthStats(); as s) {
+      <!-- ---------- indicateurs du mois ---------- -->
+      <section class="cal-kpis" aria-label="Statistiques du mois">
+        <div class="kpi-card">
+          <span class="kpi-label">Jours couverts (publications)</span>
+          <strong class="kpi-val num">
+            {{ s.coveredByPublications }} / {{ s.daysInMonth }}
+            <span class="kpi-unit">j</span>
+          </strong>
+          <span class="kpi-sub">{{ s.publicationCoveragePct }} % du mois couvert</span>
+        </div>
+
+        <div class="kpi-card">
+          <span class="kpi-label">Jours avec activité</span>
+          <strong class="kpi-val num">
+            {{ s.coveredTotal }} / {{ s.daysInMonth }}
+            <span class="kpi-unit">j</span>
+          </strong>
+          <span class="kpi-sub">
+            {{ s.emptyDays }} jour{{ s.emptyDays > 1 ? 's' : '' }} sans contenu ({{ s.totalCoveragePct }} %)
+          </span>
+        </div>
+
+        <div class="kpi-card">
+          <span class="kpi-label">Publications du mois</span>
+          <strong class="kpi-val num">{{ s.publicationsCount }}</strong>
+          <span class="kpi-sub">
+            {{ s.publishedCount }} publiée{{ s.publishedCount > 1 ? 's' : '' }} ·
+            {{ s.scheduledCount }} programmée{{ s.scheduledCount > 1 ? 's' : '' }}
+          </span>
+        </div>
+
+        <div class="kpi-card">
+          <span class="kpi-label">Webinaires &amp; cadence</span>
+          <strong class="kpi-val num">{{ s.webinarsCount }}</strong>
+          <span class="kpi-sub">≈ {{ s.avgPerWeek }} contenu{{ s.avgPerWeek > 1 ? 's' : '' }} / sem.</span>
+        </div>
+      </section>
+    }
+
     <div class="cal-layout">
       <!-- ---------- grille du mois ---------- -->
       <div class="cal panel">
@@ -171,6 +211,60 @@
         </div>
       </aside>
     </div>
+
+    <!-- ---------- graphiques du mois ---------- -->
+    <section class="cal-charts" aria-label="Graphiques éditoriaux du mois">
+      <div class="panel chart-card">
+        <div class="panel-head">
+          <h2>Couverture par publications</h2>
+          <span class="chart-meta num">
+            {{ monthStats().coveredByPublications }} / {{ monthStats().daysInMonth }} j
+          </span>
+        </div>
+        <div class="chart-body">
+          <div
+            class="chart-plot"
+            role="img"
+            aria-label="Répartition des jours couverts par des publications sur le mois"
+            [appChart]="coverageChartOption()"
+          ></div>
+        </div>
+      </div>
+
+      <div class="panel chart-card">
+        <div class="panel-head">
+          <h2>Cadence par semaine</h2>
+          <span class="chart-meta">{{ monthLabel() }}</span>
+        </div>
+        <div class="chart-body">
+          <div
+            class="chart-plot"
+            role="img"
+            aria-label="Nombre de publications et webinaires par semaine du mois"
+            [appChart]="weeklyChartOption()"
+          ></div>
+        </div>
+      </div>
+
+      <div class="panel chart-card">
+        <div class="panel-head">
+          <h2>Répartition par réseau</h2>
+          <span class="chart-meta num">{{ monthStats().publicationsCount }} pub.</span>
+        </div>
+        <div class="chart-body">
+          @if (networkChartOption(); as netOpt) {
+            <div
+              class="chart-plot"
+              role="img"
+              aria-label="Nombre de publications du mois par réseau social"
+              [appChart]="netOpt"
+            ></div>
+          } @else {
+            <p class="chart-empty">Aucune publication programmée sur {{ monthLabel() }}.</p>
+          }
+        </div>
+      </div>
+    </section>
   } @else {
     <!-- ---------- vue Kanban ---------- -->
     <div class="kanban">
