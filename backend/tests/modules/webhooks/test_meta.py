@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -15,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.security import encrypt_token
+from app.modules.platforms.models import SocialPlatform
+from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 from app.modules.webhooks import service
 from app.modules.webhooks.models import WebhookEvent
 from app.outils import abonner_page_meta
@@ -167,8 +170,6 @@ async def test_les_vieux_evenements_sont_purges(session: AsyncSession) -> None:
 
 async def test_l_abonnement_n_ecrit_le_jeton_ni_dans_l_adresse(session: AsyncSession) -> None:
     id_compte = await _compte(session, "facebook", "PAGE-WH")
-    from app.modules.social_accounts.models import SocialAccountToken
-
     jeton_actif = (
         await session.execute(
             select(SocialAccountToken).where(SocialAccountToken.id_social_accounts == id_compte)
@@ -204,3 +205,39 @@ async def test_l_abonnement_n_ecrit_le_jeton_ni_dans_l_adresse(session: AsyncSes
     assert "jeton-page" not in str(requete.url)
     assert requete.headers["Authorization"] == "Bearer jeton-page"
     assert b"subscribed_fields=messages" in requete.content
+
+
+async def test_un_corps_sans_longueur_annoncee_est_coupe_a_la_limite(client: AsyncClient) -> None:
+    lus = 0
+
+    async def morceaux() -> AsyncIterator[bytes]:
+        nonlocal lus
+        for _ in range(100):  # 6,4 Mo, trois fois la limite
+            lus += 1
+            yield b" " * 65536
+
+    reponse = await client.post(URL, content=morceaux())
+
+    assert reponse.status_code == 413
+    assert lus < 40
+
+
+async def test_une_page_injoignable_n_arrete_pas_les_suivantes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def page(nom: str) -> tuple[SocialAccount, SocialPlatform, str]:
+        compte = SocialAccount(account_external_id=nom, account_display_name=nom)
+        return compte, SocialPlatform(code="facebook"), f"jeton-{nom}"
+
+    def meta(requete: httpx.Request) -> httpx.Response:
+        if "/A/" in requete.url.path:
+            raise httpx.ConnectTimeout("délai dépassé", request=requete)
+        return httpx.Response(200, json={"success": True})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(meta)) as client_meta:
+        reussi = await abonner_page_meta.traiter(client_meta, [page("A"), page("B")], abonner=True)
+
+    sortie = capsys.readouterr().out
+    assert reussi is False
+    assert "A : ÉCHEC" in sortie and "B : ok" in sortie
+    assert "jeton-" not in sortie

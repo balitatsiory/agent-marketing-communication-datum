@@ -5,10 +5,15 @@ set -euo pipefail
 umask 077
 dossier="${1:-$HOME/sauvegardes}"
 mkdir -p "$dossier"
+# Avant de changer de dossier : un chemin relatif part de là où l'on a lancé le script.
+dossier="$(realpath "$dossier")"
 cd "$(dirname "$0")"
-lire() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
 fichier="$dossier/iagora-$(date +%F-%H%M).dump"
-docker compose exec -T db pg_dump -U "$(lire POSTGRES_USER)" -Fc "$(lire POSTGRES_DB)" > "$fichier.partiel"
-mv "$fichier.partiel" "$fichier"
+# Un fichier à part pour chaque lancement, effacé si la sauvegarde échoue.
+partiel="$(mktemp "$dossier/.iagora-XXXXXX")"
+trap 'rm -f "$partiel"' EXIT
+# Les noms sont lus dans le conteneur, tels que Compose a compris `.env`.
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$partiel"
+mv "$partiel" "$fichier"
 find "$dossier" -name 'iagora-*.dump' -mtime +14 -delete
 echo "$fichier"

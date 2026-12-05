@@ -72,6 +72,30 @@ async def abonnement(
     return reponse.status_code < 400, corps
 
 
+async def traiter(
+    client: httpx.AsyncClient,
+    trouvees: list[tuple[SocialAccount, SocialPlatform, str]],
+    *,
+    abonner: bool,
+) -> bool:
+    """Chaque Page à son tour : une panne sur l'une n'empêche pas les suivantes.
+
+    Returns:
+        Vrai si toutes les Pages ont réussi.
+    """
+    tout_reussi = True
+    for compte, reseau, jeton in trouvees:
+        try:
+            reussi, corps = await abonnement(client, compte, reseau, jeton, abonner=abonner)
+            etat = "ok" if reussi else "REFUSÉ"
+        except httpx.RequestError as erreur:
+            reussi, etat = False, "ÉCHEC"
+            corps = f"Meta injoignable ({type(erreur).__name__})."
+        tout_reussi &= reussi
+        print(f"{compte.account_display_name} : {etat} · {corps}")
+    return tout_reussi
+
+
 async def _executer(abonner: bool) -> int:
     async with SessionFactory() as session:
         try:
@@ -86,13 +110,8 @@ async def _executer(abonner: bool) -> int:
     if not trouvees:
         print("Aucune Page Facebook raccordée avec un jeton actif.", file=sys.stderr)
         return 1
-    echec = False
     async with httpx.AsyncClient(timeout=20) as client:
-        for compte, reseau, jeton in trouvees:
-            reussi, corps = await abonnement(client, compte, reseau, jeton, abonner=abonner)
-            echec |= not reussi
-            print(f"{compte.account_display_name} : {'ok' if reussi else 'REFUSÉ'} · {corps}")
-    return int(echec)
+        return 0 if await traiter(client, trouvees, abonner=abonner) else 1
 
 
 def main() -> None:

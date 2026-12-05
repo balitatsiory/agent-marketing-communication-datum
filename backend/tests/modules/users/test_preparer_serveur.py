@@ -67,10 +67,10 @@ async def test_l_administrateur_a_tous_les_droits_et_une_vraie_adresse(
 
     with pytest.raises(ValueError, match="essai"):
         await preparer_serveur.creer_administrateur(session, demande("admin@iagora.example.com"))
-    with pytest.raises(ValueError, match="12"):
-        await preparer_serveur.creer_administrateur(
-            session, demande("chef@datum-essai.fr", "Court-123")
-        )
+    # Onze caractères : acceptés par le schéma (10), refusés pour l'administrateur (12).
+    trop_court = demande("chef@datum-essai.fr", "Court-12345")
+    with pytest.raises(ValueError, match="12 caractères au moins"):
+        await preparer_serveur.creer_administrateur(session, trop_court)
 
     admin = await preparer_serveur.creer_administrateur(session, demande("chef@datum-essai.fr"))
 
@@ -79,3 +79,17 @@ async def test_l_administrateur_a_tous_les_droits_et_une_vraie_adresse(
     assert (await session.get(User, admin.id_users)) is not None
     with pytest.raises(ValueError, match="déjà"):
         await preparer_serveur.creer_administrateur(session, demande("chef@datum-essai.fr"))
+
+
+async def test_un_mot_de_passe_refuse_n_est_jamais_affiche(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saisies = iter(["chef@datum-essai.fr", "A", "B"])
+    monkeypatch.setattr("builtins.input", lambda _: next(saisies))
+    monkeypatch.setattr(preparer_serveur.getpass, "getpass", lambda _: "Secret-99")
+
+    assert await preparer_serveur._executer() == 1
+
+    sortie = capsys.readouterr()
+    assert "password" in sortie.err
+    assert "Secret-99" not in sortie.err + sortie.out

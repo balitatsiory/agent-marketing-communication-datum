@@ -69,13 +69,15 @@ Sur le serveur, dans `iagora/deploy` :
 
 ```bash
 ./restaurer.sh ~/iagora.dump
-docker compose up -d --build
+docker compose up -d --build --wait api
 rm ~/iagora.dump
 ```
 
-La première construction prend quelques minutes.
+La sauvegarde est d'abord chargée à côté : si elle est abîmée, la base en place reste intacte.
+La première construction prend quelques minutes. **Le site n'est pas encore ouvert**, et c'est
+voulu : on ne démarre ici que l'API, sans adresse publique.
 
-## 4. Fermer les comptes d'essai et créer votre compte
+## 4. Fermer les comptes d'essai, créer votre compte, ouvrir le site
 
 Les comptes de la base copiée ont des mots de passe publics : **cette étape n'est pas facultative.**
 
@@ -85,6 +87,14 @@ docker compose exec api python -m app.outils.preparer_serveur
 
 La commande demande votre adresse, votre nom et un mot de passe (12 caractères au moins), puis
 ferme tous les comptes `example.com`.
+
+Seulement quand elle répond « Administrateur créé », ouvrez le site :
+
+```bash
+docker compose up -d --build
+```
+
+Si elle échoue, corrigez et relancez-la ; ne démarrez pas le site avant.
 
 ## 5. Vérifier
 

@@ -47,17 +47,33 @@ async def verifier(
     return PlainTextResponse(defi)
 
 
+def _trop_volumineux() -> ApiError:
+    return ApiError("payload_too_large", "Appel trop volumineux.", 413)
+
+
+async def _lire_corps(request: Request) -> bytes:
+    """Le corps brut, lu par morceaux.
+
+    La route est publique et la signature ne se vérifie qu'après : on s'arrête dès la limite,
+    sans attendre d'avoir tout en mémoire (la longueur annoncée peut manquer ou mentir).
+    """
+    annonce = request.headers.get("content-length", "0")
+    if annonce.isdigit() and int(annonce) > CORPS_MAX:
+        raise _trop_volumineux()
+    corps = bytearray()
+    async for morceau in request.stream():
+        corps.extend(morceau)
+        if len(corps) > CORPS_MAX:
+            raise _trop_volumineux()
+    return bytes(corps)
+
+
 @router.post("/meta", summary="Réception des événements Meta (appel signé)")
 async def recevoir(request: Request, session: SessionDep) -> dict[str, str]:
     secret = get_settings().META_APP_SECRET
     if secret is None or not secret.get_secret_value():
         raise _non_configure()
-    annonce = request.headers.get("content-length", "0")
-    if annonce.isdigit() and int(annonce) > CORPS_MAX:
-        raise ApiError("payload_too_large", "Appel trop volumineux.", 413)
-    corps = await request.body()
-    if len(corps) > CORPS_MAX:
-        raise ApiError("payload_too_large", "Appel trop volumineux.", 413)
+    corps = await _lire_corps(request)
     signature = request.headers.get("x-hub-signature-256")
     if not service.signature_valide(corps, signature, secret.get_secret_value()):
         logger.warning("Webhook Meta refusé : signature absente ou fausse.")

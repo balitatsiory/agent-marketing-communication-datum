@@ -113,11 +113,21 @@ def _saisir() -> UserCreate:
     return UserCreate(email=adresse, password=mot_de_passe, first_name=prenom, last_name=nom)
 
 
+def _motif(erreur: ValueError) -> str:
+    """La raison, sans la valeur refusée : elle peut être le mot de passe saisi."""
+    if not isinstance(erreur, ValidationError):
+        return str(erreur)
+    return " ".join(
+        f"{'.'.join(str(partie) for partie in detail['loc'])} : {detail['msg']}."
+        for detail in erreur.errors(include_input=False, include_url=False)
+    )
+
+
 async def _executer() -> int:
     try:
         donnees = _saisir()
-    except (ValueError, ValidationError) as erreur:
-        print(f"Rien n'a été changé. {erreur}", file=sys.stderr)
+    except ValueError as erreur:
+        print(f"Rien n'a été changé. {_motif(erreur)}", file=sys.stderr)
         return 1
     async with SessionFactory() as session:
         try:
