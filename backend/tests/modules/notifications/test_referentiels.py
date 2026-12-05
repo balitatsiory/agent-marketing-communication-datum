@@ -13,6 +13,7 @@ from app.modules.notifications.models import (
     NotificationEventType,
     NotificationPriority,
 )
+from app.modules.users.models import Permission
 
 pytestmark = pytest.mark.asyncio
 
@@ -44,6 +45,10 @@ ACTIFS = {
     "RAPPEL_NON_ENVOYE",
     "LOT_ENVOYE",
     "DONNEES_MANQUANTES",
+    # Messagerie (M5)
+    "MESSAGE_ENTRANT",
+    "FENETRE_BIENTOT_FERMEE",
+    "FENETRE_EXPIREE",
 }
 # Les liens qu'un événement peut porter (D30), plus l'adresse gardée d'une ancienne ligne.
 VARIABLES_D_ADRESSE = {
@@ -52,6 +57,7 @@ VARIABLES_D_ADRESSE = {
     "id_publication_targets",
     "id_social_accounts",
     "id_newsletter_sends",
+    "id_message_conversations",
     "action_url",
 }
 
@@ -139,7 +145,15 @@ async def test_les_decisions_sur_les_destinataires_et_les_urgences(session: Asyn
     assert resume("COMPTE_A_RECONNECTER") == ("all_users", "critical", "platform")
     assert resume("PUBLICATION_A_VALIDER") == ("validators", "to_process", "internal")
     assert resume("PUBLICATION_ECHOUEE") == ("author", "critical", "platform")
-    assert all(ligne.id_permissions is None for ligne in types.values())
+    # D56 : les avis de messagerie ne vont qu'à qui peut répondre ; les autres à leur audience.
+    droit = await session.scalar(
+        select(Permission.id_permissions).where(Permission.code == "reply_messages")
+    )
+    assert {c: x.id_permissions for c, x in types.items() if x.id_permissions is not None} == {
+        "MESSAGE_ENTRANT": droit,
+        "FENETRE_BIENTOT_FERMEE": droit,
+        "FENETRE_EXPIREE": droit,
+    }
 
 
 async def test_un_code_ne_se_repete_pas(session: AsyncSession) -> None:

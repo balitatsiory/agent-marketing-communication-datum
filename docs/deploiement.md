@@ -116,10 +116,17 @@ Messenger puis d'Instagram :
 |---|---|
 | Adresse de rappel (*Callback URL*) | `https://NOM/api/v1/webhooks/meta` |
 | Jeton de vérification (*Verify Token*) | la valeur de `META_WEBHOOK_VERIFY_TOKEN` |
-| Champs à cocher | `messages`, `messaging_postbacks` |
+| Champs à cocher (Page) | `messages`, `messaging_postbacks`, `message_echoes`, `feed`, `mention` |
+| Champs à cocher (Instagram) | `messages`, `comments`, `mentions` |
 
-Puis abonnez la Page. Son jeton doit porter `pages_messaging` et `pages_manage_metadata` ; sinon
-la commande l'écrit, et il faut reconnecter le compte avec ces droits.
+Le jeton enregistré dans « Comptes sociaux » doit garder ses droits actuels et porter en plus :
+
+| Pour | Droits à ajouter |
+|---|---|
+| Messages privés | `pages_messaging`, `pages_manage_metadata`, `instagram_manage_messages` |
+| Commentaires et mentions | `pages_read_user_content`, `pages_manage_engagement`, `instagram_manage_comments` |
+
+Puis abonnez la Page ; si Meta refuse, la commande écrit pourquoi.
 
 ```bash
 docker compose exec api python -m app.outils.abonner_page_meta --abonner
@@ -137,6 +144,10 @@ docker compose exec db psql -U iagora -d iagora -c "select object_type, count(*)
 
 Sans revue de l'application par Meta, seuls les messages de ces comptes arrivent. Après une heure
 d'échecs, Meta désabonne la Page : relancez alors la commande d'abonnement.
+
+Enfin, dans l'écran « Droits », donnez « Lire la messagerie » et « Répondre aux messages » aux
+personnes concernées. **Les réponses sont simulées** tant que `deploy/.env` ne porte pas
+`MESSAGING_SIMULATION=false` (puis `docker compose up -d`).
 
 ## 7. Sauvegardes et mises à jour
 

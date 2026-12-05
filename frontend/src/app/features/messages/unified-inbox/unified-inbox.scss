@@ -117,15 +117,6 @@
   opacity: 0.8;
 }
 
-.late {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-variant-numeric: tabular-nums;
-  font-size: 10px;
-  color: var(--err);
-}
-
 /* ---------- file des conversations ---------- */
 
 .conv-list {
@@ -381,14 +372,6 @@
   margin-left: auto;
 }
 
-.no-draft {
-  font-size: 13px;
-  color: var(--muted);
-  border: 1px dashed var(--border-2);
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-
 /* ---------- pied du fil ---------- */
 
 .th-foot {
@@ -435,4 +418,71 @@
 .expired app-icon {
   flex: none;
   margin-top: 2px;
+}
+
+/* ---------- messagerie branchée ---------- */
+
+.page .banner {
+  margin-bottom: 0;
+}
+
+.bubble.is-out {
+  align-self: flex-end;
+}
+.bubble.is-out .txt {
+  background: var(--accent-soft);
+  border-radius: 12px;
+  border-bottom-right-radius: 4px;
+}
+.bubble .txt {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.who-line {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.failed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--err);
+}
+
+.flag-done {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.window-ok {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.window-soon {
+  background: var(--wait-soft);
+  color: var(--wait);
+}
+.window-closed {
+  background: var(--err-soft);
+  color: var(--err);
+}
+
+.th-foot .textarea {
+  width: 100%;
+  resize: vertical;
+}
+.th-send .count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.conv-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }

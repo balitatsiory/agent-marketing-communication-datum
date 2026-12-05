@@ -12,6 +12,7 @@ from app.modules.email_accounts.router import router as email_accounts_router
 from app.modules.generation.router import router as generation_router
 from app.modules.media.router import router as media_router
 from app.modules.meeting_speakers.router import router as meeting_speakers_router
+from app.modules.messages.router import router as messages_router
 from app.modules.newsletter.router import public_router as unsubscribe_router
 from app.modules.newsletter.router import router as newsletter_router
 from app.modules.notifications.router import router as notifications_router
@@ -45,6 +46,7 @@ api_v1_router.include_router(webinars_router)
 api_v1_router.include_router(public_registration_router)
 api_v1_router.include_router(unsubscribe_router)
 api_v1_router.include_router(webhooks_router)
+api_v1_router.include_router(messages_router)
 
 # Les routeurs des modules suivants viendront ici, dans l'ordre de dépendance :
 # notifications, comptes réseaux sociaux, génération de contenu,

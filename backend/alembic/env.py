@@ -24,6 +24,7 @@ from app.modules.email_accounts import models as email_accounts_models  # noqa: 
 from app.modules.generation import models as generation_models  # noqa: F401
 from app.modules.media import models as media_models  # noqa: F401
 from app.modules.meeting_speakers import models as meeting_speakers_models  # noqa: F401
+from app.modules.messages import models as messages_models  # noqa: F401
 from app.modules.newsletter import models as newsletter_models  # noqa: F401
 from app.modules.notifications import models as notifications_models  # noqa: F401
 from app.modules.platforms import models as platforms_models  # noqa: F401
@@ -31,6 +32,7 @@ from app.modules.publications import models_cibles as publications_cibles_models
 from app.modules.referentials import models as referentials_models  # noqa: F401
 from app.modules.social_accounts import models as social_accounts_models  # noqa: F401
 from app.modules.users import models as users_models  # noqa: F401
+from app.modules.webhooks import models as webhooks_models  # noqa: F401
 from app.modules.webinars import models as webinars_models  # noqa: F401
 from app.modules.zoom_accounts import models as zoom_accounts_models  # noqa: F401
 

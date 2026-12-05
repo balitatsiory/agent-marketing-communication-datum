@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
+from app.modules.messages import veille as messagerie
 from app.modules.notifications import dates
 from app.modules.notifications import service as notifications
 from app.modules.notifications.constants import DONNEES_MANQUANTES, PUBLICATION_NON_VALIDEE
@@ -184,9 +185,13 @@ async def passer(
     # Ménage du même tour : les événements reçus ne se gardent pas indéfiniment.
     await webhooks.purger(session, get_settings().WEBHOOK_RETENTION_DAYS, maintenant)
     signales = await publications_non_validees(session, maintenant)
+    signales += await messagerie.passer(session, maintenant)
     if releves_actifs:
         signales += await donnees_manquantes(session, maintenant)
     await session.commit()
+    # Après la validation : ces appels à Meta ne doivent rien tenir verrouillé.
+    if get_settings().ENVIRONMENT != "test":
+        await messagerie.completer_les_noms(session)
     return signales
 
 

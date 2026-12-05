@@ -3,7 +3,8 @@
     python -m app.outils.abonner_page_meta            montre l'abonnement actuel
     python -m app.outils.abonner_page_meta --abonner  abonne aux messages
 
-Le jeton de la Page doit porter `pages_messaging` et `pages_manage_metadata`. Les champs à
+Le jeton enregistré (de Page ou utilisateur) doit porter `pages_messaging` et
+`pages_manage_metadata`. Les champs à
 recevoir se cochent aussi dans le tableau de bord de l'application Meta.
 """
 
@@ -20,9 +21,11 @@ from app.core.database import SessionFactory
 from app.core.errors import ApiError
 from app.core.security import decrypt_token
 from app.modules.platforms.models import SocialPlatform
+from app.modules.social_accounts.jetons import ID_DETENTEUR_DU_JETON, jeton_de_page
 from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 
-CHAMPS = "messages,messaging_postbacks"
+# Messages privés (et ceux écrits depuis Meta), commentaires et mentions.
+CHAMPS = "messages,messaging_postbacks,message_echoes,feed,mention"
 
 
 async def pages(session: AsyncSession) -> list[tuple[SocialAccount, SocialPlatform, str]]:
@@ -35,7 +38,7 @@ async def pages(session: AsyncSession) -> list[tuple[SocialAccount, SocialPlatfo
         )
         .join(
             SocialAccountToken,
-            SocialAccountToken.id_social_accounts == SocialAccount.id_social_accounts,
+            SocialAccountToken.id_social_accounts == ID_DETENTEUR_DU_JETON,
         )
         .where(
             SocialPlatform.code == "facebook",
@@ -60,6 +63,8 @@ async def abonnement(
     base = (reseau.api_base_url or "https://graph.facebook.com").rstrip("/")
     version = (reseau.api_version or "v22.0").strip("/")
     adresse = f"{base}/{version}/{compte.account_external_id}/subscribed_apps"
+    # Meta n'accepte ici qu'un jeton de Page ; celui enregistré peut être un jeton utilisateur.
+    jeton = await jeton_de_page(client, base, version, compte.account_external_id, jeton)
     entetes = {"Authorization": f"Bearer {jeton}"}
     if abonner:
         reponse = await client.post(adresse, headers=entetes, data={"subscribed_fields": CHAMPS})

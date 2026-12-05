@@ -260,3 +260,5 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 
 **5 décembre — D0 et M1** (branche `claude/messagerie`) : `deploy/`, `docs/deploiement.md`, `app/outils/` (préparer le serveur, abonner la Page), module `webhooks` (migration `0039`). L'image de l'API exclut `scripts/` : les commandes du serveur vivent dans `app/outils`. D53 (migration `0004`) sans réponse.
 
+**5 décembre — M2 à M6** (branche `claude/messagerie-m2`, migration `0040`) : module `messages` (lecture des événements, fils, réponses, veille des fenêtres), brouillon IA dans `ai_models`, écran branché, `python -m app.outils.simuler_message`. Réponses simulées par défaut. Aucun envoi réel ni vrai événement Meta essayé. D54 à D59 à confirmer.
+
