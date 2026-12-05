@@ -1,29 +1,30 @@
 # Plan par modules
 
-**Mise à jour du 04/12.** Tout ce qui est marqué ✅ est dans `main`, dont : PR 59 à 61 (Publications P5 à P7, Webinaires
+**Mise à jour du 05/12.** Tout ce qui est marqué ✅ est dans `main`, dont : PR 59 à 61 (Publications P5 à P7, Webinaires
 W1 à W4, Newsletters N0 à N3), **PR 62** (relevé quotidien et alerte des comptes, RES-1 et RES-3), **PR 63** (prévenir les
 inscrits, WEB-9 à WEB-11 ; durée toujours facultative), **PR 64** (onglet « Envois », WEB-12 et NL-8) et **PR 65**
-(CAL-3). La base de développement est à `0036` ; les migrations `0037` et `0038` sont à appliquer.
+(CAL-3). La base de développement est à `0038`.
 **Essais réels jugés réussis** : refus d'une publication, newsletters, webinaires, « prévenir les inscrits ». Le relevé
 quotidien a lu Facebook et Instagram sur le vrai Meta. **Pas encore essayé** : l'alerte « compte à reconnecter », un
 report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication.
-**Module en cours : Notifications.** D1 à D29 sont tranchées (chapitre 9) ; D30 à D46 sont tranchées (04/12). **NT1 fait**
-et fusionné (PR 66, migration `0035`). À fusionner, dans cet ordre : **PR 67** (NT2 et NT3, migration `0036`), **PR 69**
-(NT4, migrations `0037` et `0038`), **PR 70** (WEB-13). Les points marqués « proposé » restent des propositions de conception.
+**Notifications** (NT1 à NT4) et **WEB-13** sont dans `main` (PR 66, 67, 69 et 70, migrations jusqu'à `0038`) ; leurs
+essais à l'écran sont en cours (`rapport-notifications.md`). **Module en cours : Messagerie unifiée** (chapitre 11),
+avec le webhook Meta et la mise en ligne sur un serveur ; étude faite le 05/12. D1 à D52 sont tranchées
+(chapitre 9) ; **D0 et M1 écrits et essayés en local** (branche `claude/messagerie`, à relire) ; il reste à les installer sur le VPS. Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
 ## Prochaines étapes
 
-Ordre proposé le 04/12 : les Notifications passent en premier (choix du 04/12).
+Ordre au 05/12 : la messagerie et son webhook passent en premier (demande du 05/12).
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | **Notifications** : NT1 à NT4 ✅, à relire et fusionner | Les 26 types branchés sont prêts, WEB-13 aussi (PR 70) | Fusionner la PR 67 après le retour de CodeRabbit, puis la 69, puis la 70 |
-| 2 | Migration `0004` : une base vide ne se migre pas (revérifié le 03/12) | Bloque toute installation neuve, donc la mise en production et une démonstration sur un autre poste | Un accord pour corriger une migration déjà fusionnée, sans effet sur les bases existantes |
+| 1 | **Installer sur le VPS et donner le webhook à Meta** (chapitre 11, D0 et M1 écrits) | Meta exige une adresse publique en HTTPS | Relire, faire fusionner, puis suivre `deploiement.md` |
+| 2 | **Messagerie unifiée** : lots M2 à M6 (chapitre 11) | Le prototype d'écran existe et s'éloigne de `main` | Des comptes Meta avec un rôle sur l'application pour les essais |
 | 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
 | 4 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
-| 5 | Messagerie (MSG-1) : écran fictif ; la branche `messagerie_unifiee_messages` (1 commit) a plus de 80 commits de retard sur `main` | Le travail existe et s'éloigne de `main` | Dire si elle est à reprendre ou à refaire |
+| 5 | Essais des notifications avec les comptes d'essai ; corrections qui en sortiront | En cours | Vos retours |
 | 6 | Écrans des webinaires : WEB-6 (supports), WEB-7 (relevés), WEB-3 (présence) | L'API des deux premiers est prête | Un compte Zoom pour essayer |
 | 7 | Prompts et modèles IA (I1 à I3) | Dernier grand lot non commencé avec les Notifications | Après les Notifications |
 | Avant la production | Newsletters : adresse publique (`PUBLIC_APP_URL` : les liens de désinscription envoyés aujourd'hui mènent à votre poste), limite d'envoi IONOS, essai Zoom ; premier envoi réel sur Facebook | Sans adresse publique, un destinataire ne peut pas se désinscrire | L'adresse et l'hébergement |
@@ -857,7 +858,7 @@ sont ni relevés ni vérifiés.
 
 | N° | Priorité | Page | À corriger ou ajouter | Possible |
 |---|---|---|---|---|
-| MSG-1 | 2 · Importante | `/messages` | Écran à données fictives, boutons sans action et aucune API alors que les tables existent : signaler la démo, puis créer le module | Maintenant : une API et un écran existent sur la branche `messagerie_unifiee_messages` |
+| MSG-1 | 2 · Importante | `/messages` | Écran à données fictives, boutons sans action et aucune API alors que les tables existent : signaler la démo, puis créer le module | Chapitre 11 (étude du 05/12) |
 
 ### 8.6 Corrections : tableau de bord et menu
 
@@ -956,6 +957,12 @@ Les décisions D1 à D14 sont toutes tranchées. Réponses du 02/12 pour D1 à D
 | D44 ✅ | WEB-13 : simple correction de date | Toujours envoyer, sans exception (réponse du 04/12) |
 | D45 ✅ | WEB-13 : date changée sur zoom.us | Proposer seulement « Prévenir les inscrits » (réponse du 04/12) |
 | D46 ✅ | WEB-13 : archiver un webinaire à venir qui a des inscrits | Refusé : annuler d'abord (réponse du 04/12) |
+| D47 ✅ | Messagerie : canaux de la première version | Messages privés Messenger et Instagram ; les commentaires ensuite (réponse du 05/12) |
+| D48 ✅ | Adresse du serveur | Le nom fourni par OVH avec le VPS (`vps-….vps.ovh.net`) ; modifiable plus tard, en redonnant l'adresse à Meta (réponse du 05/12) |
+| D49 ✅ | Base du serveur | **Copie complète** de la base de développement (webinaires, intervenants, médias…), puis tous les comptes d'essai désactivés et sans droit, et un administrateur créé par vous (réponse du 05/12) |
+| D50 ✅ | Tables du prototype de messagerie | Remplacées ; les 8 conversations fictives disparaissent (lot M2) |
+| D51 ✅ | Qui lit et qui répond aux messages | Deux droits : `read_messages` et `reply_messages` |
+| D52 ✅ | Réponse assistée par l'IA | Pas dans la première version ; la fausse base de connaissances n'est pas reprise |
 
 ## 10. Notifications (module 04)
 
@@ -1087,6 +1094,115 @@ Scénarios d'essai de NT1 à NT3 : [le rapport](rapport-notifications.md).
 
 D33 et D35 se jouent à l'émission : la personne qui agit reçoit aussi les informations destinées à tout le monde, et
 chaque essai raté donne une alerte.
+
+## 11. Messagerie unifiée et webhook Meta (module 12)
+
+Demande du 05/12. Source : cahier des charges, exigences E-01 à E-03 et § 10 ; document d'architecture, « Module
+Webhooks ». La partie « Module Messagerie » de ce document n'a **que des titres** : les tables ci-dessous sont une
+proposition.
+
+| Exigence | Contenu |
+|---|---|
+| E-01 | Les messages reçus sur les canaux connectés sont regroupés en un point et signalés dès réception |
+| E-02 | Une réponse fondée sur la base de connaissances est proposée ; rien ne part sans action d'une personne |
+| E-03 | Le temps restant avant la fermeture de la fenêtre de réponse est affiché ; une conversation expirée ne permet plus d'envoyer |
+
+### 11.1 Aujourd'hui
+
+- `main` : l'écran `/messages` est fictif, sans API (MSG-1).
+- La base de développement contient trois tables créées par le prototype (`message_conversations`,
+  `conversation_messages`, `message_ai_generations`) avec **8 conversations fictives**, aucune venant de Meta.
+- La branche `messagerie_unifiee_messages` (1 commit, 108 commits de retard) apporte une API, un écran et les trois
+  tables. Sa migration porte le numéro `0013`, déjà pris dans `main`.
+
+**À reprendre du prototype :** l'écran (liste, fil, compte à rebours, saisie), le découpage des routes.
+
+**À ne pas reprendre tel quel :**
+
+| Constat | Risque |
+|---|---|
+| Le webhook ne vérifie ni le jeton de vérification, ni la signature | N'importe qui peut injecter de faux messages |
+| Aucun droit : tout compte connecté lit et répond | Messages de personnes ouverts à tous |
+| La conversation passe en « répondue » même quand rien n'est parti | Une demande reste sans réponse sans que personne le sache |
+| Des conversations fictives sont créées à la première ouverture | Fausses données mêlées aux vraies |
+| La « base de connaissances » est une liste de mots-clés, avec une confiance et des sources inventées | Réponse présentée comme fondée alors qu'elle ne l'est pas |
+| Aucun dédoublonnage ; seuls les messages privés sont lus | Messages en double ; commentaires ignorés |
+
+### 11.2 Ce que Meta demande (pages officielles lues le 05/12)
+
+Sources : [webhooks Messenger](https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks),
+[premiers pas des webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/),
+[vue d'ensemble Messenger](https://developers.facebook.com/documentation/business-messaging/messenger-platform/overview),
+[messagerie Instagram](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/get-started),
+[champs des webhooks Instagram](https://developers.facebook.com/documentation/instagram-platform/webhooks/fields),
+[webhooks de Page](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages/),
+[publication d'une application](https://developers.facebook.com/docs/development/release/).
+
+- **Adresse** : HTTPS avec un certificat valide (auto-signé refusé).
+- **Vérification** : un `GET` avec `hub.verify_token` à comparer au nôtre, puis renvoyer `hub.challenge`.
+- **Réception** : `POST` signé (`X-Hub-Signature-256`, HMAC-SHA256 avec le secret de l'application) ; répondre `200` en
+  5 secondes au plus ; dédoublonner. Après **1 heure** d'échecs, Meta désabonne la Page ou le compte.
+- **Abonnement** : champs cochés dans le tableau de bord, puis `POST /{page}/subscribed_apps`.
+- **Droits** : messages Messenger `pages_messaging`, `pages_manage_metadata` ; Instagram `instagram_basic`,
+  `instagram_manage_messages` ; commentaires de Page : champ `feed` (`pages_manage_metadata`, `pages_show_list`) ;
+  commentaires Instagram : champ `comments` (`instagram_manage_comments`).
+- **Instagram** : compte professionnel lié à une Page, et « Autoriser l'accès aux messages » activé.
+- **Qui est reçu** : sans revue de l'application, seulement les personnes ayant un rôle sur l'application (administrateurs,
+  développeurs, testeurs). Pour des messages de **vrais prospects**, il faut une application publiée et, selon le cas,
+  une revue (App Review). Les pages se contredisent sur le détail : « non exigée pour sa seule Page » pour Messenger,
+  une revue décrite même pour son propre compte Instagram. **À confirmer dans le tableau de bord de l'application.**
+- **Non précisé par les pages lues** : l'obligation d'une politique de confidentialité et d'une procédure de suppression
+  des données. À prévoir avant la revue.
+- **Fenêtre de réponse** : 24 heures ; jusqu'à 7 jours pour une conversation ouverte par une publicité
+  Click-to-Messenger ou Click-to-Direct. La balise « agent humain » (7 jours) demande une revue : hors première version.
+
+### 11.3 Mise en ligne sur le serveur (VPS OVH)
+
+Guide pas à pas : [deploiement.md](../deploiement.md). Pile Docker Compose (`deploy/`) : PostgreSQL (pgvector), l'API,
+le site compilé et Caddy (certificat HTTPS automatique). La base est une copie de celle du poste (D49) ; les comptes
+d'essai y sont fermés par `python -m app.outils.preparer_serveur`, qui crée votre administrateur. Webhook :
+`https://<nom-du-vps>/api/v1/webhooks/meta`.
+
+**Le dépôt GitHub est public** : les secrets restent dans `deploy/.env`, sur le serveur. Au départ, aucun envoi
+automatique n'est activé sur le serveur.
+
+Non réglés : la migration `0004` échoue toujours sur une base vide (D53 sans réponse ; sans effet ici) ; le poste et le
+serveur partagent le même espace de fichiers R2.
+
+### 11.4 Tables proposées
+
+| Table | Colonnes (hors identifiant et dates) |
+|---|---|
+| `webhook_events` | source, objet, identifiant externe (unique), charge reçue, traité le, erreur, essais |
+| `message_conversations` | compte social, canal, identifiant du contact, nom, état, assignée à, fin de la fenêtre, dernier message |
+| `conversation_messages` | conversation, sens (reçu ou envoyé), identifiant Meta (unique), auteur, texte, pièces jointes, état d'envoi, erreur |
+| `message_ai_generations` | conversation, modèle, brouillon, tokens, coût, demandé par (lot M6) |
+
+La réception enregistre l'événement puis répond ; le traitement vient après, et peut être rejoué. Durée de conservation
+des charges reçues proposée : 90 jours. `social_platforms` porte déjà la fenêtre de réponse, mais une contrainte exige
+la réponse automatisée « permise » pour la renseigner : à ajuster dans la migration (aucun envoi automatique).
+
+Notifications à activer : `MESSAGE_ENTRANT`, `FENETRE_BIENTOT_FERMEE`, `FENETRE_EXPIREE` (déjà au référentiel).
+
+### 11.5 Lots
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| D0 | Mise en ligne : pile Docker avec HTTPS, préparation de la base copiée, sauvegardes, guide | ✅ Écrit et essayé en local le 05/12 (restauration d'une copie, HTTPS, comptes d'essai fermés) ; reste l'installation sur le VPS |
+| M1 | Webhook Meta : vérification, signature, enregistrement dédoublonné (`webhook_events`, migration `0039`), effacement après 90 jours, abonnement de la Page | ✅ Écrit et essayé en local le 05/12 ; reste la validation de l'adresse par Meta et un message d'essai réel |
+| M2 | Conversations : messages privés Messenger et Instagram, nom du contact, fenêtre ; l'écran du prototype sur ces données | Un message envoyé à la Page s'affiche avec son compte à rebours |
+| M3 | Répondre : droits, envoi, fenêtre expirée, échec visible et relance | La réponse arrive chez la personne ; un refus reste visible |
+| M4 | Commentaires et mentions (Facebook, Instagram) | Un commentaire s'affiche et reçoit une réponse |
+| M5 | Notifications de messagerie | Nouveau message et fenêtre bientôt close signalés |
+| M6 | Réponse assistée par l'IA, relue avant envoi ; fondée sur la base de connaissances quand elle existera (RAG-1) | Aucun envoi sans action d'une personne |
+
+D0 et M1 donnent l'adresse à fournir à Meta.
+
+### 11.6 Décisions
+
+D47 à D52 sont tranchées (chapitre 9). Serveur : VPS OVH « VPS-2 » sous Ubuntu 24 ; la Page et le compte Instagram
+professionnel sont liés. **D53** (corriger la migration `0004`) reste sans réponse : elle ne conditionne plus la mise en
+ligne, puisque la base du serveur est une copie.
 
 ## Annexe : les 82 tables de la conception
 

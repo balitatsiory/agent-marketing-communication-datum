@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # --- connecteurs Meta (facultatifs : servent à appeler /debug_token) ---
     META_APP_ID: str = ""
     META_APP_SECRET: SecretStr | None = None
+    # Jeton choisi par nous et recopié dans le tableau de bord Meta : il prouve que l'adresse du
+    # webhook est la nôtre. Sans lui (et sans META_APP_SECRET), le webhook refuse tout.
+    META_WEBHOOK_VERIFY_TOKEN: SecretStr | None = None
+    # Les événements reçus portent des messages de personnes : ils sont effacés après ce délai.
+    WEBHOOK_RETENTION_DAYS: int = 90
 
     # --- envoi des publications ---
     # Désactivé par défaut : tant qu'il l'est, rien ne part vers les réseaux et
@@ -150,6 +155,8 @@ class Settings(BaseSettings):
             raise ValueError("PUBLICATION_DISPATCH_INTERVAL_SECONDS doit valoir au moins 1.")
         if self.SOCIAL_COLLECTION_INTERVAL_SECONDS < 1:
             raise ValueError("SOCIAL_COLLECTION_INTERVAL_SECONDS doit valoir au moins 1.")
+        if self.WEBHOOK_RETENTION_DAYS < 1:
+            raise ValueError("WEBHOOK_RETENTION_DAYS doit valoir au moins 1.")
         if self.NOTIFICATION_CHECK_INTERVAL_SECONDS < 1:
             raise ValueError("NOTIFICATION_CHECK_INTERVAL_SECONDS doit valoir au moins 1.")
 

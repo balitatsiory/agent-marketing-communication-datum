@@ -1,0 +1,25 @@
+# {$DOMAINE} : Caddy obtient et renouvelle seul le certificat HTTPS.
+{$DOMAINE} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Même origine que le site : pas de CORS à configurer.
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		# Les adresses de l'application sont résolues par le navigateur.
+		try_files {path} /index.html
+		file_server
+	}
+}
