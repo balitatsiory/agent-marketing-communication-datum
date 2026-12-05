@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.core.pagination import PageParams
+from app.modules.messages.models import Conversation
 from app.modules.notifications import textes
 from app.modules.notifications.constants import (
     PRIORITE_CRITIQUE,
@@ -373,8 +374,15 @@ async def _lire(session: AsyncSession, id_users: int, *conditions: Any) -> list[
             )
             .outerjoin(User, User.id_users == NotificationEvent.id_users_actor)
             .outerjoin(
+                Conversation,
+                Conversation.id_message_conversations == NotificationEvent.id_message_conversations,
+            )
+            .outerjoin(
                 SocialAccount,
-                SocialAccount.id_social_accounts == NotificationEvent.id_social_accounts,
+                SocialAccount.id_social_accounts
+                == func.coalesce(
+                    NotificationEvent.id_social_accounts, Conversation.id_social_accounts
+                ),
             )
             .outerjoin(
                 SocialPlatform,
@@ -568,8 +576,13 @@ def _a_compter(id_users: int) -> Any:
             NotificationView.id_notifications == Notification.id_notifications,
         )
         .outerjoin(
+            Conversation,
+            Conversation.id_message_conversations == NotificationEvent.id_message_conversations,
+        )
+        .outerjoin(
             SocialAccount,
-            SocialAccount.id_social_accounts == NotificationEvent.id_social_accounts,
+            SocialAccount.id_social_accounts
+            == func.coalesce(NotificationEvent.id_social_accounts, Conversation.id_social_accounts),
         )
         .outerjoin(
             SocialPlatform,

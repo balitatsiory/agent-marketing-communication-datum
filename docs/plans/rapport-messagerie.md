@@ -39,6 +39,10 @@ Ces comptes existent dans votre base de développement. Leur liste de `seed_dev.
 dépôt, qui est public. Le 05/12, seul `admin` avait encore le mot de passe du fichier : pour les
 autres, utilisez les vôtres ou redéfinissez-les depuis l'écran « Utilisateurs ».
 
+Les commandes visent un compte **Facebook** et un compte **Instagram** raccordés (écran « Comptes
+sociaux »). Votre base de développement a les deux ; sans compte du réseau demandé, la commande
+l'écrit et n'ajoute rien. S'il y en a plusieurs, le premier raccordé est pris.
+
 Créer les messages d'essai (chaque commande en ajoute un) :
 
 ```powershell

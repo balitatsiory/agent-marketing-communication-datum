@@ -100,7 +100,18 @@ export class UnifiedInbox {
   protected readonly selectedId = signal<number | null>(null);
   protected readonly conversation = signal<ConversationDto | null>(null);
   protected readonly now = signal(Date.now());
-  protected readonly error = signal<string | null>(null);
+  // Chaque erreur s'efface quand son opération réussit, pas quand une autre passe.
+  protected readonly listError = signal<string | null>(null);
+  private readonly threadError = signal<{ id: number; message: string } | null>(null);
+  private readonly actionError = signal<{ id: number; message: string } | null>(null);
+  protected readonly errors = computed(() => {
+    const id = this.selectedId();
+    const duFil = [this.actionError(), this.threadError()]
+      .filter((erreur) => erreur !== null && erreur.id === id)
+      .map((erreur) => erreur!.message);
+    const liste = this.listError();
+    return [...new Set([...(liste ? [liste] : []), ...duFil])];
+  });
   /** Une action en cours par conversation : changer de fil ne la perd pas. */
   private readonly busy = signal<ReadonlyMap<number, 'send' | 'draft'>>(new Map());
   private readonly saisies = signal<ReadonlyMap<number, string>>(new Map());
@@ -162,9 +173,15 @@ export class UnifiedInbox {
       // Une réponse lente à d'anciens filtres ne remplace pas la plus récente.
       if (demande !== this.demandeListe) return;
       this.inbox.set(inbox);
-      this.error.set(null);
+      this.listError.set(null);
+      // La page courante a pu disparaître (conversations répondues) : revenir à la dernière.
+      const derniere = Math.max(1, Math.ceil(inbox.total / inbox.size));
+      if (this.page() > derniere) {
+        this.page.set(derniere);
+        await this.load();
+      }
     } catch (erreur) {
-      if (demande === this.demandeListe) this.error.set(toApiError(erreur).message);
+      if (demande === this.demandeListe) this.listError.set(toApiError(erreur).message);
     }
   }
 
@@ -185,9 +202,13 @@ export class UnifiedInbox {
     const demande = ++this.demandeFil;
     try {
       const fil = opening ? await this.api.markViewed(id) : await this.api.get(id);
-      if (demande === this.demandeFil && this.selectedId() === id) this.conversation.set(fil);
+      if (demande !== this.demandeFil || this.selectedId() !== id) return;
+      this.conversation.set(fil);
+      this.threadError.set(null);
     } catch (erreur) {
-      if (demande === this.demandeFil) this.error.set(toApiError(erreur).message);
+      if (demande === this.demandeFil) {
+        this.threadError.set({ id, message: toApiError(erreur).message });
+      }
     }
   }
 
@@ -237,7 +258,8 @@ export class UnifiedInbox {
     await this.act(id, 'send', async () => {
       const fil = await this.api.reply(id, text);
       // La réponse est enregistrée, même en échec : elle se relance depuis le fil.
-      this.setReply(id, '');
+      // Ce qui a été tapé pendant l'envoi n'est pas parti : on le garde.
+      if (this.saisies().get(id)?.trim() === text) this.setReply(id, '');
       return fil;
     });
   }
@@ -266,7 +288,7 @@ export class UnifiedInbox {
   ): Promise<void> {
     if (this.busy().has(id)) return;
     this.busy.update((busy) => new Map(busy).set(id, kind));
-    this.error.set(null);
+    this.actionError.set(null);
     try {
       const fil = await call();
       if (this.selectedId() === id) {
@@ -274,7 +296,7 @@ export class UnifiedInbox {
         this.conversation.set(fil);
       }
     } catch (erreur) {
-      this.error.set(toApiError(erreur).message);
+      this.actionError.set({ id, message: toApiError(erreur).message });
       if (this.selectedId() === id) await this.reload(id);
     } finally {
       this.busy.update((busy) => {

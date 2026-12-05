@@ -31,6 +31,8 @@ _RESEAU_DE = {"page": "facebook", "instagram": "instagram"}
 LIBELLES_RESEAUX = {"facebook": "Facebook", "instagram": "Instagram"}
 # Se lit après « de », « à » et « avec » dans les phrases des avis.
 CONTACT_INCONNU = "quelqu'un"
+# Retrait ou correction d'un message pas encore enregistré : à reprendre après lui.
+_A_REPRENDRE = "message pas encore reçu"
 
 
 async def compte_raccorde(
@@ -71,7 +73,9 @@ async def _fil(
             )
             .on_conflict_do_nothing(constraint="uq_message_conversations")
         )
-    trouve = await session.execute(select(Conversation).where(*cle).with_for_update())
+    trouve = await session.execute(
+        select(Conversation).where(*cle).with_for_update().execution_options(populate_existing=True)
+    )
     return trouve.scalar_one_or_none()
 
 
@@ -147,7 +151,7 @@ def valeurs_de_notification(conversation: Conversation, reseau: str) -> dict[str
     }
 
 
-async def _prevenir(session: AsyncSession, conversation: Conversation, reseau: str) -> None:
+async def prevenir(session: AsyncSession, conversation: Conversation, reseau: str) -> None:
     """Un avis par tour de parole : dix messages d'affilée n'en font pas dix."""
     tour = str(await _dernier_envoi(session, conversation.id_message_conversations))
     if await notifications.deja_signale(
@@ -181,7 +185,15 @@ async def nommer(session: AsyncSession, conversation: Conversation, nom: str) ->
     await session.flush()
 
 
-async def _retirer_ou_corriger(session: AsyncSession, evenement: lecture.Evenement) -> None:
+async def _retirer_ou_corriger(session: AsyncSession, evenement: lecture.Evenement) -> bool:
+    """Faux si le message visé n'est pas enregistré."""
+    connu = await session.scalar(
+        select(ConversationMessage.id_conversation_messages)
+        .where(ConversationMessage.external_message_id == evenement.message_id)
+        .limit(1)
+    )
+    if connu is None:
+        return False
     retrait = evenement.action == lecture.RETRAIT
     changements: dict[str, object] = (
         {"body": None, "attachments_json": None, "deleted_at": datetime.now(UTC)}
@@ -196,21 +208,25 @@ async def _retirer_ou_corriger(session: AsyncSession, evenement: lecture.Eveneme
         )
         .values(**changements)
     )
+    return True
 
 
 async def appliquer(
     session: AsyncSession, compte: SocialAccount, reseau: str, evenement: lecture.Evenement
-) -> None:
-    """Porte un événement dans son fil. Sans effet si le message y est déjà."""
+) -> bool:
+    """Porte un événement dans son fil. Sans effet si le message y est déjà.
+
+    Returns:
+        Faux pour un retrait ou une correction dont le message n'est pas là.
+    """
     if evenement.action != lecture.AJOUT:
-        await _retirer_ou_corriger(session, evenement)
-        return
+        return await _retirer_ou_corriger(session, evenement)
     entrant = evenement.sens == c.ENTRANT
     # Ce que le compte écrit sans qu'on lui ait parlé ne fait pas une conversation.
     creer = entrant or evenement.canal == c.CANAL_PRIVE
     conversation = await _fil(session, compte.id_social_accounts, evenement, creer=creer)
     if conversation is None:
-        return
+        return True
     ajoute = await session.execute(
         insert(ConversationMessage)
         .values(
@@ -230,17 +246,47 @@ async def appliquer(
         .returning(ConversationMessage.id_conversation_messages)
     )
     if ajoute.first() is None:
-        return
+        return True
+    fin_precedente = conversation.window_expires_at
     if entrant:
         conversation.viewed_at = None
         conversation.contact_external_id = conversation.contact_external_id or evenement.contact
-        conversation.contact_name = conversation.contact_name or evenement.nom
+        # Le nom ne vaut que pour la personne du fil : d'autres peuvent y répondre.
+        if (
+            evenement.nom
+            and evenement.contact == conversation.contact_external_id
+            and not conversation.contact_name
+        ):
+            await nommer(session, conversation, evenement.nom)
     elif evenement.canal == c.CANAL_PRIVE:
         conversation.contact_external_id = conversation.contact_external_id or evenement.contact
     conversation.external_post_id = conversation.external_post_id or evenement.publication
     await recalculer(session, conversation)
+    if fin_precedente is not None and conversation.window_expires_at != fin_precedente:
+        # La fenêtre est repartie : les avis sur l'ancienne ne disent plus vrai.
+        await notifications.solder(
+            session,
+            [FENETRE_BIENTOT_FERMEE, FENETRE_EXPIREE],
+            id_message_conversations=conversation.id_message_conversations,
+        )
     if entrant and conversation.status == c.A_REPONDRE:
-        await _prevenir(session, conversation, reseau)
+        await prevenir(session, conversation, reseau)
+    return True
+
+
+async def _un_plus_ancien_attend(session: AsyncSession, recu: WebhookEvent) -> bool:
+    """Un événement antérieur du même compte, peut-être le message visé, reste à traiter."""
+    trouve = await session.scalar(
+        select(WebhookEvent.id_webhook_events)
+        .where(
+            WebhookEvent.id_webhook_events < recu.id_webhook_events,
+            WebhookEvent.account_external_id == recu.account_external_id,
+            WebhookEvent.processed_at.is_(None),
+            WebhookEvent.attempts < c.ESSAIS_MAX,
+        )
+        .limit(1)
+    )
+    return trouve is not None
 
 
 async def _traiter(session: AsyncSession, recu: WebhookEvent) -> str | None:
@@ -256,14 +302,20 @@ async def _traiter(session: AsyncSession, recu: WebhookEvent) -> str | None:
     compte = await compte_raccorde(session, reseau, recu.account_external_id)
     if compte is None:
         return "compte non raccordé"
-    await appliquer(session, compte, reseau, evenement)
-    return None
+    if await appliquer(session, compte, reseau, evenement):
+        return None
+    if await _un_plus_ancien_attend(session, recu):
+        return _A_REPRENDRE
+    return "message inconnu"
 
 
-async def traiter_en_attente(session: AsyncSession, limite: int = 200) -> int:
+async def traiter_en_attente(session: AsyncSession, limite: int = 200, *, apres: int = 0) -> int:
     """Traite les événements pas encore traités. Ne valide pas la transaction.
 
     Chacun dans son point de reprise : un événement illisible n'emporte pas les autres.
+
+    Args:
+        apres: ne traiter que les événements enregistrés après celui-ci.
 
     Returns:
         Le nombre d'événements traités sans erreur.
@@ -272,7 +324,11 @@ async def traiter_en_attente(session: AsyncSession, limite: int = 200) -> int:
         (
             await session.execute(
                 select(WebhookEvent)
-                .where(WebhookEvent.processed_at.is_(None), WebhookEvent.attempts < c.ESSAIS_MAX)
+                .where(
+                    WebhookEvent.processed_at.is_(None),
+                    WebhookEvent.attempts < c.ESSAIS_MAX,
+                    WebhookEvent.id_webhook_events > apres,
+                )
                 .order_by(WebhookEvent.id_webhook_events)
                 .limit(limite)
                 .with_for_update(skip_locked=True)
@@ -287,9 +343,10 @@ async def traiter_en_attente(session: AsyncSession, limite: int = 200) -> int:
         try:
             async with session.begin_nested():
                 motif = await _traiter(session, recu)
-                recu.processed_at = datetime.now(UTC)
+                if motif != _A_REPRENDRE:
+                    recu.processed_at = datetime.now(UTC)
                 recu.processing_error = motif
-            traites += 1
+            traites += motif != _A_REPRENDRE
         except Exception as erreur:
             # Le type d'erreur seulement : son message peut citer le contenu reçu.
             logger.error("Événement %s non traité : %s.", identifiant, type(erreur).__name__)

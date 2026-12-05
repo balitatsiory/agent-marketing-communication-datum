@@ -12,7 +12,7 @@ import httpx
 import pytest
 from httpx import AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -21,12 +21,15 @@ from app.modules.ai_models import openrouter_client
 from app.modules.ai_models import service as ai_service
 from app.modules.messages import lecture, meta, veille
 from app.modules.messages.models import Conversation, ConversationMessage, MessageAiGeneration
+from app.modules.messages.traitement import traiter_en_attente
 from app.modules.notifications.models import (
     Notification,
     NotificationEvent,
     NotificationEventType,
     NotificationView,
 )
+from app.modules.social_accounts import jetons
+from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 from app.modules.webhooks import service as webhooks
 from app.modules.webhooks.models import WebhookEvent
 from app.outils.simuler_message import simuler
@@ -380,6 +383,7 @@ async def test_ce_que_meta_repond_dit_si_le_message_est_parti() -> None:
 
         for reglage, erreur in (
             ({"code": 400, "corps": {"error": {"code": 190}}}, meta.EnvoiRefuseError),
+            ({"code": 400, "corps": {"error": "Bad request"}}, meta.EnvoiRefuseError),
             ({"code": 503}, meta.EnvoiIncertainError),
             ({"corps": {}}, meta.EnvoiIncertainError),
             ({"panne": httpx.ReadTimeout}, meta.EnvoiIncertainError),
@@ -585,3 +589,238 @@ async def test_l_avis_ouvre_sa_conversation(
     [recu] = reponse.json()["items"]
     assert recu["action_url"] == f"/messages?conversation={fil.id_message_conversations}"
     assert recu["body"] == "Nouveau message de quelqu'un sur Facebook"
+    assert (recu["platform_code"], recu["entity_type"]) == ("facebook", "message_conversation")
+
+
+async def test_deux_comptes_cites_gardent_chacun_leur_mention() -> None:
+    mention = {"field": "mentions", "value": {"media_id": "med", "comment_id": "com"}}
+    contenu = {"kind": "changes", "data": mention}
+    cles = {
+        lecture.lire("instagram", compte, contenu, datetime.now(UTC)).message_id  # type: ignore[union-attr]
+        for compte in ("compte-a", "compte-b")
+    }
+    assert len(cles) == 2
+
+
+async def _compte_qui_herite(session: AsyncSession) -> None:
+    """Un compte Instagram sans jeton à lui : il emprunte celui de la Page."""
+    id_page = await _compte(session, "facebook", PAGE)
+    id_enfant = await _compte(session, "instagram", INSTA)
+    enfant = await session.get(SocialAccount, id_enfant)
+    assert enfant is not None
+    enfant.credential_mode = "inherited"
+    enfant.id_social_accounts_parent = id_page
+    await session.execute(
+        update(SocialAccountToken)
+        .where(SocialAccountToken.id_social_accounts == id_enfant)
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await session.flush()
+
+
+async def test_un_compte_qui_herite_repond_avec_le_jeton_du_parent(
+    client: AsyncClient,
+    session: AsyncSession,
+    personne: Callable[..., Awaitable[tuple[Any, dict[str, str]]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _compte_qui_herite(session)
+    _, jeton = await personne("read_messages", "reply_messages")
+    await recevoir(
+        client,
+        messages=({**message("i1", il_y_a=1), "recipient": {"id": INSTA}},),
+        compte=INSTA,
+        objet="instagram",
+    )
+    [fil] = await fils(session)
+    monkeypatch.setattr(get_settings(), "MESSAGING_SIMULATION", False)
+    utilises: list[str] = []
+    demandes: list[str] = []
+
+    async def envoyer(_client: Any, compte: meta.Compte, *_: Any) -> str:
+        utilises.append(compte.jeton)
+        return "mid-insta"
+
+    async def nom(_client: Any, compte: meta.Compte, contact: str) -> str:
+        demandes.append(compte.id_externe)
+        return "Lova"
+
+    monkeypatch.setattr(meta, "envoyer", envoyer)
+    monkeypatch.setattr(meta, "nom_du_contact", nom)
+
+    assert await veille.completer_les_noms(session) == 1
+    reponse = await client.post(
+        f"{URL}/{fil.id_message_conversations}/reply", headers=jeton, json={"body": "Oui"}
+    )
+
+    assert reponse.status_code == 200, reponse.text
+    assert (utilises, demandes) == (["jeton"], [INSTA])
+
+
+async def test_un_nom_introuvable_ne_bloque_pas_les_suivants(
+    client: AsyncClient, session: AsyncSession, comptes: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await recevoir(client, messages=(message("a", de="client-a"), message("b", de="client-b")))
+    demandes: list[str] = []
+
+    async def aucun(_client: Any, _compte_meta: Any, contact: str) -> None:
+        demandes.append(contact)
+
+    monkeypatch.setattr(meta, "nom_du_contact", aucun)
+    for _ in range(2):
+        await veille.completer_les_noms(session, limite=1)
+
+    assert sorted(demandes) == ["client-a", "client-b"]
+
+
+async def test_un_message_arrive_pendant_l_envoi_reste_signale(
+    client: AsyncClient,
+    session: AsyncSession,
+    comptes: None,
+    personne: Callable[..., Awaitable[tuple[Any, dict[str, str]]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repond, jeton = await personne("read_messages", "reply_messages")
+    await recevoir(client, messages=(message("m1", il_y_a=1),))
+    [fil] = await fils(session)
+    monkeypatch.setattr(get_settings(), "MESSAGING_SIMULATION", False)
+
+    async def envoyer(_client: Any, _compte_meta: Any, _cible: Any, texte: str) -> str:
+        # La personne réécrit, puis l'écho de notre réponse arrive après ce message.
+        await recevoir(client, messages=(message("m2", "Et la durée ?"),))
+        echo = {**message("mid-r", texte, de=PAGE, is_echo=True), "recipient": {"id": "client-1"}}
+        await recevoir(client, messages=(echo,))
+        return "mid-r"
+
+    monkeypatch.setattr(meta, "envoyer", envoyer)
+    reponse = await client.post(
+        f"{URL}/{fil.id_message_conversations}/reply", headers=jeton, json={"body": "Oui"}
+    )
+
+    assert reponse.json()["status"] == "pending"
+    assert [lu for code, _, lu in await avis(session, repond.id_users)][-1] is False
+
+
+async def test_un_retrait_attend_le_message_qu_il_vise(
+    client: AsyncClient, session: AsyncSession, comptes: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vrai = lecture.lire
+
+    def casse(*arguments: Any) -> Any:
+        lu = vrai(*arguments)
+        if lu is not None and lu.action == lecture.AJOUT:
+            raise KeyError("panne passagère")
+        return lu
+
+    monkeypatch.setattr(lecture, "lire", casse)
+    await recevoir(client, messages=(message("m1", "Secret"),))
+    await recevoir(client, messages=(message("m1", "", is_deleted=True),))
+    monkeypatch.setattr(lecture, "lire", vrai)
+
+    await traiter_en_attente(session)
+
+    [retire] = (await session.execute(select(ConversationMessage))).scalars().all()
+    await session.refresh(retire)
+    assert retire.body is None and retire.deleted_at is not None
+    # Un retrait sans rien à attendre est classé, pas repris sans fin.
+    await recevoir(client, messages=(message("jamais-vu", "", is_deleted=True),))
+    dernier = (
+        await session.execute(
+            select(WebhookEvent).order_by(WebhookEvent.id_webhook_events.desc()).limit(1)
+        )
+    ).scalar_one()
+    await session.refresh(dernier)
+    assert (dernier.processed_at is not None, dernier.processing_error) == (True, "message inconnu")
+
+
+async def test_le_nom_d_un_autre_n_est_pas_prete_au_contact(
+    client: AsyncClient, session: AsyncSession, comptes: None
+) -> None:
+    def de(identifiant: str, auteur: dict[str, str], parent: str) -> dict[str, Any]:
+        changement = commentaire(identifiant, "Texte", parent=parent)
+        changement["value"]["from"] = auteur
+        return changement
+
+    await recevoir(client, changements=(de("c1", {"id": "u-a"}, "post-1"),))
+    await recevoir(client, changements=(de("c2", {"id": "u-b", "name": "Lova"}, "c1"),))
+    [fil] = await fils(session)
+    await session.refresh(fil)
+    assert (fil.contact_external_id, fil.contact_name) == ("u-a", None)
+
+    await recevoir(client, changements=(de("c3", {"id": "u-a", "name": "Hery"}, "c1"),))
+    await session.refresh(fil)
+    assert fil.contact_name == "Hery"
+
+
+async def test_un_nouveau_message_solde_les_avis_de_l_ancienne_fenetre(
+    client: AsyncClient,
+    session: AsyncSession,
+    comptes: None,
+    personne: Callable[..., Awaitable[tuple[Any, dict[str, str]]]],
+) -> None:
+    repond, _ = await personne("read_messages", "reply_messages")
+    await recevoir(client, messages=(message("m1", il_y_a=21.5),))
+    await veille.signaler_les_fenetres(session, datetime.now(UTC))
+
+    await recevoir(client, messages=(message("m2"),))
+
+    lus = {code: lu for code, _, lu in await avis(session, repond.id_users)}
+    assert lus["FENETRE_BIENTOT_FERMEE"] is True
+    assert lus["MESSAGE_ENTRANT"] is False
+
+
+async def test_le_brouillon_depasse_est_signale_meme_pendant_sa_redaction(
+    client: AsyncClient,
+    session: AsyncSession,
+    comptes: None,
+    personne: Callable[..., Awaitable[tuple[Any, dict[str, str]]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, jeton = await personne("read_messages", "reply_messages")
+    await recevoir(client, messages=(message("m1", il_y_a=1),))
+    [fil] = await fils(session)
+
+    async def rediger(*_: Any, **__: Any) -> ai_service.ReponseProposee:
+        # Écrit en base sans toucher l'objet déjà chargé, comme le ferait une autre requête.
+        await session.execute(
+            update(Conversation)
+            .values(last_inbound_at=datetime.now(UTC) + timedelta(hours=1))
+            .execution_options(synchronize_session=False)
+        )
+        return ai_service.ReponseProposee("Brouillon", "essai/modele", 1, 1, 0.0)
+
+    monkeypatch.setattr(ai_service, "generer_reponse_message", rediger)
+
+    reponse = await client.post(f"{URL}/{fil.id_message_conversations}/ai-draft", headers=jeton)
+
+    assert reponse.json()["ai"]["outdated"] is True
+
+
+async def test_la_page_liee_a_instagram_est_cherchee_dans_toute_la_liste() -> None:
+    vues: list[str] = []
+
+    def serveur(requete: httpx.Request) -> httpx.Response:
+        vues.append(requete.url.params.get("after", ""))
+        if not vues[-1]:
+            suite = {"cursors": {"after": "p2"}, "next": "https://graph.test/suite"}
+            return httpx.Response(200, json={"data": [], "paging": suite})
+        page = {"access_token": "jeton-de-page", "instagram_business_account": {"id": INSTA}}
+        return httpx.Response(200, json={"data": [page]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serveur)) as client_meta:
+        trouve = await jetons.jeton_pour_instagram(
+            client_meta, "https://graph.test", "v1", INSTA, "jeton-utilisateur"
+        )
+
+    assert (trouve, vues) == ("jeton-de-page", ["", "p2"])
+
+
+async def test_la_simulation_ne_depend_pas_de_l_arriere(
+    session: AsyncSession, comptes: None
+) -> None:
+    ancien = {"object": "page", "entry": [{"id": PAGE, "messaging": [message("vieux")]}]}
+    await webhooks.enregistrer(session, ancien)
+
+    await simuler(session, reseau="facebook", canal="dm", nom="Rado", texte="Bonjour")
+
+    assert [f.contact_name for f in await fils(session)] == ["Rado"]

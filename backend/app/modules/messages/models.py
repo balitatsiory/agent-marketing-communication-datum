@@ -71,6 +71,9 @@ class Conversation(Base):
     viewed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="Ouverte dans IAGORA ; rien n'est signale au reseau."
     )
+    name_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="Derniere demande du nom a Meta."
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

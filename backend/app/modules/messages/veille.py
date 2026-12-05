@@ -17,6 +17,7 @@ from app.modules.messages.traitement import nommer, traiter_en_attente, valeurs_
 from app.modules.notifications import service as notifications
 from app.modules.notifications.constants import FENETRE_BIENTOT_FERMEE, FENETRE_EXPIREE
 from app.modules.platforms.models import SocialPlatform
+from app.modules.social_accounts.jetons import ID_DETENTEUR_DU_JETON
 from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 
 # Au-delà, une fenêtre fermée est de l'histoire ancienne : on ne la signale plus.
@@ -113,7 +114,7 @@ async def completer_les_noms(session: AsyncSession, limite: int = 20) -> int:
             )
             .join(
                 SocialAccountToken,
-                SocialAccountToken.id_social_accounts == SocialAccount.id_social_accounts,
+                SocialAccountToken.id_social_accounts == ID_DETENTEUR_DU_JETON,
             )
             .where(
                 Conversation.channel == c.CANAL_PRIVE,
@@ -123,16 +124,22 @@ async def completer_les_noms(session: AsyncSession, limite: int = 20) -> int:
                 SocialAccountToken.superseded_at.is_(None),
                 SocialAccountToken.revoked_at.is_(None),
             )
-            .order_by(Conversation.last_message_at.desc())
+            # Les jamais demandés d'abord : un nom que Meta ne donne pas ne bloque personne.
+            .order_by(
+                Conversation.name_checked_at.asc().nulls_first(),
+                Conversation.last_message_at.desc(),
+            )
             .limit(limite)
         )
     ).all()
     nommes = 0
     async with httpx.AsyncClient(timeout=meta.DELAI_SECONDES) as client:
         for conversation, compte, reseau, jeton in lignes:
+            conversation.name_checked_at = datetime.now(UTC)
             try:
                 clair = decrypt_token(jeton.access_token_encrypted)
             except ApiError:
+                await session.commit()
                 continue
             nom = await meta.nom_du_contact(
                 client,
@@ -147,8 +154,8 @@ async def completer_les_noms(session: AsyncSession, limite: int = 20) -> int:
             )
             if nom:
                 await nommer(session, conversation, nom)
-                await session.commit()
                 nommes += 1
+            await session.commit()
     return nommes
 
 

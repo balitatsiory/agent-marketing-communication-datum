@@ -17,7 +17,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Lancé seul, l'outil doit connaître toutes les tables : les avis en désignent beaucoup.
@@ -31,6 +31,7 @@ from app.modules.messages.traitement import nommer, traiter_en_attente
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts.models import SocialAccount
 from app.modules.webhooks import service as webhooks
+from app.modules.webhooks.models import WebhookEvent
 
 
 def _cle(nom: str) -> str:
@@ -118,7 +119,7 @@ async def simuler(
     """Enregistre et traite le message comme un appel de Meta. Ne valide pas la transaction.
 
     Raises:
-        ValueError: aucun compte du réseau n'est raccordé.
+        ValueError: aucun compte du réseau n'est raccordé, ou message non traité.
     """
     compte = (
         await session.execute(
@@ -135,10 +136,13 @@ async def simuler(
     if compte is None:
         raise ValueError(f"Aucun compte {reseau} n'est raccordé dans cette base.")
     quand = datetime.now(UTC) - timedelta(hours=il_y_a)
+    # Le message simulé seulement : un arriéré ne doit pas le laisser de côté.
+    avant = await session.scalar(select(func.max(WebhookEvent.id_webhook_events)))
     await webhooks.enregistrer(
         session, charge(reseau, canal, compte.account_external_id, nom, texte, quand)
     )
-    await traiter_en_attente(session)
+    if not await traiter_en_attente(session, apres=int(avant or 0)):
+        raise ValueError("Message enregistré mais non traité : voir le journal.")
     if canal == c.CANAL_PRIVE:
         # Meta ne donne pas le nom dans un message privé ; il le fait à la demande.
         conversation = await session.scalar(

@@ -17,10 +17,11 @@ from app.modules.ai_models import service as ai_service
 from app.modules.messages import constants as c
 from app.modules.messages import meta, schemas
 from app.modules.messages.models import Conversation, ConversationMessage, MessageAiGeneration
-from app.modules.messages.traitement import LIBELLES_RESEAUX, recalculer
+from app.modules.messages.traitement import LIBELLES_RESEAUX, prevenir, recalculer
 from app.modules.notifications import service as notifications
 from app.modules.notifications.constants import MODELE_IA_INDISPONIBLE
 from app.modules.platforms.models import SocialPlatform
+from app.modules.social_accounts.jetons import id_detenteur_du_jeton
 from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 from app.modules.users.models import User
 
@@ -171,8 +172,11 @@ async def lister(
 async def _charger(
     session: AsyncSession, id_conversation: int, *, verrou: bool = False
 ) -> tuple[Conversation, SocialAccount, SocialPlatform]:
-    requete = _avec_compte(Conversation, SocialAccount, SocialPlatform).where(
-        Conversation.id_message_conversations == id_conversation
+    # Relire la base même si l'objet est déjà chargé : un message a pu arriver entre-temps.
+    requete = (
+        _avec_compte(Conversation, SocialAccount, SocialPlatform)
+        .where(Conversation.id_message_conversations == id_conversation)
+        .execution_options(populate_existing=True)
     )
     if verrou:
         requete = requete.with_for_update(of=Conversation)
@@ -198,11 +202,11 @@ async def _messages(session: AsyncSession, id_conversation: int) -> list[Convers
     )
 
 
-async def _jeton(session: AsyncSession, id_compte: int) -> str | None:
+async def _jeton(session: AsyncSession, compte: SocialAccount) -> str | None:
     chiffre = await session.scalar(
         select(SocialAccountToken.access_token_encrypted)
         .where(
-            SocialAccountToken.id_social_accounts == id_compte,
+            SocialAccountToken.id_social_accounts == id_detenteur_du_jeton(compte),
             SocialAccountToken.superseded_at.is_(None),
             SocialAccountToken.revoked_at.is_(None),
         )
@@ -224,9 +228,7 @@ async def _empechement(
         )
     if compte.deleted_at is not None:
         return "account_unavailable", "Le compte de cette conversation n'est plus raccordé."
-    if not get_settings().MESSAGING_SIMULATION and not await _jeton(
-        session, compte.id_social_accounts
-    ):
+    if not get_settings().MESSAGING_SIMULATION and not await _jeton(session, compte):
         return "account_unavailable", "Le compte n'a plus de jeton : reconnectez-le."
     return None
 
@@ -365,7 +367,7 @@ async def _expedier(
         expediteur = meta.Compte(
             reseau=reseau.code,
             id_externe=compte.account_external_id,
-            jeton=await _jeton(session, compte.id_social_accounts) or "",
+            jeton=await _jeton(session, compte) or "",
             base=(reseau.api_base_url or "https://graph.facebook.com").rstrip("/"),
             version=(reseau.api_version or "v22.0").strip("/"),
         )
@@ -376,7 +378,7 @@ async def _expedier(
             erreur = str(echec)
 
     # Reverrouiller avant d'écrire : un événement de Meta peut arriver en même temps.
-    conversation, _, _ = await _charger(session, id_conversation, verrou=True)
+    conversation, _, reseau = await _charger(session, id_conversation, verrou=True)
     if identifiant is None:
         message.send_status = c.ECHEC
         message.send_error = erreur
@@ -392,6 +394,9 @@ async def _expedier(
         message.send_status = c.ENVOYE
         message.send_error = None
     await recalculer(session, conversation)
+    # Un message arrivé pendant l'envoi reste à traiter, même si l'écho avait soldé les avis.
+    if identifiant is not None and conversation.status == c.A_REPONDRE:
+        await prevenir(session, conversation, reseau.code)
     await session.commit()
 
 

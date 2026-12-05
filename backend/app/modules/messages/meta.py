@@ -51,8 +51,10 @@ async def _jeton(client: httpx.AsyncClient, compte: Compte) -> str:
 
 def _motif(reponse: httpx.Response) -> str:
     try:
-        erreur = reponse.json().get("error") or {}
+        erreur = reponse.json().get("error")
     except (ValueError, AttributeError):
+        erreur = None
+    if not isinstance(erreur, dict):
         erreur = {}
     code, detail = erreur.get("code"), erreur.get("error_subcode")
     if code == 190:

@@ -19,7 +19,7 @@
       Mode simulation : les réponses sont enregistrées ici mais ne partent pas vers Meta.
     </div>
   }
-  @if (error(); as message) {
+  @for (message of errors(); track message) {
     <div class="banner banner-error" role="alert">{{ message }}</div>
   }
 

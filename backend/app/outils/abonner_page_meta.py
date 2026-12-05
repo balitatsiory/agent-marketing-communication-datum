@@ -21,7 +21,7 @@ from app.core.database import SessionFactory
 from app.core.errors import ApiError
 from app.core.security import decrypt_token
 from app.modules.platforms.models import SocialPlatform
-from app.modules.social_accounts.jetons import jeton_de_page
+from app.modules.social_accounts.jetons import ID_DETENTEUR_DU_JETON, jeton_de_page
 from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 
 # Messages privés (et ceux écrits depuis Meta), commentaires et mentions.
@@ -38,7 +38,7 @@ async def pages(session: AsyncSession) -> list[tuple[SocialAccount, SocialPlatfo
         )
         .join(
             SocialAccountToken,
-            SocialAccountToken.id_social_accounts == SocialAccount.id_social_accounts,
+            SocialAccountToken.id_social_accounts == ID_DETENTEUR_DU_JETON,
         )
         .where(
             SocialPlatform.code == "facebook",

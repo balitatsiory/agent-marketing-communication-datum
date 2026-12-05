@@ -12,7 +12,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from alembic import op
+from alembic import context, op
 
 revision: str = "0040"
 down_revision: str | None = "0039"
@@ -95,6 +95,7 @@ def upgrade() -> None:
         _quand("window_expires_at", comment="Messages prives seulement."),
         _quand("first_replied_at"),
         _quand("viewed_at", comment="Ouverte dans IAGORA ; rien n'est signale au reseau."),
+        _quand("name_checked_at", comment="Derniere demande du nom a Meta."),
         _quand("created_at", defaut=True),
         sa.PrimaryKeyConstraint("id_message_conversations", name="pk_message_conversations"),
         sa.ForeignKeyConstraint(
@@ -241,3 +242,6 @@ def downgrade() -> None:
         op.execute(sa.text(requete).bindparams(sa.bindparam("codes", codes, expanding=True)))
     for table in ("message_ai_generations", "conversation_messages", "message_conversations"):
         op.drop_table(table)
+    # La révision 0039 contient encore les tables du prototype (0013) : recréées vides, les
+    # conversations inventées ne reviennent pas.
+    context.script.get_revision("0013").module.upgrade()

@@ -143,7 +143,7 @@ def _mention(
             canal=c.CANAL_MENTION,
             fil=fil,
             publication=publication,
-            message_id=f"mention:{fil}",
+            message_id=f"mention:{compte}:{fil}"[:190],
             quand=recu_le,
         )
     publication = _id(valeur.get("post_id"))
@@ -155,7 +155,7 @@ def _mention(
         canal=c.CANAL_MENTION,
         fil=fil,
         publication=publication,
-        message_id=f"mention:{fil}",
+        message_id=f"mention:{compte}:{fil}"[:190],
         quand=_instant(valeur.get("created_time"), recu_le),
         action=RETRAIT if valeur.get("verb") == "remove" else AJOUT,
         contact=contact,
