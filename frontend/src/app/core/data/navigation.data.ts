@@ -48,7 +48,7 @@ export const NAVIGATION: readonly NavigationEntry[] = [
     label: 'Interagir',
     icon: 'chat',
     items: [
-      { kind: 'link', key: 'messages', label: 'Messages unifiés', icon: 'chat', route: '/messages', badge: '12' },
+      { kind: 'link', key: 'messages', label: 'Messages unifiés', icon: 'chat', route: '/messages', requiresPermission: 'read_messages' },
     ],
   },
   {

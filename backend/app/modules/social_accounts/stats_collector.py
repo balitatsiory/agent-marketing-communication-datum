@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from app.modules.platforms.models import SocialPlatform
+from app.modules.social_accounts.jetons import jeton_de_page
 from app.modules.social_accounts.verifier import _traduire_erreur_meta
 
 TIMEOUT_SECONDES = 15.0
@@ -50,33 +51,6 @@ def _panne_passagere(statut_http: int, corps: Any) -> str | None:
     return None
 
 
-async def _resoudre_jeton_page_facebook(
-    client: httpx.AsyncClient,
-    base: str,
-    version: str,
-    page_id: str,
-    access_token: str,
-) -> str:
-    """Dérive le Page Access Token si le jeton enregistré est un User / System User Token.
-
-    Meta exige un Page Access Token pour `/insights` et `/published_posts` : si le
-    jeton fourni est un jeton utilisateur ou utilisateur système, `GET /{page_id}?fields=access_token`
-    renvoie le jeton de page correspondant. Si c'est déjà un jeton de page, on le garde.
-    """
-    try:
-        rep = await client.get(
-            f"{base}/{version}/{page_id}",
-            params={"fields": "access_token", "access_token": access_token},
-        )
-        if rep.status_code == 200:
-            corps = rep.json()
-            if isinstance(corps, dict) and isinstance(corps.get("access_token"), str) and corps["access_token"]:
-                return corps["access_token"]
-    except (httpx.HTTPError, ValueError):
-        pass
-    return access_token
-
-
 async def collecter_statistiques_meta(
     plateforme: SocialPlatform,
     account_external_id: str,
@@ -99,9 +73,7 @@ async def collecter_statistiques_meta(
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDES) as client:
             jeton_appel = (
-                await _resoudre_jeton_page_facebook(
-                    client, base, version, account_external_id, access_token
-                )
+                await jeton_de_page(client, base, version, account_external_id, access_token)
                 if plateforme.code == "facebook"
                 else access_token
             )
@@ -441,9 +413,7 @@ async def importer_posts_meta(
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDES) as client:
             jeton_appel = (
-                await _resoudre_jeton_page_facebook(
-                    client, base, version, account_external_id, access_token
-                )
+                await jeton_de_page(client, base, version, account_external_id, access_token)
                 if plateforme.code == "facebook"
                 else access_token
             )

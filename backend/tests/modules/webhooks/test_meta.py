@@ -132,7 +132,9 @@ async def test_les_evenements_sont_gardes_une_seule_fois(
     assert {(x.source, x.object_type, x.account_external_id) for x in lignes} == {
         ("meta", "page", "999")
     }
-    assert all(x.processed_at is None and x.attempts == 0 for x in lignes)
+    # Traités aussitôt : ce compte n'est pas raccordé.
+    assert all(x.processed_at is not None and x.attempts == 0 for x in lignes)
+    assert {x.processing_error for x in lignes} == {"compte non raccordé"}
 
 
 async def test_un_commentaire_instagram_et_un_contenu_illisible(
@@ -188,6 +190,8 @@ async def test_l_abonnement_n_ecrit_le_jeton_ni_dans_l_adresse(session: AsyncSes
 
     def meta(requete: httpx.Request) -> httpx.Response:
         vues.append(requete)
+        if requete.url.params.get("fields") == "access_token":
+            return httpx.Response(200, json={"access_token": "jeton-de-la-page"})
         return httpx.Response(200, json={"success": True})
 
     trouvees = [
@@ -200,10 +204,12 @@ async def test_l_abonnement_n_ecrit_le_jeton_ni_dans_l_adresse(session: AsyncSes
         )
 
     assert reussi is True
-    [requete] = vues
+    derivation, requete = vues
+    assert derivation.headers["Authorization"] == "Bearer jeton-page"
     assert requete.method == "POST" and requete.url.path.endswith("/subscribed_apps")
-    assert "jeton-page" not in str(requete.url)
-    assert requete.headers["Authorization"] == "Bearer jeton-page"
+    assert not any("jeton" in str(vue.url) for vue in vues)
+    # Le jeton utilisateur enregistré a servi à obtenir celui de la Page.
+    assert requete.headers["Authorization"] == "Bearer jeton-de-la-page"
     assert b"subscribed_fields=messages" in requete.content
 
 

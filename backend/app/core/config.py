@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     META_WEBHOOK_VERIFY_TOKEN: SecretStr | None = None
     # Les événements reçus portent des messages de personnes : ils sont effacés après ce délai.
     WEBHOOK_RETENTION_DAYS: int = 90
+    # Messagerie : en simulation (par défaut), aucune réponse ne part vers Meta.
+    MESSAGING_SIMULATION: bool = True
+    # Délai avant la fermeture de la fenêtre de 24 h à partir duquel on prévient.
+    MESSAGING_WINDOW_WARNING_HOURS: int = 4
 
     # --- envoi des publications ---
     # Désactivé par défaut : tant qu'il l'est, rien ne part vers les réseaux et
@@ -157,6 +161,8 @@ class Settings(BaseSettings):
             raise ValueError("SOCIAL_COLLECTION_INTERVAL_SECONDS doit valoir au moins 1.")
         if self.WEBHOOK_RETENTION_DAYS < 1:
             raise ValueError("WEBHOOK_RETENTION_DAYS doit valoir au moins 1.")
+        if not 1 <= self.MESSAGING_WINDOW_WARNING_HOURS <= 23:
+            raise ValueError("MESSAGING_WINDOW_WARNING_HOURS doit être entre 1 et 23.")
         if self.NOTIFICATION_CHECK_INTERVAL_SECONDS < 1:
             raise ValueError("NOTIFICATION_CHECK_INTERVAL_SECONDS doit valoir au moins 1.")
 

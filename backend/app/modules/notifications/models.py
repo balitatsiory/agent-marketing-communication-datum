@@ -32,6 +32,7 @@ class NotificationEvent(Base):
         Index("ix_notification_events_id_publications", "id_publications"),
         Index("ix_notification_events_id_publication_targets", "id_publication_targets"),
         Index("ix_notification_events_id_social_accounts", "id_social_accounts"),
+        Index("ix_notification_events_id_message_conversations", "id_message_conversations"),
         {"comment": "Ce qui s'est passe, une fois."},
     )
 
@@ -70,6 +71,13 @@ class NotificationEvent(Base):
         ForeignKey(
             "newsletter_sends.id_newsletter_sends",
             name="fk_notification_events_newsletter_send",
+        )
+    )
+    id_message_conversations: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "message_conversations.id_message_conversations",
+            name="fk_notification_events_conversation",
+            ondelete="SET NULL",
         )
     )
     payload_json: Mapped[dict[str, Any]] = mapped_column(

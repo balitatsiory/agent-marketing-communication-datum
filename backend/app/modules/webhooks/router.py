@@ -10,6 +10,7 @@ from fastapi.responses import PlainTextResponse
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.core.errors import ApiError
+from app.modules.messages.traitement import traiter_en_attente
 from app.modules.webhooks import service
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,14 @@ async def recevoir(request: Request, session: SessionDep) -> dict[str, str]:
     if not isinstance(charge, dict):
         raise ApiError("invalid_payload", "Contenu illisible.", 400)
     ajoutes = await service.enregistrer(session, charge)
+    # Gardés d'abord : un traitement en panne ne les perd pas, la veille le reprendra.
     await session.commit()
+    if ajoutes:
+        try:
+            await traiter_en_attente(session)
+            await session.commit()
+        except Exception as erreur:
+            await session.rollback()
+            logger.error("Messagerie : traitement différé (%s).", type(erreur).__name__)
     logger.info("Webhook Meta « %s » : %s événement(s) nouveau(x).", charge.get("object"), ajoutes)
     return {"status": "ok"}

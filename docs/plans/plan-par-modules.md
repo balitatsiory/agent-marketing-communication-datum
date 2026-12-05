@@ -10,7 +10,8 @@ report ou une réunion créée sur le vrai Zoom, l'envoi réel d'une publication
 **Notifications** (NT1 à NT4) et **WEB-13** sont dans `main` (PR 66, 67, 69 et 70, migrations jusqu'à `0038`) ; leurs
 essais à l'écran sont en cours (`rapport-notifications.md`). **Module en cours : Messagerie unifiée** (chapitre 11),
 avec le webhook Meta et la mise en ligne sur un serveur ; étude faite le 05/12. D1 à D52 sont tranchées
-(chapitre 9) ; **D0 et M1 écrits et essayés en local** (branche `claude/messagerie`, à relire) ; il reste à les installer sur le VPS. Les points marqués « proposé » restent des propositions de conception.
+(chapitre 9) ; **D0 et M1 sont dans `main`** (PR 72) et restent à installer sur le VPS. **M2 à M6 sont écrits**
+(branche `claude/messagerie-m2`, migration `0040`), à relire et à essayer (`rapport-messagerie.md`). Les points marqués « proposé » restent des propositions de conception.
 ✅ marque une correction, un lot ou une décision appliquée ou validée.
 Le module Notifications (conception du 02/12, remise à niveau le 03/12) a son chapitre 10 : six tables, quatre lots (NT1 à NT4).
 
@@ -20,8 +21,8 @@ Ordre au 05/12 : la messagerie et son webhook passent en premier (demande du 05/
 
 | Rang | Quoi | Pourquoi maintenant | Ce qu'il faut de vous |
 |---|---|---|---|
-| 1 | **Installer sur le VPS et donner le webhook à Meta** (chapitre 11, D0 et M1 écrits) | Meta exige une adresse publique en HTTPS | Relire, faire fusionner, puis suivre `deploiement.md` |
-| 2 | **Messagerie unifiée** : lots M2 à M6 (chapitre 11) | Le prototype d'écran existe et s'éloigne de `main` | Des comptes Meta avec un rôle sur l'application pour les essais |
+| 1 | **Installer sur le VPS et donner le webhook à Meta** (chapitre 11) | Meta exige une adresse publique en HTTPS | Suivre `deploiement.md` |
+| 2 | **Essayer la messagerie** (M2 à M6 écrits) | En simulation d'abord, puis avec de vrais messages | Relire, faire fusionner, puis `rapport-messagerie.md` |
 | 3 | Corrections courtes : TDB-2 (compteurs écrits en dur), IA-3 (écran « Modèles IA » fictif, sans contrôle de droit), AUT-1 (mot de passe), SOC-2 (lien mort), MED-2 ; dates encore affichées en UTC sur « Comptes d'envoi » et « Modèles de mail » ; les deux remarques sur la visionneuse | Visibles, sans conception | Rien |
 | 4 | Finir les essais du module Réseaux : alerte « compte à reconnecter » avec un faux compte | Livré, jamais essayé à l'écran | Un faux compte et une dizaine de minutes (`rapport-reseaux.md`, « Pour l'essayer ») |
 | 5 | Essais des notifications avec les comptes d'essai ; corrections qui en sortiront | En cours | Vos retours |
@@ -1169,40 +1170,51 @@ automatique n'est activé sur le serveur.
 Non réglés : la migration `0004` échoue toujours sur une base vide (D53 sans réponse ; sans effet ici) ; le poste et le
 serveur partagent le même espace de fichiers R2.
 
-### 11.4 Tables proposées
+### 11.4 Tables
 
 | Table | Colonnes (hors identifiant et dates) |
 |---|---|
-| `webhook_events` | source, objet, identifiant externe (unique), charge reçue, traité le, erreur, essais |
-| `message_conversations` | compte social, canal, identifiant du contact, nom, état, assignée à, fin de la fenêtre, dernier message |
-| `conversation_messages` | conversation, sens (reçu ou envoyé), identifiant Meta (unique), auteur, texte, pièces jointes, état d'envoi, erreur |
-| `message_ai_generations` | conversation, modèle, brouillon, tokens, coût, demandé par (lot M6) |
+| `webhook_events` | source, objet, compte, empreinte (unique), charge reçue, traité le, erreur, essais |
+| `message_conversations` | compte social, canal, fil, publication, contact (identifiant, nom), état, dernier message reçu, fin de la fenêtre, première réponse, ouverte le |
+| `conversation_messages` | conversation, sens, identifiant Meta (unique), auteur, texte, pièces jointes (nature seule), qui a répondu, état d'envoi, erreur, simulé, retiré le |
+| `message_ai_generations` | conversation, demandé par, état, modèle, brouillon, erreur, jetons, coût |
 
-La réception enregistre l'événement puis répond ; le traitement vient après, et peut être rejoué. Durée de conservation
-des charges reçues proposée : 90 jours. `social_platforms` porte déjà la fenêtre de réponse, mais une contrainte exige
-la réponse automatisée « permise » pour la renseigner : à ajuster dans la migration (aucun envoi automatique).
-
-Notifications à activer : `MESSAGE_ENTRANT`, `FENETRE_BIENTOT_FERMEE`, `FENETRE_EXPIREE` (déjà au référentiel).
+La réception enregistre l'événement, le traite aussitôt et, en cas de panne, la veille le reprend (cinq essais). Les
+charges reçues sont effacées après 90 jours. Les trois types `MESSAGE_ENTRANT`, `FENETRE_BIENTOT_FERMEE` et
+`FENETRE_EXPIREE` sont actifs ; ils vont aux titulaires de `reply_messages`.
 
 ### 11.5 Lots
 
-| Lot | Contenu | Terminé quand |
+| Lot | Contenu | État |
 |---|---|---|
-| D0 | Mise en ligne : pile Docker avec HTTPS, préparation de la base copiée, sauvegardes, guide | ✅ Écrit et essayé en local le 05/12 (restauration d'une copie, HTTPS, comptes d'essai fermés) ; reste l'installation sur le VPS |
-| M1 | Webhook Meta : vérification, signature, enregistrement dédoublonné (`webhook_events`, migration `0039`), effacement après 90 jours, abonnement de la Page | ✅ Écrit et essayé en local le 05/12 ; reste la validation de l'adresse par Meta et un message d'essai réel |
-| M2 | Conversations : messages privés Messenger et Instagram, nom du contact, fenêtre ; l'écran du prototype sur ces données | Un message envoyé à la Page s'affiche avec son compte à rebours |
-| M3 | Répondre : droits, envoi, fenêtre expirée, échec visible et relance | La réponse arrive chez la personne ; un refus reste visible |
-| M4 | Commentaires et mentions (Facebook, Instagram) | Un commentaire s'affiche et reçoit une réponse |
-| M5 | Notifications de messagerie | Nouveau message et fenêtre bientôt close signalés |
-| M6 | Réponse assistée par l'IA, relue avant envoi ; fondée sur la base de connaissances quand elle existera (RAG-1) | Aucun envoi sans action d'une personne |
+| D0 | Mise en ligne : pile Docker avec HTTPS, préparation de la base copiée, sauvegardes, guide | ✅ Dans `main` (PR 72) ; reste l'installation sur le VPS |
+| M1 | Webhook Meta : vérification, signature, enregistrement, effacement, abonnement de la Page | ✅ Dans `main` (PR 72) ; correctif du jeton de Page sur `claude/messagerie-m2` |
+| M2 | Conversations Facebook et Instagram, nom du contact, fenêtre, écran | Écrit, tests automatiques ; à essayer |
+| M3 | Répondre : droits, envoi, fenêtre fermée, échec visible et relance | Écrit ; **aucun envoi réel essayé** |
+| M4 | Commentaires et mentions, réponse publique | Écrit ; formats de Meta à confirmer avec de vrais événements |
+| M5 | Avis : nouveau message, fenêtre bientôt fermée (4 h avant), fenêtre fermée | Écrit, tests automatiques ; à essayer |
+| M6 | Brouillon de réponse par l'IA, à la demande, relu avant envoi | Écrit ; essayé avec un modèle simulé seulement |
 
-D0 et M1 donnent l'adresse à fournir à Meta.
+Pas repris du prototype : les écrans de statistiques et d'historique, la synchronisation manuelle, la fausse base de
+connaissances et sa note de confiance. Pas fait : la fenêtre de 7 jours (« agent humain »), la réponse privée à un
+commentaire, l'affichage des pièces jointes, l'assignation d'une conversation.
 
 ### 11.6 Décisions
 
 D47 à D52 sont tranchées (chapitre 9). Serveur : VPS OVH « VPS-2 » sous Ubuntu 24 ; la Page et le compte Instagram
 professionnel sont liés. **D53** (corriger la migration `0004`) reste sans réponse : elle ne conditionne plus la mise en
 ligne, puisque la base du serveur est une copie.
+
+Choix pris le 05/12 en écrivant M2 à M6, **à confirmer** :
+
+| N° | Choix |
+|---|---|
+| D54 | M6 est fait maintenant (D52 le reportait) : modèle de la tâche « Génération de texte », consigne `message_reply` ; le nom du contact n'est pas transmis au modèle, le texte des messages l'est (OpenRouter) |
+| D55 | Les réponses sont **simulées par défaut** (`MESSAGING_SIMULATION`) ; l'envoi réel se choisit |
+| D56 | Seules les personnes qui peuvent répondre sont prévenues |
+| D57 | Avis « bientôt fermée » 4 heures avant (`MESSAGING_WINDOW_WARNING_HOURS`) |
+| D58 | Les deux nouveaux droits ne sont donnés à personne automatiquement (écran « Droits ») |
+| D59 | Les conversations sont conservées sans limite : **durée à décider** (données personnelles) |
 
 ## Annexe : les 82 tables de la conception
 

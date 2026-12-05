@@ -52,6 +52,7 @@ _LIENS = (
     ("id_social_accounts", "social_account"),
     ("id_webinars", "webinar"),
     ("id_newsletter_sends", "newsletter_send"),
+    ("id_message_conversations", "message_conversation"),
 )
 
 
@@ -134,6 +135,7 @@ async def emettre(
     id_publication_targets: int | None = None,
     id_social_accounts: int | None = None,
     id_newsletter_sends: int | None = None,
+    id_message_conversations: int | None = None,
 ) -> int:
     """Enregistre un événement et prévient ses destinataires. Renvoie leur nombre.
 
@@ -174,6 +176,7 @@ async def emettre(
         id_publication_targets=id_publication_targets,
         id_social_accounts=id_social_accounts,
         id_newsletter_sends=id_newsletter_sends,
+        id_message_conversations=id_message_conversations,
         payload_json=dict(valeurs),
     )
     session.add(evenement)
@@ -241,6 +244,7 @@ async def solder(
     id_publication_targets: int | None = None,
     id_social_accounts: int | None = None,
     id_newsletter_sends: int | None = None,
+    id_message_conversations: int | None = None,
     id_users: int | None = None,
 ) -> None:
     """Marque lues, chez leurs destinataires, les notifications d'un objet désormais traité.
@@ -256,6 +260,7 @@ async def solder(
         id_publication_targets=id_publication_targets,
         id_social_accounts=id_social_accounts,
         id_newsletter_sends=id_newsletter_sends,
+        id_message_conversations=id_message_conversations,
     )
     if id_users is not None:
         conditions.append(Notification.id_users == id_users)
@@ -286,6 +291,7 @@ async def deja_signale(
     id_publications: int | None = None,
     id_social_accounts: int | None = None,
     id_newsletter_sends: int | None = None,
+    id_message_conversations: int | None = None,
 ) -> bool:
     """Ce cas a-t-il déjà été signalé ? (« chaque cas signalé une fois », D39).
 
@@ -297,6 +303,7 @@ async def deja_signale(
         id_publications=id_publications,
         id_social_accounts=id_social_accounts,
         id_newsletter_sends=id_newsletter_sends,
+        id_message_conversations=id_message_conversations,
     )
     if depuis is not None:
         conditions.append(NotificationEvent.occurred_at > depuis)

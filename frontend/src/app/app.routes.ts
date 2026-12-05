@@ -159,6 +159,7 @@ export const routes: Routes = [
       {
         path: 'messages',
         title: 'Messages unifiés · IAGORA',
+        canActivate: [permissionGuard('read_messages')],
         loadComponent: () =>
           import('./features/messages/unified-inbox/unified-inbox').then((m) => m.UnifiedInbox),
       },
