@@ -874,6 +874,7 @@
           }
         } @else {
           @for (a of assignments(); track a.task_code) {
+            @if (a.task_label !== 'RAG / Embedding') {
           <div class="task-card">
             <div class="task-head">
               <span class="task-badge">{{ a.task_code }}</span>
@@ -920,6 +921,7 @@
               }
             </div>
           </div>
+        }
           }
         }
       </section>
