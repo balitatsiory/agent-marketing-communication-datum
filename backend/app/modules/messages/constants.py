@@ -50,3 +50,16 @@ LONGUEUR_MAX = max(LONGUEURS_MAX.values())
 ENVOI_ABANDONNE = timedelta(minutes=5)
 # Un événement qui échoue autant de fois n'est plus repris tout seul.
 ESSAIS_MAX = 5
+
+# Ce que Meta doit nous envoyer : à cocher dans le tableau de bord de l'application.
+CHAMPS_PAGE = ("messages", "messaging_postbacks", "message_echoes", "feed", "mention")
+CHAMPS_INSTAGRAM = ("messages", "comments", "mentions")
+# Droits que doit porter le jeton enregistré, en plus de ceux de la publication.
+DROITS_DU_JETON = (
+    ("Messages privés", ("pages_messaging", "pages_manage_metadata", "instagram_manage_messages")),
+    (
+        "Commentaires et mentions",
+        ("pages_read_user_content", "pages_manage_engagement", "instagram_manage_comments"),
+    ),
+)
+COMMANDE_ABONNEMENT = "docker compose exec api python -m app.outils.abonner_page_meta --abonner"

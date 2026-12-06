@@ -1194,9 +1194,11 @@ charges reçues sont effacées après 90 jours. Les trois types `MESSAGE_ENTRANT
 | M4 | Commentaires et mentions, réponse publique | Écrit ; formats de Meta à confirmer avec de vrais événements |
 | M5 | Avis : nouveau message, fenêtre bientôt fermée (4 h avant), fenêtre fermée | Écrit, tests automatiques ; à essayer |
 | M6 | Brouillon de réponse par l'IA, à la demande, relu avant envoi | Écrit ; essayé avec un modèle simulé seulement |
+| M7 | Écran refait d'après la maquette (quatre colonnes), « Statistiques & Analyse » sur les vraies données, accordéon du webhook à donner à Meta ; sur le serveur, les réponses partent réellement | Écrit, essayé à l'écran sur une copie de base ; **aucun envoi réel essayé** |
 
-Pas repris du prototype : les écrans de statistiques et d'historique, la synchronisation manuelle, la fausse base de
-connaissances et sa note de confiance. Pas fait : la fenêtre de 7 jours (« agent humain »), la réponse privée à un
+Du prototype, M7 reprend la mise en page, les statistiques et l'historique, mais sur les vraies données. Pas repris : la
+synchronisation manuelle, le bouton « simuler un message », la fausse base de connaissances et sa note de confiance, les
+chiffres inventés (« -27 % économisés », « 100 % E-03 »). Pas fait : la fenêtre de 7 jours (« agent humain »), la réponse privée à un
 commentaire, l'affichage des pièces jointes, l'assignation d'une conversation.
 
 ### 11.6 Décisions
@@ -1215,6 +1217,9 @@ Choix pris le 05/12 en écrivant M2 à M6, **à confirmer** :
 | D57 | Avis « bientôt fermée » 4 heures avant (`MESSAGING_WINDOW_WARNING_HOURS`) |
 | D58 | Les deux nouveaux droits ne sont donnés à personne automatiquement (écran « Droits ») |
 | D59 | Les conversations sont conservées sans limite : **durée à décider** (données personnelles) |
+| D60 | Sur le serveur, `MESSAGING_SIMULATION` vaut `false` par défaut : les réponses partent réellement (demande du 06/12) ; en local, la simulation reste la valeur par défaut |
+| D61 | Le jeton de vérification du webhook n'est montré qu'à qui a le droit `manage_social_accounts` ; l'adresse et les champs le sont à qui lit la messagerie |
+| D62 | Les statistiques comptent par jour UTC ; les « origines » du prototype (fenêtres de 7 jours) sont remplacées par la répartition par canal |
 
 ## Annexe : les 82 tables de la conception
 

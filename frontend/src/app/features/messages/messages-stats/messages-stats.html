@@ -1,0 +1,269 @@
+@if (error(); as message) {
+  <div class="banner banner-error" role="alert">{{ message }}</div>
+}
+
+<!-- ---------- commandes : période, actualisation ---------- -->
+<div class="controls">
+  <div class="controls-title">
+    <h2>Statistiques &amp; Analyse omnicanale</h2>
+    <p>Volumes, délais de réponse, coût de l'IA et répartition par plateforme, d'après la base.</p>
+    <div class="sync">
+      <span class="sync-label"><i class="pulse"></i>{{ syncLabel() }}</span>
+      <button class="btn btn-sm btn-primary" type="button" (click)="refresh()">
+        <app-icon name="refresh" size="sm" [class.spin]="spinning()" />
+        Actualiser
+      </button>
+    </div>
+  </div>
+  <div class="dates">
+    <label>
+      <span class="label">Date de début</span>
+      <input
+        class="input"
+        type="date"
+        [value]="start()"
+        [max]="end()"
+        (change)="changeStart($any($event.target).value)"
+      />
+    </label>
+    <label>
+      <span class="label">Date de fin</span>
+      <input
+        class="input"
+        type="date"
+        [value]="end()"
+        [min]="start()"
+        (change)="changeEnd($any($event.target).value)"
+      />
+    </label>
+  </div>
+</div>
+
+<!-- ---------- webhook à donner à Meta ---------- -->
+<app-webhook-accordion [refreshToken]="tick()" />
+
+<!-- ---------- indicateurs ---------- -->
+@if (stats(); as s) {
+  <div class="kpis">
+    <article class="kpi">
+      <header>
+        <span class="label">Messages reçus / traités</span>
+        <span class="kpi-ico"><app-icon name="chat" /></span>
+      </header>
+      <div class="kpi-main">
+        <b>{{ s.received_count | number }}</b>
+        <span>reçus</span>
+        <span class="chip-ok">{{ s.reply_rate_pct === null ? '—' : s.reply_rate_pct + ' %' }}</span>
+      </div>
+      <footer>
+        <span class="t-ok">Conversations répondues : <b>{{ s.replied_count }}</b></span>
+        <span class="t-wait">En attente : <b>{{ s.pending_count }}</b></span>
+      </footer>
+    </article>
+
+    <article class="kpi kpi-dark">
+      <header>
+        <span class="label">Coût IA total &amp; moyen</span>
+        <span class="kpi-ico"><app-icon name="dollar" /></span>
+      </header>
+      <div class="kpi-main">
+        <b>{{ s.ai.total_cost_usd | number: '1.2-4' }} $</b>
+        <span>total période</span>
+      </div>
+      <footer>
+        <span>Coût moyen : <b>{{ s.ai.avg_cost_usd | number: '1.4-6' }} $</b> / brouillon</span>
+      </footer>
+    </article>
+
+    <article class="kpi">
+      <header>
+        <span class="label">Jetons consommés</span>
+        <span class="kpi-ico"><app-icon name="cpu" /></span>
+      </header>
+      <div class="kpi-main">
+        <b>{{ compact(s.ai.total_tokens) }}</b>
+        <span>jetons</span>
+      </div>
+      <footer>
+        <span>
+          Moyenne : <b>{{ s.ai.avg_tokens | number }}</b> · {{ s.ai.generated_count }} brouillons,
+          {{ s.ai.failed_count }} échecs
+        </span>
+      </footer>
+    </article>
+
+    <article class="kpi">
+      <header>
+        <span class="label">Réactivité &amp; fenêtres Meta</span>
+        <span class="kpi-ico"><app-icon name="shield" /></span>
+      </header>
+      <div class="kpi-main">
+        <b>{{ delay(s.avg_first_reply_minutes) }}</b>
+        <span>1ʳᵉ réponse</span>
+        <span [class]="s.expired_unanswered_count ? 'chip-warn' : 'chip-ok'">
+          {{ s.expired_unanswered_count }} expirée{{ s.expired_unanswered_count > 1 ? 's' : '' }}
+        </span>
+      </div>
+      <footer>
+        <span>Fenêtres fermées sans réponse · envois en échec : <b>{{ s.failed_count }}</b></span>
+      </footer>
+    </article>
+  </div>
+
+  <!-- ---------- graphiques ---------- -->
+  <div class="charts">
+    <section class="card chart-wide">
+      <header>
+        <div>
+          <h3>Évolution des messages</h3>
+          <p>Reçus et réponses envoyées, jour par jour</p>
+        </div>
+        <span class="tag">Flux quotidien</span>
+      </header>
+      <div class="plot" [appChart]="dailyOption()" [loading]="loading()"></div>
+    </section>
+
+    <section class="card">
+      <header>
+        <div>
+          <h3>Répartition par plateforme</h3>
+          <p>Conversations ouvertes sur la période</p>
+        </div>
+      </header>
+      <div class="plot plot-sm" [appChart]="platformOption()" [loading]="loading()"></div>
+      <div class="split">
+        @for (code of platformCodes; track code) {
+          <span>
+            <i [class]="'swatch swatch-' + code"></i>{{ platformLabels[code] }}
+            <b>{{ share(code) }} ({{ s.by_platform[code] ?? 0 }})</b>
+          </span>
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <header>
+        <div>
+          <h3>Répartition par canal</h3>
+          <p>Messages privés, commentaires et mentions</p>
+        </div>
+      </header>
+      <div class="plot" [appChart]="channelOption()" [loading]="loading()"></div>
+    </section>
+  </div>
+} @else if (!error()) {
+  <p class="loading">Chargement des statistiques…</p>
+}
+
+<!-- ---------- historique ---------- -->
+<section class="card history">
+  <header>
+    <div>
+      <div class="history-title">
+        <h3>Historique des conversations</h3>
+        <span class="count">{{ history()?.total ?? 0 }}</span>
+      </div>
+      <p>Les plus récentes d'abord (survolez un message tronqué pour le lire en entier)</p>
+    </div>
+    <label class="size">
+      Éléments par page :
+      <select class="select" [value]="historySize()" (change)="changeSize($any($event.target).value)">
+        @for (taille of sizes; track taille) {
+          <option [value]="taille">{{ taille }} / page</option>
+        }
+      </select>
+    </label>
+  </header>
+
+  @if (historyError(); as message) {
+    <div class="banner banner-error" role="alert">{{ message }}</div>
+  }
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Contact &amp; plateforme</th>
+          <th>Statut</th>
+          <th>Chargé de comm.</th>
+          <th>Message reçu</th>
+          <th>Message envoyé</th>
+          <th class="end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (ligne of history()?.items ?? []; track ligne.id) {
+          <tr>
+            <td>
+              <b>{{ ligne.contact_name ?? 'Contact sans nom' }}</b>
+              <div>
+                <span class="plat" [class]="'plat plat-' + ligne.platform">
+                  {{ platformLabels[ligne.platform] }} • {{ channelShort[ligne.channel] }}
+                </span>
+              </div>
+              <small class="muted">{{ ligne.last_message_at | date: 'dd/MM/yyyy HH:mm' }}</small>
+            </td>
+            <td>
+              <span class="st" [class]="'st st-' + ligne.status">
+                {{ ligne.status === 'pending' ? 'En attente' : 'Répondu' }}
+              </span>
+            </td>
+            <td>
+              @if (ligne.handled_by) {
+                {{ ligne.handled_by }}
+              } @else {
+                <i class="muted">Non assigné</i>
+              }
+            </td>
+            <td>
+              <div class="cut" [title]="ligne.first_received ?? ''">{{ ligne.first_received ?? '—' }}</div>
+            </td>
+            <td>
+              @if (ligne.last_sent) {
+                <div class="cut" [title]="ligne.last_sent">{{ ligne.last_sent }}</div>
+              } @else {
+                <span class="st st-pending">En attente</span>
+              }
+            </td>
+            <td class="end">
+              <button class="btn btn-sm" type="button" (click)="open.emit(ligne.id)">
+                Ouvrir <app-icon name="external" size="sm" />
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6" class="none">Aucune conversation pour l'instant.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <footer class="pager">
+    <span class="muted">{{ range() }}</span>
+    <div class="pages">
+      <button class="btn btn-sm" type="button" [disabled]="historyPage() <= 1" (click)="goTo(historyPage() - 1)">
+        <app-icon name="chevronLeft" size="sm" /> Précédent
+      </button>
+      @for (numero of pageNumbers(); track numero) {
+        <button
+          class="btn btn-sm num"
+          type="button"
+          [class.is-on]="numero === historyPage()"
+          (click)="goTo(numero)"
+        >
+          {{ numero }}
+        </button>
+      }
+      <button
+        class="btn btn-sm"
+        type="button"
+        [disabled]="historyPage() >= historyPages()"
+        (click)="goTo(historyPage() + 1)"
+      >
+        Suivant <app-icon name="chevronRight" size="sm" />
+      </button>
+    </div>
+  </footer>
+</section>

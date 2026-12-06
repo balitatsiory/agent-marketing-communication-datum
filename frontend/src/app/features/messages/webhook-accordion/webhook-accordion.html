@@ -1,0 +1,174 @@
+<section class="acc" [class.is-open]="open()">
+  <button
+    class="acc-head"
+    type="button"
+    [attr.aria-expanded]="open()"
+    aria-controls="webhook-panel"
+    (click)="toggle()"
+  >
+    <span class="acc-ico"><app-icon name="webhook" /></span>
+    <span class="acc-title">
+      <b>Webhook à renseigner dans Meta</b>
+      <small>Adresse de rappel, jeton de vérification, champs à cocher et abonnement</small>
+    </span>
+    <span class="state" [class]="'state state-' + status().tone">{{ status().label }}</span>
+    <app-icon name="chevron" class="acc-chevron" />
+  </button>
+
+  @if (open()) {
+    <div class="acc-body" id="webhook-panel">
+      @if (error(); as message) {
+        <p class="banner banner-error" role="alert">{{ message }}</p>
+      }
+      @if (info(); as w) {
+        <ol class="steps">
+          <li>
+            <h4>
+              <span class="n">1</span> Adresse de rappel et jeton de vérification
+              <a class="link" [href]="metaUrl" target="_blank" rel="noopener">
+                Ouvrir le tableau de bord Meta <app-icon name="external" size="sm" />
+              </a>
+            </h4>
+            <p class="hint">
+              Dans l'application Meta : <b>Webhooks</b>, puis l'objet <b>Page</b> et l'objet
+              <b>Instagram</b>. Les deux reçoivent la même adresse et le même jeton.
+            </p>
+            @if (!w.is_public) {
+              <p class="alert">
+                Cette adresse n'est pas publique en HTTPS : Meta ne pourra pas l'appeler. Elle
+                vient de <code>PUBLIC_APP_URL</code> sur le serveur.
+              </p>
+            }
+
+            <div class="field">
+              <label>Adresse de rappel (<i>Callback URL</i>)</label>
+              <div class="valrow">
+                <code>{{ w.callback_url }}</code>
+                <button class="btn btn-sm" type="button" (click)="copy('url', w.callback_url)">
+                  <app-icon [name]="copied() === 'url' ? 'check' : 'copy'" size="sm" />
+                  {{ copied() === 'url' ? 'Copié' : 'Copier' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Jeton de vérification (<i>Verify Token</i>)</label>
+              @if (!w.verify_token_configured) {
+                <p class="alert">
+                  <code>META_WEBHOOK_VERIFY_TOKEN</code> n'est pas défini sur le serveur : Meta ne
+                  pourra pas vérifier l'adresse.
+                </p>
+              } @else if (w.verify_token; as jeton) {
+                <div class="valrow">
+                  <code>{{ revealed() ? jeton : masked(jeton) }}</code>
+                  <button class="btn btn-sm" type="button" (click)="revealed.set(!revealed())">
+                    {{ revealed() ? 'Masquer' : 'Afficher' }}
+                  </button>
+                  <button class="btn btn-sm" type="button" (click)="copy('jeton', jeton)">
+                    <app-icon [name]="copied() === 'jeton' ? 'check' : 'copy'" size="sm" />
+                    {{ copied() === 'jeton' ? 'Copié' : 'Copier' }}
+                  </button>
+                </div>
+              } @else {
+                <p class="hint">
+                  Défini sur le serveur. Il n'est montré qu'aux personnes qui gèrent les comptes
+                  réseaux.
+                </p>
+              }
+            </div>
+
+            <p class="check" [class.is-ok]="w.app_secret_configured">
+              <app-icon [name]="w.app_secret_configured ? 'check' : 'warn'" size="sm" />
+              Secret de l'application (signature des appels) :
+              {{ w.app_secret_configured ? 'configuré' : 'manquant — les appels seraient refusés' }}
+            </p>
+          </li>
+
+          <li>
+            <h4><span class="n">2</span> Champs à cocher</h4>
+            <div class="fields">
+              <div>
+                <small>Objet Page</small>
+                <div class="chips">
+                  @for (champ of w.fields_page; track champ) {
+                    <code class="pill">{{ champ }}</code>
+                  }
+                </div>
+              </div>
+              <div>
+                <small>Objet Instagram</small>
+                <div class="chips">
+                  @for (champ of w.fields_instagram; track champ) {
+                    <code class="pill">{{ champ }}</code>
+                  }
+                </div>
+              </div>
+            </div>
+          </li>
+
+          <li>
+            <h4><span class="n">3</span> Droits du jeton et abonnement de la Page</h4>
+            <p class="hint">
+              Le jeton enregistré dans « Comptes sociaux » garde ses droits de publication et doit
+              porter en plus :
+            </p>
+            <ul class="perms">
+              @for (groupe of w.permissions; track groupe.topic) {
+                <li>
+                  <b>{{ groupe.topic }}</b>
+                  @for (droit of groupe.permissions; track droit) {
+                    <code class="pill">{{ droit }}</code>
+                  }
+                </li>
+              }
+            </ul>
+            <p class="hint">Puis, sur le serveur, abonner la Page :</p>
+            <div class="valrow">
+              <code>{{ w.subscribe_command }}</code>
+              <button
+                class="btn btn-sm"
+                type="button"
+                (click)="copy('commande', w.subscribe_command)"
+              >
+                <app-icon [name]="copied() === 'commande' ? 'check' : 'copy'" size="sm" />
+                {{ copied() === 'commande' ? 'Copié' : 'Copier' }}
+              </button>
+            </div>
+            <p class="hint">
+              Sur Instagram : <i>Messages et réponses aux stories › Contrôles des messages ›
+              Outils connectés › Autoriser l'accès aux messages</i>.
+            </p>
+          </li>
+
+          <li>
+            <h4><span class="n">4</span> État de la réception</h4>
+            <div class="stats">
+              <div>
+                <small>Dernier événement</small>
+                <b>{{ w.last_event_at ? (w.last_event_at | date: 'dd/MM HH:mm:ss') : 'aucun' }}</b>
+              </div>
+              <div>
+                <small>Reçus en 24 h</small>
+                <b>{{ w.events_24h }}</b>
+              </div>
+              <div>
+                <small>Pas encore traités</small>
+                <b [class.is-warn]="w.events_unprocessed > 0">{{ w.events_unprocessed }}</b>
+              </div>
+              <div>
+                <small>Réponses</small>
+                <b>{{ w.simulation ? 'simulées' : 'envoyées à Meta' }}</b>
+              </div>
+            </div>
+            @if (!w.last_event_at) {
+              <p class="hint">
+                Aucun appel de Meta n'est arrivé. Envoyez un message à la Page depuis un compte
+                ayant un rôle sur l'application, puis actualisez cette page.
+              </p>
+            }
+          </li>
+        </ol>
+      }
+    </div>
+  }
+</section>

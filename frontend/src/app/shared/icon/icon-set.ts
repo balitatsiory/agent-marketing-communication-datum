@@ -59,6 +59,28 @@ export const ICON_SET = {
   columns:
     '<rect x="3.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="9.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="15.5" y="4.5" width="5" height="15" rx="1.6"/>',
   warn: '<path d="M12 4.5 21 19.5H3L12 4.5Z"/><path d="M12 10v4M12 16.6v.1"/>',
+  lock:
+    '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  eyeOff:
+    '<path d="M3 3l18 18"/><path d="M10.6 6.2A9.5 9.5 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.3M6.4 7.6A12.4 12.4 0 0 0 2.5 12c1 2 4.5 6 9.5 6a9 9 0 0 0 3-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  inbox:
+    '<path d="M4 13.5 6.5 5.5h11L20 13.5"/><path d="M4 13.5v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4h-5l-1 2h-4l-1-2H4Z"/>',
+  refresh:
+    '<path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5L20 15"/><path d="M20 20v-5h-5"/>',
+  shield:
+    '<path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.3 7 9 4.1-1.7 7-4.8 7-9V6l-7-2.5Z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
+  cpu:
+    '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/>',
+  webhook:
+    '<circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17" r="2.5"/><circle cx="12" cy="6.5" r="2.5"/><path d="M12 9v3.5l-3.8 3.2M14.5 17h-5M13.6 8.6l3 6"/>',
+  wand:
+    '<path d="M5 19 16 8"/><path d="M14.5 6.5l3 3"/><path d="M18 3v2.5M16.8 4.2h2.4M20.5 8.5V11M19.3 9.7h2.4"/>',
+  database:
+    '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6"/><path d="M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/>',
+  dollar:
+    '<path d="M12 3.5v17"/><path d="M16.5 7.5c-.7-1.3-2.4-2-4.5-2-2.5 0-4 1.1-4 2.8 0 4 8.5 1.8 8.5 5.9 0 1.8-1.8 3-4.5 3-2.2 0-4-.8-4.8-2.2"/>',
+  userCheck:
+    '<circle cx="9.5" cy="8.5" r="3.2"/><path d="M3.5 19c0-3 2.4-5 6-5 1.4 0 2.6.3 3.6.9"/><path d="M15 17l2 2 4-4.5"/>',
 } as const;
 
 /** Nom d'une icône du jeu — vérifié à la compilation. */

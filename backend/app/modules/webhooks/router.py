@@ -4,13 +4,14 @@ import hmac
 import json
 import logging
 
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Query, Request, status
 from fastapi.responses import PlainTextResponse
 
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.core.errors import ApiError
 from app.modules.messages.traitement import traiter_en_attente
+from app.modules.messages.veille import completer_les_noms_apres_un_appel
 from app.modules.webhooks import service
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,9 @@ async def _lire_corps(request: Request) -> bytes:
 
 
 @router.post("/meta", summary="Réception des événements Meta (appel signé)")
-async def recevoir(request: Request, session: SessionDep) -> dict[str, str]:
+async def recevoir(
+    request: Request, session: SessionDep, taches: BackgroundTasks
+) -> dict[str, str]:
     secret = get_settings().META_APP_SECRET
     if secret is None or not secret.get_secret_value():
         raise _non_configure()
@@ -92,6 +95,8 @@ async def recevoir(request: Request, session: SessionDep) -> dict[str, str]:
         try:
             await traiter_en_attente(session)
             await session.commit()
+            if get_settings().ENVIRONMENT != "test":
+                taches.add_task(completer_les_noms_apres_un_appel)
         except Exception as erreur:
             await session.rollback()
             logger.error("Messagerie : traitement différé (%s).", type(erreur).__name__)

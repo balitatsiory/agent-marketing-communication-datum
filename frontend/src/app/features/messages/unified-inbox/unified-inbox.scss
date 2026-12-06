@@ -1,4 +1,4 @@
-/* Messagerie unifiée — maquette 10a : filtres, file, fil ouvert. */
+/* Messagerie unifiée : cadre commun aux deux onglets. */
 
 @use '../../../../styles/design-system/type' as type;
 
@@ -13,9 +13,16 @@
   padding: 22px 24px 24px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
 .page-head h1 {
   @include type.page-title;
 }
@@ -26,463 +33,56 @@
   max-width: 86ch;
 }
 
-/* Les trois colonnes défilent chacune de leur côté : c'est la seule façon
-   de garder la file et le fil visibles en même temps. */
-.inbox {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 194px 328px minmax(0, 1fr);
-  gap: 16px;
+.tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
 }
-
-/* Les seuils comptent en largeur de fenêtre, mais la barre latérale en
-   prend déjà 272. Il reste donc ~800 px de contenu à 1120 px de fenêtre :
-   c'est le minimum pour que le fil garde une largeur lisible. */
-@media (max-width: 1280px) {
-  .inbox {
-    grid-template-columns: 170px 280px minmax(0, 1fr);
-  }
-}
-
-/* En dessous, les trois colonnes écraseraient le fil à une poignée de
-   pixels : la page reprend son défilement et les panneaux s'empilent. */
-@media (max-width: 1120px) {
-  .page {
-    overflow-y: auto;
-  }
-  .inbox {
-    grid-template-columns: 1fr;
-    min-height: auto;
-  }
-  .conv-list,
-  .thread {
-    max-height: 560px;
-  }
-}
-
-/* ---------- filtres ---------- */
-
-.ifilters {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  align-self: start;
-  min-width: 0;
-}
-
-.ifgroup {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.ifgroup > .label {
-  padding: 0 9px 4px;
-}
-
-.ifrow {
-  display: flex;
+.tab {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 9px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
   border-radius: var(--radius);
-  font-size: 13px;
-  color: var(--ink-2);
   background: transparent;
-  border: 0;
-  cursor: pointer;
-  text-align: left;
-  width: 100%;
-}
-.ifrow:hover {
-  background: var(--accent-soft);
-}
-.ifrow.is-on {
-  background: var(--accent-deep);
-  color: var(--accent-ink);
-}
-.ifrow .who {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ifrow .n {
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  opacity: 0.8;
-}
-
-/* ---------- file des conversations ---------- */
-
-.conv-list {
-  min-height: 0;
-}
-.conv-list .panel-head .sort {
-  font-variant-numeric: tabular-nums;
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.conv {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  gap: 10px;
-}
-.conv:hover {
-  background: var(--surface-2);
-}
-.conv.is-on {
-  background: var(--accent-soft);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.av {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--surface-2);
   color: var(--ink-2);
-  display: grid;
-  place-items: center;
-  font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
 }
-
-.conv-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.conv-top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.conv-top b {
-  font-size: 13px;
-  font-weight: 700;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.conv-top .t {
-  font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  color: var(--muted);
-  flex: none;
-}
-
-/* Deux lignes puis coupe : au-delà, la file devient illisible. */
-.conv-x {
-  font-size: 12.5px;
-  color: var(--muted);
-  line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.conv-meta {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-.conv-src {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  color: var(--muted);
-}
-.conv-src app-network-logo {
-  width: 12px;
-  height: 12px;
-}
-
-.conv-empty,
-.conv-more {
-  padding: 14px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-/* ---------- pastilles d'état ---------- */
-
-.flag {
-  font-variant-numeric: tabular-nums;
-  font-size: 9px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 2px 6px;
-  border-radius: 9px;
-  border: 1px solid var(--border-2);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.flag-ai {
-  border-color: var(--accent);
-  color: var(--accent-deep);
-  background: var(--accent-soft);
-}
-.flag-late {
-  border-color: var(--err);
-  color: var(--err);
-  background: var(--err-soft);
-}
-.flag-priority {
-  border-color: var(--ink);
+.tab:hover {
   color: var(--ink);
 }
-
-/* ---------- fil ouvert ---------- */
-
-.thread {
-  min-height: 0;
-}
-
-.th-head {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--border);
-  flex: none;
-}
-.th-head .who {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.th-head .who b {
-  font-size: 14.5px;
-}
-.th-head .who span {
-  font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.th-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.bubble {
-  max-width: 78%;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.bubble .txt {
-  background: var(--surface-2);
-  border-radius: 12px;
-  border-bottom-left-radius: 4px;
-  padding: 11px 14px;
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-.bubble .when {
-  font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  color: var(--muted);
-}
-
-/* ---------- brouillon de l'agent ---------- */
-
-.ai {
-  border: 1.5px solid var(--accent);
-  border-radius: 12px;
-  background: var(--accent-soft);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-}
-.ai-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.ai-head b {
-  font-size: 13px;
-  flex: 1;
-}
-.ai-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-.ai-text {
+.tab.is-on {
   background: var(--surface);
-  border-radius: 10px;
-  padding: 12px 14px;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--ink-2);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  color: var(--accent-deep);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
-.ai-acts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ai-warn {
-  font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  color: var(--muted);
-  margin-left: auto;
+.badge {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent-deep);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
 }
 
-/* ---------- pied du fil ---------- */
-
-.th-foot {
-  flex: none;
-  border-top: 1px solid var(--border);
-  padding: 12px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-.th-send {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.th-send .input {
+app-inbox-view,
+app-messages-stats {
   flex: 1;
-  min-width: 160px;
+  min-height: 0;
 }
-.th-note {
-  font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  color: var(--muted);
+app-messages-stats {
+  overflow-y: auto;
 }
-
-/* Fenêtre de réponse fermée par la plateforme — règle E-03 du cahier des
-   charges : ne jamais laisser croire qu'un envoi est possible. */
-.expired {
-  border: 1px solid var(--err);
-  border-radius: 12px;
-  background: var(--err-soft);
-  padding: 12px 14px;
-  display: flex;
-  gap: 10px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--err);
-}
-.expired b {
-  display: block;
-  margin-bottom: 2px;
-}
-.expired app-icon {
-  flex: none;
-  margin-top: 2px;
-}
-
-/* ---------- messagerie branchée ---------- */
-
-.page .banner {
-  margin-bottom: 0;
-}
-
-.bubble.is-out {
-  align-self: flex-end;
-}
-.bubble.is-out .txt {
-  background: var(--accent-soft);
-  border-radius: 12px;
-  border-bottom-right-radius: 4px;
-}
-.bubble .txt {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.who-line {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.failed {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--err);
-}
-
-.flag-done {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.window-ok {
-  background: var(--surface-2);
-  color: var(--ink-2);
-}
-.window-soon {
-  background: var(--wait-soft);
-  color: var(--wait);
-}
-.window-closed {
-  background: var(--err-soft);
-  color: var(--err);
-}
-
-.th-foot .textarea {
-  width: 100%;
-  resize: vertical;
-}
-.th-send .count {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.conv-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
+app-inbox-view.is-hidden,
+app-messages-stats.is-hidden {
+  display: none;
 }

@@ -1,13 +1,14 @@
 """Routes de la messagerie unifiée."""
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import SessionDep
 from app.modules.messages import constants as c
-from app.modules.messages import schemas, service
-from app.modules.users.deps import require
+from app.modules.messages import schemas, service, statistiques
+from app.modules.users.deps import codes_de, require
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/messages", tags=["messages"])
@@ -71,3 +72,31 @@ async def proposer(
     id_conversation: int, session: SessionDep, utilisateur: Repondant
 ) -> schemas.ConversationRead:
     return await service.proposer_une_reponse(session, id_conversation, utilisateur)
+
+
+@router.get("/analytics", summary="Statistiques de la messagerie sur une période")
+async def analyser(
+    session: SessionDep,
+    _: Lecteur,
+    date_start: date | None = None,
+    date_end: date | None = None,
+) -> schemas.AnalyticsRead:
+    debut, fin = statistiques.periode(date_start, date_end)
+    return await statistiques.analyser(session, debut, fin)
+
+
+@router.get("/history", summary="Historique des conversations, paginé")
+async def historique(
+    session: SessionDep,
+    _: Lecteur,
+    page: int = Query(1, ge=1),
+    size: int = Query(5, ge=1, le=50),
+) -> schemas.HistoryPage:
+    return await statistiques.historique(session, page=page, size=size)
+
+
+@router.get("/webhook", summary="Ce qu'il faut renseigner chez Meta")
+async def webhook(session: SessionDep, utilisateur: Lecteur) -> schemas.WebhookInfoRead:
+    """Le jeton de vérification n'est montré qu'à qui gère les comptes réseaux."""
+    droits = await codes_de(session, utilisateur.id_users)
+    return await statistiques.webhook(session, voir_le_jeton="manage_social_accounts" in droits)

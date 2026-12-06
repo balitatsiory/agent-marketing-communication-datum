@@ -1,0 +1,507 @@
+@if (inbox()?.simulation) {
+  <div class="banner">
+    Mode simulation : les réponses sont enregistrées ici mais ne partent pas vers Meta.
+  </div>
+}
+@for (message of errors(); track message) {
+  <div class="banner banner-error" role="alert">{{ message }}</div>
+}
+
+<div class="inbox">
+  <!-- ---------- colonne 1 : filtres ---------- -->
+  <aside class="ifilters" aria-label="Filtres">
+    <div class="ifhead">
+      <span class="ifhead-title"><app-icon name="sliders" size="sm" /> Filtres</span>
+      @if (hasFilter()) {
+        <button class="link" type="button" (click)="resetFilters()">Réinitialiser</button>
+      }
+    </div>
+
+    <div class="ifgroup">
+      <div class="label">Statut</div>
+      <button class="ifrow" type="button" [class.is-on]="!status()" (click)="filterStatus(null)">
+        <span class="who">Tous</span>
+        <span class="n">{{ inbox()?.counts?.total ?? 0 }}</span>
+      </button>
+      @for (item of statuses; track item.code) {
+        <button
+          class="ifrow"
+          type="button"
+          [class.is-on]="status() === item.code"
+          (click)="filterStatus(item.code)"
+        >
+          <span class="who">{{ item.label }}</span>
+          <span class="n">{{ inbox()?.counts?.[item.code] ?? 0 }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="ifgroup">
+      <div class="label">Canal</div>
+      <button class="ifrow" type="button" [class.is-on]="!channel()" (click)="filterChannel(null)">
+        <span class="who">Tous</span>
+        <span class="n">{{ inbox()?.counts?.total ?? 0 }}</span>
+      </button>
+      @for (code of channels; track code) {
+        <button
+          class="ifrow"
+          type="button"
+          [class.is-on]="channel() === code"
+          (click)="filterChannel(code)"
+        >
+          <span class="who">{{ channelLabels[code] }}s</span>
+          <span class="n">{{ inbox()?.counts?.[code] ?? 0 }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="ifgroup">
+      <div class="label">Plateforme</div>
+      <button
+        class="ifrow"
+        type="button"
+        [class.is-on]="!platform()"
+        (click)="filterPlatform(null)"
+      >
+        <span class="who">Toutes</span>
+        <span class="n">{{ inbox()?.counts?.total ?? 0 }}</span>
+      </button>
+      @for (code of platforms; track code) {
+        <button
+          class="ifrow"
+          type="button"
+          [class.is-on]="platform() === code"
+          (click)="filterPlatform(code)"
+        >
+          <span class="who">
+            <app-network-logo [network]="code" />
+            {{ platformLabels[code] }}
+          </span>
+          <span class="n">{{ inbox()?.counts?.[code] ?? 0 }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="discreet">
+      <b><app-icon name="eyeOff" size="sm" /> Lecture discrète active</b>
+      <p>
+        Ouvrir un fil marque seulement « Vu en interne » : aucun accusé de lecture
+        (<code>mark_seen</code>) n'est envoyé à Meta.
+      </p>
+    </div>
+  </aside>
+
+  <!-- ---------- colonne 2 : conversations (E-01) ---------- -->
+  <section class="panel conv-list" aria-label="Conversations">
+    <div class="list-head">
+      <div class="list-title">
+        <span class="tag">E-01</span>
+        <h2>Messages regroupés</h2>
+        <span class="count">{{ inbox()?.total ?? 0 }}</span>
+      </div>
+      <div class="sync">
+        <span class="sync-label"><i class="pulse"></i>{{ syncLabel() }}</span>
+        <button class="btn btn-sm" type="button" (click)="refresh()">
+          <app-icon name="refresh" size="sm" [class.spin]="spinning()" />
+          Actualiser
+        </button>
+      </div>
+      <div class="searchbox">
+        <app-icon name="search" size="sm" />
+        <input
+          type="search"
+          placeholder="Rechercher par nom ou contenu…"
+          aria-label="Rechercher"
+          [ngModel]="search()"
+          (ngModelChange)="filterSearch($event)"
+        />
+      </div>
+    </div>
+
+    <div class="panel-body">
+      @for (item of inbox()?.items ?? []; track item.id) {
+        <button
+          class="conv"
+          type="button"
+          [class.is-on]="selectedId() === item.id"
+          (click)="select(item.id)"
+        >
+          <span class="av-wrap">
+            <span class="av" [class]="'av tone-' + tone(item)">{{ initials(item) }}</span>
+            @if (item.status === 'pending') {
+              <i class="dot" aria-label="À répondre"></i>
+            }
+          </span>
+          <span class="conv-main">
+            <span class="conv-top">
+              <b [class.is-unread]="item.status === 'pending'">{{ name(item) }}</b>
+              @if (windowOf(item); as fenetre) {
+                <span class="win" [class]="'win win-' + fenetre.state">{{ fenetre.short }}</span>
+              } @else {
+                <span class="win win-none">Sans délai</span>
+              }
+            </span>
+            <span class="conv-badges">
+              <span class="plat" [class]="'plat plat-' + item.platform">
+                {{ platformLabels[item.platform] }} • {{ channelShort[item.channel] }}
+              </span>
+              <span class="st" [class]="'st st-' + item.status">
+                {{ item.status === 'pending' ? 'En attente' : 'Répondu' }}
+              </span>
+            </span>
+            <span class="conv-x">
+              @if (item.last_direction === 'out') {
+                <em>Vous : </em>
+              }
+              {{ item.preview ?? 'Sans texte' }}
+            </span>
+            <span class="conv-foot">
+              <span>{{ item.viewed ? 'Vu en interne' : 'Non ouvert' }}</span>
+              @if (drafting(item.id)) {
+                <span class="ai-tag is-busy">Génération IA…</span>
+              } @else if (item.ai_draft_ready) {
+                <span class="ai-tag">Brouillon IA prêt</span>
+              } @else {
+                <span>0 jeton (non généré)</span>
+              }
+            </span>
+          </span>
+        </button>
+      } @empty {
+        <p class="conv-empty">
+          {{ inbox() ? 'Aucune conversation pour ces filtres.' : 'Chargement…' }}
+          @if (inbox() && hasFilter()) {
+            <button class="link" type="button" (click)="resetFilters()">
+              Réinitialiser les filtres
+            </button>
+          }
+        </p>
+      }
+
+      @if (pageCount() > 1) {
+        <div class="conv-more">
+          <button
+            class="btn btn-sm"
+            type="button"
+            [disabled]="page() <= 1"
+            (click)="goTo(page() - 1)"
+          >
+            Précédentes
+          </button>
+          <span>{{ page() }} / {{ pageCount() }}</span>
+          <button
+            class="btn btn-sm"
+            type="button"
+            [disabled]="page() >= pageCount()"
+            (click)="goTo(page() + 1)"
+          >
+            Suivantes
+          </button>
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- ---------- colonne 3 : fil ouvert (E-03) ---------- -->
+  @if (conversation(); as fil) {
+    <section class="panel thread" aria-label="Conversation">
+      <div class="th-head">
+        <span class="av" [class]="'av av-lg tone-' + tone(fil)">{{ initials(fil) }}</span>
+        <div class="th-who">
+          <div class="th-name">
+            <h3>{{ name(fil) }}</h3>
+            <span class="plat" [class]="'plat plat-' + fil.platform">
+              {{ platformLabels[fil.platform] }} • {{ channelLabels[fil.channel] }}
+            </span>
+          </div>
+          <div class="th-chips">
+            <span class="chip-soft"><app-icon name="webhook" size="sm" /> {{ originLabels[fil.channel] }}</span>
+            <span class="chip-ok"><app-icon name="eyeOff" size="sm" /> Lecture discrète : mark_seen désactivé</span>
+          </div>
+        </div>
+
+        <div class="winbox">
+          <div class="winbox-top">
+            <span class="tag tag-dark">E-03 Fenêtre Meta</span>
+            @if (window(); as fenetre) {
+              <span class="win" [class]="'win win-' + fenetre.state">{{ fenetre.label }}</span>
+            } @else {
+              <span class="win win-none">Sans fenêtre</span>
+            }
+          </div>
+          @if (window(); as fenetre) {
+            <div class="winbox-time">
+              <span>Temps restant :</span>
+              <b [class]="'t-' + fenetre.state">{{ fenetre.formatted }}</b>
+            </div>
+            <div class="bar"><i [class]="'bar-' + fenetre.state" [style.width.%]="fenetre.percent"></i></div>
+          } @else {
+            <p class="winbox-none">Réponse publique : Meta ne limite pas la durée.</p>
+          }
+        </div>
+      </div>
+
+      <div class="th-body">
+        @for (message of fil.messages; track message.id) {
+          @if (message.direction === 'in') {
+            <div class="msg msg-in">
+              <span class="av av-sm" [class]="'av av-sm tone-' + tone(fil)">{{ initials(fil) }}</span>
+              <div class="msg-col">
+                @if (fil.channel !== 'dm') {
+                  <span class="chip-public">{{ fil.channel === 'comment' ? 'Commentaire public' : 'Mention' }}</span>
+                }
+                <div class="bubble">
+                  @if (message.deleted) {
+                    <i>Message retiré par son auteur</i>
+                  } @else {
+                    @if (message.body) {
+                      {{ message.body }}
+                    } @else if (!message.attachments.length) {
+                      <i>Meta ne transmet pas le texte : ouvrez-le sur le réseau.</i>
+                    }
+                    @for (piece of message.attachments; track $index) {
+                      <span class="chip-soft">{{ attachment(piece.type) }}</span>
+                    }
+                  }
+                </div>
+                <span class="when">
+                  {{ message.author_name && fil.channel !== 'dm' ? message.author_name + ' · ' : '' }}{{ message.occurred_at | date: 'dd/MM HH:mm' }}
+                </span>
+              </div>
+            </div>
+          } @else {
+            <div class="msg msg-out">
+              <span class="by"><app-icon name="userCheck" size="sm" /> Validé par {{ message.author_name }}</span>
+              <div class="bubble bubble-out">{{ message.body }}</div>
+              <span class="when">
+                {{ message.occurred_at | date: 'dd/MM HH:mm' }}
+                @switch (message.send_status) {
+                  @case ('sending') {
+                    · envoi en cours
+                  }
+                  @case ('failed') {
+                    · non envoyé
+                  }
+                  @case ('sent') {
+                    · {{ message.simulated ? 'envoi simulé' : 'envoyé' }}
+                  }
+                }
+              </span>
+              @if (message.send_status === 'failed') {
+                <div class="failed">
+                  <span>{{ message.send_error }}</span>
+                  @if (canReply() && !blocked()) {
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      [disabled]="action() !== null"
+                      (click)="retry(message)"
+                    >
+                      Relancer
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+
+      <div class="th-foot">
+        @if (!canReply()) {
+          <p class="th-note">Lecture seule : vous n'avez pas le droit de répondre.</p>
+        } @else if (window()?.state === 'expired') {
+          <div class="expired">
+            <span class="expired-ico"><app-icon name="lock" size="sm" /></span>
+            <div>
+              <b>E-03 : fenêtre de réponse expirée — l'erreur Meta (#10) est évitée</b>
+              <p>
+                La fenêtre de 24 h est fermée : un envoi serait refusé par Meta. La saisie et
+                l'envoi sont désactivés jusqu'à un nouveau message de la personne.
+              </p>
+            </div>
+          </div>
+          <textarea
+            class="textarea"
+            rows="2"
+            disabled
+            placeholder="Saisie verrouillée (fenêtre Meta expirée)…"
+          ></textarea>
+          <div class="th-send">
+            <button class="btn" type="button" disabled>
+              <app-icon name="lock" size="sm" /> Envoyer (verrouillé)
+            </button>
+          </div>
+        } @else {
+          @if (blocked(); as motif) {
+            <div class="expired">
+              <span class="expired-ico"><app-icon name="warn" size="sm" /></span>
+              <div>
+                <p>{{ motif }}</p>
+              </div>
+            </div>
+          }
+          <div class="th-hint">
+            <app-icon name="pencil" size="sm" />
+            Éditeur de réponse — relecture et validation humaines obligatoires (E-02)
+          </div>
+          <textarea
+            class="textarea"
+            rows="3"
+            aria-label="Votre réponse"
+            [placeholder]="
+              fil.channel === 'dm'
+                ? 'Rédigez votre réponse ou reprenez la proposition de l\'IA (panneau de droite)…'
+                : 'Écrire une réponse publique…'
+            "
+            [maxlength]="fil.max_length"
+            [disabled]="!!blocked()"
+            [ngModel]="reply()"
+            (ngModelChange)="write($event)"
+          ></textarea>
+          <div class="th-send">
+            <span class="th-note">
+              <app-icon name="warn" size="sm" /> Aucun envoi automatique sans action d'une personne.
+            </span>
+            <span class="count-chars">{{ reply().length }} / {{ fil.max_length }}</span>
+            @if (reply()) {
+              <button class="btn btn-ghost" type="button" (click)="clear()">Effacer</button>
+            }
+            <button
+              class="btn btn-primary"
+              type="button"
+              [disabled]="!reply().trim() || !!blocked() || action() !== null"
+              (click)="send()"
+            >
+              <app-icon name="send" size="sm" />
+              {{ action() === 'send' ? 'Envoi…' : 'Valider et envoyer' }}
+            </button>
+          </div>
+        }
+      </div>
+    </section>
+
+    <!-- ---------- colonne 4 : assistant IA (E-02) ---------- -->
+    <aside class="panel aipanel" aria-label="Assistant IA">
+      <div class="ai-head">
+        <span class="tag tag-dark">E-02</span>
+        <h2>Assistant IA DATUM</h2>
+        <span class="ai-demand"><app-icon name="cpu" size="sm" /> À la demande</span>
+      </div>
+
+      <div class="ai-body">
+        @if (!canReply()) {
+          <p class="ai-note">Le brouillon IA est réservé aux personnes qui peuvent répondre.</p>
+        } @else if (action() === 'draft') {
+          <div class="ai-card ai-busy">
+            <span class="ai-ico"><app-icon name="refresh" size="sm" class="spin" /></span>
+            <h3>Rédaction en cours…</h3>
+            <p>
+              Vous pouvez changer de conversation : le brouillon est enregistré sur ce fil dès
+              qu'il est prêt.
+            </p>
+          </div>
+        } @else if (fil.ai?.status === 'done') {
+          @let ai = fil.ai!;
+          <div class="ai-meta">
+            <div class="ai-meta-top">
+              <span class="chip-ok"><app-icon name="database" size="sm" /> Enregistré en base</span>
+              <span>{{ ai.created_at | date: 'dd/MM HH:mm' }}</span>
+            </div>
+            <div class="ai-meta-grid">
+              <div>
+                <small>Modèle</small>
+                <b>{{ ai.model_id }}</b>
+              </div>
+              <div>
+                <small>Jetons</small>
+                <b>{{ ai.total_tokens | number: '1.0-0' }}</b>
+              </div>
+              <div>
+                <small>Coût</small>
+                <b>{{ ai.cost_usd | number: '1.4-6' }} $</b>
+              </div>
+            </div>
+          </div>
+          <div class="ai-card">
+            <div class="ai-card-top">
+              <b>Réponse proposée</b>
+              <button
+                class="link"
+                type="button"
+                [disabled]="action() !== null || !!blocked()"
+                (click)="askDraft()"
+              >
+                Régénérer
+              </button>
+            </div>
+            <div class="ai-draft">{{ ai.draft }}</div>
+            @if (ai.outdated) {
+              <p class="ai-warn">La personne a écrit depuis : redemandez un brouillon.</p>
+            }
+            <button
+              class="btn btn-primary btn-block"
+              type="button"
+              [disabled]="!!blocked()"
+              (click)="insertDraft()"
+            >
+              <app-icon name="chevronLeft" size="sm" />
+              {{ reply() ? 'Remplacer ma saisie' : "Insérer dans l'éditeur" }}
+            </button>
+          </div>
+          <p class="ai-note">
+            À relire avant l'envoi. Aucune base de connaissances n'est encore branchée : le
+            brouillon ne s'appuie sur aucun document.
+          </p>
+        } @else {
+          <div class="ai-card ai-empty">
+            <span class="ai-ico"><app-icon name="sparkle" size="md" /></span>
+            @if (fil.ai?.status === 'failed') {
+              <h3>Le brouillon a échoué</h3>
+              <p class="ai-warn">{{ fil.ai?.error_message }}</p>
+            } @else {
+              <span class="chip-ok">0 jeton consommé</span>
+              <h3>Génération IA à la demande</h3>
+              <p>
+                Aucune requête n'est lancée à la réception d'un message. Cliquez ci-dessous pour
+                demander un brouillon de réponse.
+              </p>
+            }
+            <button
+              class="btn btn-primary btn-block"
+              type="button"
+              [disabled]="action() !== null || !!blocked()"
+              (click)="askDraft()"
+            >
+              <app-icon name="wand" size="sm" />
+              {{
+                window()?.state === 'expired'
+                  ? 'Fenêtre expirée'
+                  : fil.ai?.status === 'failed'
+                    ? 'Réessayer'
+                    : 'Générer une réponse IA'
+              }}
+            </button>
+          </div>
+        }
+      </div>
+    </aside>
+  } @else {
+    <section class="panel thread thread-empty">
+      <div class="empty">
+        <h2>Aucune conversation ouverte</h2>
+        <p>Choisissez une conversation dans la liste.</p>
+      </div>
+    </section>
+    <aside class="panel aipanel" aria-label="Assistant IA">
+      <div class="ai-head">
+        <span class="tag tag-dark">E-02</span>
+        <h2>Assistant IA DATUM</h2>
+        <span class="ai-demand"><app-icon name="cpu" size="sm" /> À la demande</span>
+      </div>
+      <div class="ai-body">
+        <p class="ai-note">Ouvrez une conversation pour demander un brouillon de réponse.</p>
+      </div>
+    </aside>
+  }
+</div>

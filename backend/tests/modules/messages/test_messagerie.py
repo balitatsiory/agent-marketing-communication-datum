@@ -11,7 +11,6 @@ from typing import Any
 import httpx
 import pytest
 from httpx import AsyncClient
-from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,41 +32,12 @@ from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
 from app.modules.webhooks import service as webhooks
 from app.modules.webhooks.models import WebhookEvent
 from app.outils.simuler_message import simuler
-from tests.conftest import entete
+from tests.modules.messages.conftest import INSTA, PAGE, SECRET
 from tests.modules.publications.test_cycle_p2 import _compte
 
 pytestmark = pytest.mark.asyncio
 
-SECRET = "secret-d-application-d-essai"
-PAGE = "PAGE-MSG"
-INSTA = "INSTA-MSG"
 URL = "/api/v1/messages/conversations"
-
-
-@pytest.fixture(autouse=True)
-def reglages(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Les essais ne dépendent pas du `.env` du poste, et rien ne part."""
-    monkeypatch.setattr(get_settings(), "META_APP_SECRET", SecretStr(SECRET))
-    monkeypatch.setattr(get_settings(), "MESSAGING_SIMULATION", True)
-    monkeypatch.setattr(get_settings(), "MESSAGING_WINDOW_WARNING_HOURS", 4)
-
-
-@pytest.fixture
-async def comptes(session: AsyncSession) -> None:
-    await _compte(session, "facebook", PAGE)
-    await _compte(session, "instagram", INSTA)
-
-
-@pytest.fixture
-def personne(
-    fabrique_utilisateur: Callable[..., Awaitable[Any]],
-    connexion: Callable[..., Awaitable[dict[str, str]]],
-) -> Callable[..., Awaitable[tuple[Any, dict[str, str]]]]:
-    async def creer(*droits: str) -> tuple[Any, dict[str, str]]:
-        utilisateur = await fabrique_utilisateur(droits=list(droits))
-        return utilisateur, entete(await connexion(utilisateur.email))
-
-    return creer
 
 
 def message(
