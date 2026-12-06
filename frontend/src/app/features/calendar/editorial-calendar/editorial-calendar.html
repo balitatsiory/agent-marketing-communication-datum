@@ -159,8 +159,24 @@
                 class="cal-day"
                 [class.is-out]="!day.isInMonth"
                 [class.is-today]="day.isToday"
+                [class.is-empty]="day.isEmpty"
+                [class.is-day-selected]="selectedEmptyDay()?.key === day.key"
+                [attr.role]="day.isEmpty ? 'button' : null"
+                [attr.tabindex]="day.isEmpty ? 0 : null"
+                [attr.aria-haspopup]="day.isEmpty ? 'dialog' : null"
+                [attr.aria-label]="day.isEmpty ? 'Sélectionner le ' + formatFullDate(day.date) : null"
+                (click)="day.isEmpty && selectEmptyDay(day)"
+                (keydown.enter)="day.isEmpty && selectEmptyDay(day)"
+                (keydown.space)="onEmptyDaySpace($event, day)"
               >
-                <span class="dnum">{{ day.dayNumber }}</span>
+                <div class="cal-day-head">
+                  <span class="dnum">{{ day.dayNumber }}</span>
+                  @if (day.isEmpty) {
+                    <span class="cal-day-add" aria-hidden="true">
+                      <app-icon name="plus" size="sm" />
+                    </span>
+                  }
+                </div>
 
                 @for (webinar of day.webinars; track webinar.id_webinars) {
                   <button
@@ -219,7 +235,10 @@
           </div>
         } @else {
           <div class="card card-pad sel-hint">
-            <p>Choisissez une publication dans le calendrier pour en voir le détail.</p>
+            <p>
+              Choisissez une publication dans le calendrier pour en voir le détail, ou cliquez sur
+              une date vide pour programmer un contenu.
+            </p>
           </div>
         }
 
@@ -293,4 +312,86 @@
 
 @if (openedWebinar(); as id) {
   <app-webinar-detail [id]="id" (closed)="openedWebinar.set(null)" (changed)="refreshWebinars()" />
+}
+
+@if (selectedEmptyDay(); as day) {
+  <div class="modal-back" (click)="closeEmptyDayModal()">
+    <div
+      class="modal day-actions-modal"
+      appDialog
+      (dialogClosed)="closeEmptyDayModal()"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="'Actions pour le ' + formatFullDate(day.date)"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="modal-head">
+        <div class="day-modal-head">
+          <span class="day-modal-kicker">Date sélectionnée</span>
+          <h2 tabindex="-1" data-autofocus>{{ formatFullDate(day.date) }}</h2>
+        </div>
+        <button
+          class="btn btn-icon btn-ghost"
+          type="button"
+          (click)="closeEmptyDayModal()"
+          aria-label="Fermer"
+        >
+          <app-icon name="close" size="sm" />
+        </button>
+      </div>
+
+      <div class="modal-body day-modal-body">
+        <p class="day-modal-sub">
+          Aucun contenu n'est encore prévu pour cette date. Choisissez une action :
+        </p>
+
+        @if (canCreate() || canManageWebinars()) {
+          <div class="day-modal-actions">
+            @if (canCreate()) {
+              <a
+                class="day-action-card"
+                routerLink="/publications/generer"
+                [queryParams]="{ date: day.key }"
+              >
+                <span class="day-action-icon">
+                  <app-icon name="sparkle" size="sm" />
+                </span>
+                <span class="day-action-copy">
+                  <strong>Programmer une publication</strong>
+                  <span>Générer et planifier une publication à cette date</span>
+                </span>
+                <app-icon name="arrowRight" size="sm" class="day-action-arrow" />
+              </a>
+            }
+
+            @if (canManageWebinars()) {
+              <a
+                class="day-action-card is-event"
+                routerLink="/webinaires/nouveau"
+                [queryParams]="{ date: day.key }"
+              >
+                <span class="day-action-icon">
+                  <app-icon name="video" size="sm" />
+                </span>
+                <span class="day-action-copy">
+                  <strong>Créer un événement</strong>
+                  <span>Planifier un nouveau webinaire à cette date</span>
+                </span>
+                <app-icon name="arrowRight" size="sm" class="day-action-arrow" />
+              </a>
+            }
+          </div>
+        } @else {
+          <p class="day-modal-empty">
+            Vous n'avez pas les droits nécessaires pour programmer une publication ou créer un
+            événement.
+          </p>
+        }
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn" type="button" (click)="closeEmptyDayModal()">Fermer</button>
+      </div>
+    </div>
+  </div>
 }

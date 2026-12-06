@@ -110,6 +110,45 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+.cal-day.is-empty {
+  cursor: pointer;
+}
+.cal-day.is-empty:hover {
+  background: var(--surface-2);
+}
+.cal-day.is-empty:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cal-day.is-day-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.cal-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cal-day-add {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--accent-soft);
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.cal-day.is-empty:hover .cal-day-add,
+.cal-day.is-empty:focus-visible .cal-day-add,
+.cal-day.is-day-selected .cal-day-add {
+  opacity: 1;
+  transform: scale(1);
 }
 .cal-day:nth-child(7n) {
   border-right: 0;
@@ -486,4 +525,110 @@ a.kcard {
   font-size: 13px;
   color: var(--muted);
   padding: 0 16px;
+}
+
+/* ---------- modale d'actions sur date vide ---------- */
+
+.day-actions-modal {
+  max-width: 460px;
+}
+.day-modal-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.day-modal-kicker {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.day-modal-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.day-modal-sub {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.day-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.day-action-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    transform 0.14s ease;
+}
+.day-action-card:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+.day-action-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.day-action-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.day-action-card.is-event .day-action-icon {
+  background: color-mix(in srgb, var(--series-facebook, #a855f7) 14%, var(--surface));
+  color: var(--series-facebook, #a855f7);
+}
+.day-action-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.day-action-copy strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.day-action-copy span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.day-action-arrow {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+.day-action-card:hover .day-action-arrow {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+.day-modal-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
 }

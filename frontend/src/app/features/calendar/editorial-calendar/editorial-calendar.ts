@@ -23,6 +23,7 @@ import { Session } from '../../../core/services/session';
 import { Topbar } from '../../../layout/topbar/topbar';
 import { Chart } from '../../../shared/chart/chart';
 import { cssToken, networkSeriesColors } from '../../../shared/chart/chart-theme';
+import { Dialog } from '../../../shared/dialog/dialog';
 import { Icon } from '../../../shared/icon/icon';
 import { NetworkLogo } from '../../../shared/network-logo/network-logo';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
@@ -39,11 +40,15 @@ const NETWORK_LABELS: Readonly<Record<SocialNetworkCode, string>> = {
 /** Une case du calendrier mensuel. */
 interface CalendarDay {
   readonly date: Date;
+  /** Clé `AAAA-MM-JJ` en heure locale, utilisée pour la sélection et les liens. */
+  readonly key: string;
   /** Numéro du jour, affiché dans la case. */
   readonly dayNumber: number;
   /** Faux pour les jours de débord du mois précédent ou suivant. */
   readonly isInMonth: boolean;
   readonly isToday: boolean;
+  /** Vrai quand aucune publication ni aucun webinaire n'est prévu ce jour. */
+  readonly isEmpty: boolean;
   readonly publications: readonly Publication[];
   /** Webinaires dont la séance tombe ce jour. */
   readonly webinars: readonly WebinarDto[];
@@ -69,7 +74,7 @@ const KANBAN_STATUSES: readonly PublicationStatus[] = [
 @Component({
   selector: 'app-editorial-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Topbar, Icon, NetworkLogo, StatusBadge, WebinarDetailDialog, Chart],
+  imports: [RouterLink, Topbar, Dialog, Icon, NetworkLogo, StatusBadge, WebinarDetailDialog, Chart],
   templateUrl: './editorial-calendar.html',
   styleUrl: './editorial-calendar.scss',
 })
@@ -112,6 +117,8 @@ export class EditorialCalendar implements OnInit {
   }
   /** Créer une publication demande son droit : sans lui, le bouton n'est pas proposé. */
   protected readonly canCreate = computed(() => this.session.has('create_publications'));
+  /** Créer un événement (webinaire) demande son droit. */
+  protected readonly canManageWebinars = computed(() => this.session.has('manage_webinars'));
 
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
   protected readonly link = publicationLink;
@@ -120,6 +127,8 @@ export class EditorialCalendar implements OnInit {
 
   protected readonly view = signal<'month' | 'kanban'>('month');
   protected readonly selected = signal<Publication | null>(null);
+  /** Date vide sélectionnée dans la grille, pour proposer une action rapide. */
+  protected readonly selectedEmptyDay = signal<CalendarDay | null>(null);
 
   /** Premier jour du mois affiché. */
   private readonly cursor = signal(startOfMonth(new Date()));
@@ -153,13 +162,17 @@ export class EditorialCalendar implements OnInit {
       for (let day = 0; day < 7; day += 1) {
         const date = new Date(cursor);
         const key = dateKey(date);
+        const publications = byDay.get(key) ?? [];
+        const webinars = webinarsByDay.get(key) ?? [];
         days.push({
           date,
+          key,
           dayNumber: date.getDate(),
           isInMonth: date.getMonth() === first.getMonth(),
           isToday: key === todayKey,
-          publications: byDay.get(key) ?? [],
-          webinars: webinarsByDay.get(key) ?? [],
+          isEmpty: publications.length === 0 && webinars.length === 0,
+          publications,
+          webinars,
         });
         cursor.setDate(cursor.getDate() + 1);
       }
@@ -499,7 +512,34 @@ export class EditorialCalendar implements OnInit {
   }
 
   protected select(publication: Publication): void {
+    this.selectedEmptyDay.set(null);
     this.selected.set(publication);
+  }
+
+  protected selectEmptyDay(day: CalendarDay): void {
+    if (!day.isEmpty) return;
+    this.selected.set(null);
+    this.selectedEmptyDay.set(day);
+  }
+
+  protected onEmptyDaySpace(event: Event, day: CalendarDay): void {
+    if (!day.isEmpty) return;
+    event.preventDefault();
+    this.selectEmptyDay(day);
+  }
+
+  protected closeEmptyDayModal(): void {
+    this.selectedEmptyDay.set(null);
+  }
+
+  protected formatFullDate(date: Date): string {
+    const label = date.toLocaleDateString('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    return label.charAt(0).toUpperCase() + label.slice(1);
   }
 }
 

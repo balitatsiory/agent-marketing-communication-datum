@@ -88,6 +88,8 @@ type BooleanSetting =
 export class WebinarEditor implements OnInit {
   /** Identifiant de la fiche à modifier, lié à la route `webinaires/:id/modifier`. */
   readonly id = input<string>();
+  /** Date pré-sélectionnée (AAAA-MM-JJ), transmise par exemple depuis le calendrier. */
+  readonly dateParam = input<string | undefined>(undefined, { alias: 'date' });
 
   private readonly api = inject(WebinarsApi);
   private readonly zoomApi = inject(ZoomAccountsApi);
@@ -384,6 +386,10 @@ export class WebinarEditor implements OnInit {
       const brut = this.id();
       if (brut === undefined) {
         this.accountId.set(accounts[0]?.id_zoom_accounts ?? null);
+        const prefill = this.dateParam()?.trim();
+        if (prefill && /^\d{4}-\d{2}-\d{2}$/.test(prefill) && !Number.isNaN(new Date(`${prefill}T00:00:00Z`).getTime())) {
+          this.date.set(prefill);
+        }
       } else {
         this.remplir(await this.api.get(Number(brut)));
       }

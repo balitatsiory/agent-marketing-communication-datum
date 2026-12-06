@@ -144,6 +144,8 @@ export class PublicationGenerator {
 
   /** Identifiant de la demande, lu dans l'adresse. */
   readonly id = input<string>();
+  /** Date pré-sélectionnée (AAAA-MM-JJ), transmise par exemple depuis le calendrier. */
+  readonly date = input<string>();
 
   protected readonly steps = STEPS;
   protected readonly formatLabels = PUBLICATION_FORMAT_LABELS;
@@ -515,6 +517,7 @@ export class PublicationGenerator {
       this.options.set(options);
       this.request.set(dto);
       this.hydrate(dto);
+      this.applyQueryDate(dto);
       this.step.set(this.firstStepToShow(dto));
       this.loading.set(false);
       void this.chargerContexteIA(dto);
@@ -561,6 +564,25 @@ export class PublicationGenerator {
     this.selectedTextEffort.set(dto.text_reasoning_effort ?? '');
     this.selectedImageEffort.set(dto.image_reasoning_effort ?? '');
     this.hydrating = false;
+  }
+
+  /** Applique la date passée en paramètre d'URL (`?date=AAAA-MM-JJ`) quand la demande est modifiable. */
+  private applyQueryDate(dto: GenerationRequestDto): void {
+    const raw = this.date()?.trim();
+    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return;
+    if (!dto.can_edit || dto.status === 'completed') return;
+    const parsed = new Date(`${raw}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return;
+
+    this.now.set(Date.now());
+    this.scheduleMode.set('later');
+    this.scheduledDate.set(raw);
+    const min = this.earliestScheduleParts();
+    if (raw === min.date && this.scheduledTime() < min.time) {
+      this.scheduledTime.set(min.time);
+    }
+    this.queue({ schedule_mode: 'later' });
+    this.queueSchedule();
   }
 
   private selectedLanguageLabel(): string {
