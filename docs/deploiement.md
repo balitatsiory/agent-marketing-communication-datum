@@ -146,9 +146,10 @@ Sans revue de l'application par Meta, seuls les messages de ces comptes arrivent
 d'échecs, Meta désabonne la Page : relancez alors la commande d'abonnement.
 
 Enfin, dans l'écran « Droits », donnez « Lire la messagerie » et « Répondre aux messages » aux
-personnes concernées. **Les réponses sont simulées** tant que `deploy/.env` ne porte pas
-`MESSAGING_SIMULATION=false` (puis `docker compose up -d`).
-
+personnes concernées. **Sur le serveur, les réponses partent réellement vers Meta** : pour les
+enregistrer sans les envoyer, ajoutez `MESSAGING_SIMULATION=true` dans `deploy/.env`, puis
+`docker compose up -d`. L'adresse du webhook, son jeton et les champs à cocher s'affichent aussi
+dans l'écran « Messages unifiés », onglet « Statistiques & Analyse ».
 ## 7. Sauvegardes et mises à jour
 
 Sauvegarde chaque nuit (14 jours gardés) :

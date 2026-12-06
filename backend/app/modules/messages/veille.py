@@ -1,5 +1,6 @@
 """Ce que la messagerie doit regarder de temps en temps (M5)."""
 
+import logging
 import math
 from datetime import UTC, datetime, timedelta
 
@@ -8,6 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.database import SessionFactory
 from app.core.errors import ApiError
 from app.core.security import decrypt_token
 from app.modules.messages import constants as c
@@ -19,6 +21,8 @@ from app.modules.notifications.constants import FENETRE_BIENTOT_FERMEE, FENETRE_
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts.jetons import ID_DETENTEUR_DU_JETON
 from app.modules.social_accounts.models import SocialAccount, SocialAccountToken
+
+logger = logging.getLogger(__name__)
 
 # Au-delà, une fenêtre fermée est de l'histoire ancienne : on ne la signale plus.
 ANCIENNETE_MAX = timedelta(days=7)
@@ -157,6 +161,15 @@ async def completer_les_noms(session: AsyncSession, limite: int = 20) -> int:
                 nommes += 1
             await session.commit()
     return nommes
+
+
+async def completer_les_noms_apres_un_appel() -> None:
+    """Après la réponse à Meta : le nom d'un nouveau contact s'affiche sans attendre la veille."""
+    try:
+        async with SessionFactory() as session:
+            await completer_les_noms(session)
+    except Exception as erreur:
+        logger.error("Noms des contacts non relevés (%s).", type(erreur).__name__)
 
 
 async def passer(session: AsyncSession, maintenant: datetime | None = None) -> int:

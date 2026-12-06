@@ -1,36 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
 
 import { MessagesApi } from '../../../core/api/messages.api';
 import { Session } from '../../../core/services/session';
-import { UnifiedInbox, windowState } from './unified-inbox';
+import { InboxView } from './inbox-view';
 
-describe('windowState', () => {
-  const maintenant = Date.parse('2026-12-05T10:00:00Z');
-  const dans = (minutes: number): string => new Date(maintenant + minutes * 60_000).toISOString();
-
-  it('donne le temps restant et signale une fin proche', () => {
-    expect(windowState(dans(23 * 60 + 5), maintenant)).toEqual({
-      tone: 'ok',
-      label: 'Reste 23 h 5 min',
-    });
-    expect(windowState(dans(45), maintenant)).toEqual({ tone: 'soon', label: 'Reste 45 min' });
-  });
-
-  it('ferme la fenêtre à son terme et ignore les canaux sans limite', () => {
-    expect(windowState(dans(0), maintenant)?.tone).toBe('closed');
-    expect(windowState(null, maintenant)).toBeNull();
-  });
-});
-
-describe('UnifiedInbox', () => {
+describe('InboxView', () => {
   const page = (total: number, numero: number) => ({
     items: [],
     total,
     page: numero,
     size: 50,
-    counts: {},
+    counts: { pending: total },
     simulation: true,
   });
 
@@ -39,12 +19,12 @@ describe('UnifiedInbox', () => {
       providers: [
         { provide: MessagesApi, useValue: api },
         { provide: Session, useValue: { has: () => true } },
-        { provide: ActivatedRoute, useValue: { queryParamMap: of(new Map()) } },
       ],
     });
-    TestBed.overrideComponent(UnifiedInbox, { set: { template: '', imports: [] } });
-    const fixture = TestBed.createComponent(UnifiedInbox);
+    TestBed.overrideComponent(InboxView, { set: { template: '', imports: [] } });
+    const fixture = TestBed.createComponent(InboxView);
     // Les membres du composant sont protégés : l'essai les atteint tels que le gabarit.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return fixture.componentInstance as any;
   }
 
@@ -90,5 +70,16 @@ describe('UnifiedInbox', () => {
     await envoi;
     expect(inbox.reply()).toBe('Une autre idée');
     expect(inbox.errors()).toEqual([]);
+  });
+
+  it('annonce au cadre le nombre de conversations à répondre', async () => {
+    const inbox = creer({ list: async () => page(3, 1) });
+    const annonces: number[] = [];
+    inbox.pendingChange.subscribe((n: number) => annonces.push(n));
+
+    await inbox.load();
+    TestBed.tick();
+
+    expect(annonces).toEqual([3]);
   });
 });

@@ -85,6 +85,7 @@ def _resume(
     compte: SocialAccount,
     reseau: str,
     dernier: ConversationMessage | None,
+    brouillon: MessageAiGeneration | None = None,
 ) -> dict[str, Any]:
     return {
         "id": conversation.id_message_conversations,
@@ -94,10 +95,31 @@ def _resume(
         "account_name": compte.account_display_name,
         "contact_name": conversation.contact_name,
         "preview": _apercu(dernier),
+        "last_direction": dernier.direction if dernier else None,
         "last_message_at": conversation.last_message_at,
         "window_expires_at": conversation.window_expires_at,
         "viewed": conversation.viewed_at is not None,
+        "ai_draft_ready": brouillon is not None and brouillon.status == c.BROUILLON_PRET,
+        "ai_tokens": (brouillon.prompt_tokens or 0) + (brouillon.completion_tokens or 0)
+        if brouillon
+        else 0,
     }
+
+
+async def _derniers_brouillons(
+    session: AsyncSession, identifiants: list[int]
+) -> dict[int, MessageAiGeneration]:
+    """Le dernier brouillon demandé de chaque fil."""
+    lignes = await session.execute(
+        select(MessageAiGeneration)
+        .where(MessageAiGeneration.id_message_conversations.in_(identifiants))
+        .distinct(MessageAiGeneration.id_message_conversations)
+        .order_by(
+            MessageAiGeneration.id_message_conversations,
+            MessageAiGeneration.id_message_ai_generations.desc(),
+        )
+    )
+    return {x.id_message_conversations: x for x in lignes.scalars()}
 
 
 async def _compteurs(session: AsyncSession) -> schemas.Compteurs:
@@ -154,10 +176,17 @@ async def lister(
             )
         ).scalars()
     }
+    brouillons = await _derniers_brouillons(session, identifiants)
     return schemas.ConversationsPage(
         items=[
             schemas.ConversationResume(
-                **_resume(conv, compte, code, derniers.get(conv.id_message_conversations))
+                **_resume(
+                    conv,
+                    compte,
+                    code,
+                    derniers.get(conv.id_message_conversations),
+                    brouillons.get(conv.id_message_conversations),
+                )
             )
             for conv, compte, code in lignes
         ],
@@ -273,7 +302,13 @@ async def obtenir(session: AsyncSession, id_conversation: int) -> schemas.Conver
     }
     empechement = await _empechement(session, conversation, compte)
     return schemas.ConversationRead(
-        **_resume(conversation, compte, reseau.code, messages[-1] if messages else None),
+        **_resume(
+            conversation,
+            compte,
+            reseau.code,
+            messages[-1] if messages else None,
+            (await _derniers_brouillons(session, [id_conversation])).get(id_conversation),
+        ),
         messages=[
             schemas.MessageRead(
                 id=m.id_conversation_messages,

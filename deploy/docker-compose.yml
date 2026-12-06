@@ -32,6 +32,8 @@ services:
       ENVIRONMENT: production
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       PUBLIC_APP_URL: https://${DOMAINE}
+      # Sur le serveur, les réponses partent réellement vers Meta, sauf si `.env` dit « true ».
+      MESSAGING_SIMULATION: ${MESSAGING_SIMULATION:-false}
     # Les migrations avant de servir. Un seul processus : les envois programmés tournent
     # dedans. Pas de journal des accès : leurs adresses portent des jetons.
     command:

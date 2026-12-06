@@ -13,6 +13,7 @@ rien ne part vers Meta tant que `MESSAGING_SIMULATION=false` n'est pas posé.
 | M5 | Avis « Message entrant », « Fenêtre bientôt fermée » (4 h avant) et « Fenêtre expirée » |
 | M6 | Brouillon de l'IA à la demande, repris dans la saisie, jamais envoyé seul |
 | Correctif | `abonner_page_meta` obtient le jeton de Page à partir d'un jeton utilisateur |
+| M7 | Écran en quatre colonnes comme la maquette ; onglet « Statistiques & Analyse » (indicateurs, trois graphiques, historique paginé) ; accordéon du webhook à donner à Meta ; envoi réel par défaut sur le serveur |
 
 ## Préparer les essais (après fusion, sur votre poste)
 
@@ -86,6 +87,24 @@ Créer les messages d'essai (chaque commande en ajoute un) :
 | 15 | Alex puis Nina | Alex donne « Lire la messagerie » à Nina ; Nina se reconnecte | Le menu apparaît, en lecture seule |
 | 16 | Marie et Sarah | Même conversation ouverte ; Sarah répond | Chez Marie, la réponse apparaît en moins de 30 secondes |
 
+### Écran et statistiques (M7)
+
+À essayer avec Marie (ou `admin` pour le jeton du webhook).
+
+| N° | Faire | Attendu |
+|---|---|---|
+| 27 | Ouvrir « Messages unifiés » sur un grand écran, puis sur un écran de 1440 px | Quatre colonnes (filtres, liste, fil, assistant IA) ; sur 1440 px, les filtres passent en bandeau |
+| 28 | Regarder la liste | Pastille jaune sur les conversations à répondre, délai restant, « Vous : » devant votre dernier message, « Brouillon IA prêt » ou « 0 jeton » |
+| 29 | Ouvrir un message privé | Carte « E-03 Fenêtre Meta » avec le temps restant qui défile et la jauge ; vert, puis jaune sous 4 h, puis rouge |
+| 30 | Ouvrir un commentaire | « Sans fenêtre », réponse publique |
+| 31 | Cliquer « Statistiques & Analyse » | Quatre indicateurs, trois graphiques, historique ; les chiffres sont ceux de la base |
+| 32 | Changer la date de début ou de fin | Les indicateurs et graphiques suivent ; une fin avant le début est ramenée au début |
+| 33 | Dans l'historique, changer « Éléments par page » et passer à la page 2 | Les lignes et « 1–5 sur N » suivent |
+| 34 | Cliquer « Ouvrir » sur une ligne de l'historique | La boîte de réception s'ouvre sur cette conversation |
+| 35 | Ouvrir l'accordéon « Webhook à renseigner dans Meta » | Adresse de rappel, jeton masqué (visible et copiable avec `admin`), champs à cocher, droits du jeton, commande d'abonnement, état de la réception |
+| 36 | Avec Marie, ouvrir le même accordéon | Le jeton n'est pas montré : « réservé aux personnes qui gèrent les comptes réseaux » |
+| 37 | Sur le serveur, envoyer un message à la Page, puis actualiser | « Dernier événement » et « Reçus en 24 h » changent ; « Pas encore traités » reste à 0 |
+
 ### Brouillon de l'IA
 
 Demande une clé OpenRouter active ; le texte des messages est envoyé au modèle, pas le nom du
@@ -117,7 +136,10 @@ depuis des comptes ayant un rôle sur l'application Meta.
 - Aucun envoi réel ni événement réel de Meta : les formats suivent la documentation de Meta.
 - Une mention Instagram n'a ni texte ni auteur : Meta ne les donne pas dans l'événement.
 - Les pièces jointes sont signalées, pas affichées.
-- Pas repris du prototype : statistiques, historique, base de connaissances.
+- Du prototype : les chiffres inventés, la synchronisation manuelle, le bouton « simuler un message » et la base de
+  connaissances ne sont pas repris.
+- Les statistiques comptent par jour UTC. Une conversation compte pour la période où elle s'ouvre.
+- Sur le serveur, les réponses partent réellement (`MESSAGING_SIMULATION=false`) : un mauvais jeton se voit sur le message (« non envoyé » et le motif de Meta).
 - Pas de fenêtre de 7 jours « agent humain », ni de réponse privée à un commentaire.
 - Les conversations sont conservées sans limite (D59).
 

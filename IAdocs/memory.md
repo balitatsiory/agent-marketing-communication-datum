@@ -262,3 +262,5 @@ Branche `claude/p5-p7-webinaires`, migrations `0023` à `0029`. Détail :
 
 **5 décembre — M2 à M6** (branche `claude/messagerie-m2`, migration `0040`) : module `messages` (lecture des événements, fils, réponses, veille des fenêtres), brouillon IA dans `ai_models`, écran branché, `python -m app.outils.simuler_message`. Réponses simulées par défaut. Aucun envoi réel ni vrai événement Meta essayé. D54 à D59 à confirmer.
 
+**6 décembre — M7** (branche `claude/messagerie-ecran`) : écran refait d'après la maquette (`inbox-view`, `messages-stats`, `webhook-accordion`), routes `/messages/analytics`, `/history` et `/webhook`, `MESSAGING_SIMULATION=false` par défaut sur le serveur (compose). Aucun envoi réel essayé. D60 à D62.
+
