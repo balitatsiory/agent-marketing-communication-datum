@@ -88,7 +88,7 @@ export const NAVIGATION: readonly NavigationEntry[] = [
     icon: 'chart',
     items: [
       { kind: 'link', key: 'networks', label: 'Réseaux & plateformes', icon: 'share', route: '/reseaux', count: '4' },
-      { kind: 'link', key: 'activity', label: 'Historique des activités', icon: 'history', route: '/historique', isPending: true },
+      // { kind: 'link', key: 'activity', label: 'Historique des activités', icon: 'history', route: '/historique', isPending: true },
     ],
   },
   {
@@ -110,8 +110,8 @@ export const NAVIGATION: readonly NavigationEntry[] = [
         label: 'Intelligence artificielle',
         icon: 'sparkle',
         items: [
-          {  key: 'ai-models', label: 'Modèles IA', icon: 'sparkle', route: '/modeles-ia', count: '8' },
-          {  key: 'ai-models-v2', label: 'Modèles IA v2 (OpenRouter)', icon: 'sparkle', route: '/modeles-ia_v2', requiresPermission: 'manage_ai_models' },
+          // {  key: 'ai-models', label: 'Modèles IA', icon: 'sparkle', route: '/modeles-ia', count: '8' },
+          {  key: 'ai-models-v2', label: 'Modèles IA ', icon: 'sparkle', route: '/modeles-ia_v2', requiresPermission: 'manage_ai_models' },
           {  key: 'ai-sandbox', label: 'Bac à sable IA', icon: 'columns', route: '/bac-a-sable-ia', requiresPermission: 'manage_ai_models' },
           {  key: 'prompt-system', label: 'Prompt système', icon: 'pencil', route: '/admin/prompts/system', requiresPermission: 'manage_ai_models' },
           {  key: 'prompt-templates', label: 'Prompt templates', icon: 'files', route: '/admin/prompts/templates', requiresPermission: 'manage_ai_models' },
@@ -119,8 +119,8 @@ export const NAVIGATION: readonly NavigationEntry[] = [
       },
       { kind: 'link', key: 'users', label: 'Utilisateurs', icon: 'users', route: '/utilisateurs', count: '6', requiresPermission: 'manage_users' },
       { kind: 'link', key: 'permissions', label: 'Droits', icon: 'cap', route: '/droits' },
-      { kind: 'link', key: 'settings', label: 'Paramètres', icon: 'gear', route: '/parametres', isPending: true },
-      { kind: 'link', key: 'integrations', label: 'Gestion outils tierces', icon: 'sliders', route: '/admin/outils-tierces' },
+      // { kind: 'link', key: 'settings', label: 'Paramètres', icon: 'gear', route: '/parametres', isPending: true },
+      // { kind: 'link', key: 'integrations', label: 'Gestion outils tierces', icon: 'sliders', route: '/admin/outils-tierces' },
     ],
   },
 ];
