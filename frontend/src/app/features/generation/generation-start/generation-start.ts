@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { toApiError } from '../../../core/api/api-error';
 import { GenerationApi } from '../../../core/api/generation.api';
@@ -68,6 +68,7 @@ import { Icon } from '../../../shared/icon/icon';
 export class GenerationStart {
   private readonly api = inject(GenerationApi);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly error = signal<string | null>(null);
 
@@ -79,8 +80,10 @@ export class GenerationStart {
     this.error.set(null);
     try {
       const request = await this.api.open();
+      const date = this.route.snapshot.queryParamMap.get('date');
       await this.router.navigate(['/publications/generer', request.id_generation_requests], {
         replaceUrl: true,
+        queryParams: date ? { date } : undefined,
       });
     } catch (err) {
       this.error.set(toApiError(err).message);
