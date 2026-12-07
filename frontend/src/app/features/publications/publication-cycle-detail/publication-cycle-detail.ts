@@ -144,6 +144,14 @@ export class PublicationCycleDetail implements OnInit {
     );
   }
 
+  protected readonly failedTargets = computed<readonly CycleTargetDto[]>(() =>
+    (this.publication()?.targets ?? []).filter((target) => target.status_code === 'failed'),
+  );
+
+  protected canRetryPublication(): boolean {
+    return this.can('retry') && this.failedTargets().length > 0;
+  }
+
   protected canRetryTarget(target: CycleTargetDto): boolean {
     return this.can('retry') && target.status_code === 'failed';
   }
@@ -288,6 +296,26 @@ export class PublicationCycleDetail implements OnInit {
     const pub = this.current();
     if (!pub) return;
     void this.run(() => this.api.schedule(pub.id_publications), 'Publication programmée.');
+  }
+
+  protected retryFailed(): void {
+    const pub = this.current();
+    const failed = this.failedTargets();
+    if (!pub || failed.length === 0) return;
+    const count = failed.length;
+    void this.run(
+      async () => {
+        let latest = pub;
+        for (const target of failed) {
+          latest = await this.api.retryTarget(pub.id_publications, target.id_publication_targets);
+        }
+        return latest;
+      },
+      count > 1
+        ? `Publication relancée sur ${count} comptes en échec.`
+        : `Publication relancée sur ${failed[0].account_name}.`,
+      true,
+    );
   }
 
   protected retry(target: CycleTargetDto): void {

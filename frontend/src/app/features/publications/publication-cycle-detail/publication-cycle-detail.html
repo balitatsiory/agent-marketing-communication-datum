@@ -87,6 +87,12 @@
           Programmer
         </button>
       }
+      @if (canRetryPublication()) {
+        <button class="btn btn-primary" type="button" [disabled]="isBusy()" (click)="retryFailed()">
+          <app-icon name="refresh" size="sm" />
+          Republier
+        </button>
+      }
       @if (can('comment')) {
         <button class="btn" type="button" [disabled]="isBusy()" (click)="ask('comment')">
           Commenter
