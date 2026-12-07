@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -129,7 +129,7 @@ function localParts(iso: string): { date: string; time: string } {
 @Component({
   selector: 'app-publication-generator',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, RouterLink, Topbar, Icon, NetworkLogo],
   templateUrl: './publication-generator.html',
   styleUrl: './publication-generator.scss',
   host: {
@@ -223,6 +223,7 @@ export class PublicationGenerator {
   protected readonly aiContextError = signal<string | null>(null);
   private contextSeq = 0;
   protected readonly isAiConfigOpen = signal(false);
+  protected readonly isVisualAiConfigOpen = signal(false);
   protected readonly availableModels = signal<readonly AiModelDto[]>([]);
   protected readonly loadingModels = signal(false);
   protected readonly selectedTextModelId = signal<string>('');
@@ -810,7 +811,11 @@ export class PublicationGenerator {
     this.queue({ image_reasoning_effort: value || null });
   }
 
-  protected toggleAiConfig(): void {
+  protected toggleAiConfig(scope: 'top' | 'visual' = 'top'): void {
+    if (scope === 'visual') {
+      this.isVisualAiConfigOpen.update((v) => !v);
+      return;
+    }
     this.isAiConfigOpen.update((v) => !v);
   }
 
