@@ -170,13 +170,39 @@
                   </div>
                   <div class="field">
                     <label [for]="'s-' + target.id_publication_targets">Départ (heure d'Antananarivo)</label>
-                    <input
-                      class="input"
-                      type="datetime-local"
-                      [id]="'s-' + target.id_publication_targets"
-                      [ngModel]="editDate()"
-                      (ngModelChange)="editDate.set($event)"
-                    />
+                    @if (canPublishOnApproval()) {
+                      <div class="chips">
+                        <button
+                          class="chip"
+                          type="button"
+                          [class.is-on]="editScheduleMode() === 'now'"
+                          (click)="editScheduleMode.set('now')"
+                        >
+                          Publier dès l'approbation
+                        </button>
+                        <button
+                          class="chip"
+                          type="button"
+                          [class.is-on]="editScheduleMode() === 'later'"
+                          (click)="editScheduleMode.set('later')"
+                        >
+                          Programmer
+                        </button>
+                      </div>
+                    }
+                    @if (!canPublishOnApproval() || editScheduleMode() === 'later') {
+                      <input
+                        class="input"
+                        type="datetime-local"
+                        [id]="'s-' + target.id_publication_targets"
+                        [ngModel]="editDate()"
+                        (ngModelChange)="editDate.set($event)"
+                      />
+                    } @else {
+                      <p class="sub">
+                        Ce compte partira automatiquement dès que la publication sera approuvée.
+                      </p>
+                    }
                   </div>
                   <div class="ask-actions">
                     <button class="btn" type="button" (click)="stopEdit()">Revenir</button>
@@ -192,7 +218,7 @@
                 } @else {
                   <p class="description">{{ target.description || 'Pas de légende.' }}</p>
                   <p class="when num">
-                    Départ : {{ formatDate(target.scheduled_at) }}
+                    Départ : {{ formatTargetDeparture(target) }}
                   </p>
                   <div class="target-actions">
                     @if (canEditTargets()) {

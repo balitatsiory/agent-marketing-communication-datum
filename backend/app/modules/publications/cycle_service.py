@@ -475,7 +475,7 @@ async def _format_de(session: AsyncSession, id_formats: int) -> Format:
 
 
 async def _exiger_soumettable(ctx: _Contexte) -> None:
-    """À la soumission : une cible au moins, chacune avec sa légende et une date à venir."""
+    """À la soumission : une cible au moins, chacune avec sa légende et (si fixée) une date à venir."""
     vivantes = ctx.cibles_en_vie
     if not vivantes:
         raise ApiError(
@@ -498,13 +498,8 @@ async def _exiger_soumettable(ctx: _Contexte) -> None:
             status_code=422,
         )
     for cible in vivantes:
-        if cible.current_scheduled_at_denormalized is None:
-            raise ApiError(
-                "validation_error",
-                "Chaque compte visé a besoin d'une date de publication.",
-                status_code=422,
-            )
-        _exiger_future(cible.current_scheduled_at_denormalized)
+        if cible.current_scheduled_at_denormalized is not None:
+            _exiger_future(cible.current_scheduled_at_denormalized)
         if format_.code != "text" and format_.max_media_count == 0:
             continue
         if not (cible.description_publication_targets or "").strip():
@@ -981,10 +976,14 @@ async def approuver(
     maintenant = datetime.now(UTC)
     vivantes = ctx.cibles_en_vie
     if vivantes and all(
-        c.current_scheduled_at_denormalized is not None
-        and _en_utc(c.current_scheduled_at_denormalized) > maintenant
+        c.current_scheduled_at_denormalized is None
+        or _en_utc(c.current_scheduled_at_denormalized) > maintenant
         for c in vivantes
     ):
+        for cible in vivantes:
+            if cible.current_scheduled_at_denormalized is None:
+                # « Publier dès l'approbation » : départ immédiat au prochain passage du planificateur.
+                cible.current_scheduled_at_denormalized = maintenant
         _programmer_cibles(ctx, vivantes)
         _ecrire_publication(ctx, EV_PUB_SCHEDULED, PUB_SCHEDULED)
     await _solder(ctx, PUBLICATION_A_VALIDER, PUBLICATION_NON_VALIDEE)
@@ -1090,12 +1089,14 @@ async def modifier_cible(
         _verifier_legende(data.description, plateforme_compte[1], plateforme_compte[0])
     if change_date:
         if data.scheduled_at is None:
-            raise ApiError(
-                "validation_error",
-                "La date de publication ne s'efface pas : choisissez-en une autre.",
-                status_code=422,
-            )
-        _exiger_future(data.scheduled_at)
+            if ctx.statut not in (PUB_DRAFT, PUB_NEEDS_CORRECTION, PUB_PENDING_REVIEW):
+                raise ApiError(
+                    "validation_error",
+                    "La date de publication ne s'efface pas après approbation : choisissez-en une autre.",
+                    status_code=422,
+                )
+        else:
+            _exiger_future(data.scheduled_at)
 
     nouvelle_legende = data.description or None
     statut = ctx.statut
