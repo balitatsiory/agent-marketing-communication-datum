@@ -95,6 +95,7 @@ export class NotificationCenter implements OnInit {
 
   protected async loadAll(): Promise<void> {
     const request = ++this.listRequest;
+    const badgeSeq = this.badgeStore.beginWrite();
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
@@ -102,9 +103,9 @@ export class NotificationCenter implements OnInit {
         this.api.stats(),
         this.api.list(this.buildQuery()),
       ]);
-      this.stats.set(statsData);
-      this.badgeStore.setFromStats(statsData);
       if (request !== this.listRequest) return;
+      this.stats.set(statsData);
+      this.badgeStore.setFromStats(statsData, badgeSeq);
       this.items.set(page.items);
       this.total.set(page.total);
     } catch {

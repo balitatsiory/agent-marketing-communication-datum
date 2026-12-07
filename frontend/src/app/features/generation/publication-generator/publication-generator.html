@@ -1267,7 +1267,14 @@
             </button>
           </div>
 
-          @if (scheduleMode() === 'later') {
+          @if (scheduleMode() === 'now') {
+            @if (willSubmitForValidation()) {
+              <p class="note note-warn">
+                L'envoi à la validation exige une date de publication : choisissez « Programmer » pour
+                envoyer directement la publication à la validation.
+              </p>
+            }
+          } @else {
             <div class="range">
               <input
                 class="input"
@@ -1298,6 +1305,13 @@
               </p>
             }
           }
+          @if (requiresDraftForMedia()) {
+            <p class="note note-warn">
+              Le format « {{ formatLabels[format()] }} » demande plusieurs médias : le générateur ne
+              retenant qu'un seul visuel, la publication sera créée en brouillon afin d'ajouter les
+              autres médias dans le cycle avant l'envoi à la validation.
+            </p>
+          }
         </div>
 
         <div class="pane-foot">
@@ -1310,8 +1324,12 @@
               [disabled]="!canCreatePublication()"
               (click)="createPublication()"
             >
-              <app-icon name="check" size="sm" />
-              {{ isCreating() ? 'Création…' : 'Créer la publication' }}
+              <app-icon [name]="willSubmitForValidation() ? 'send' : 'check'" size="sm" />
+              @if (willSubmitForValidation()) {
+                {{ isCreating() ? 'Envoi à la validation…' : 'Créer et envoyer à la validation' }}
+              } @else {
+                {{ isCreating() ? 'Création…' : 'Créer en brouillon' }}
+              }
             </button>
             @if (!isCreating() && createBlockers().length > 0) {
               <div class="action-tip action-tip-up" role="tooltip">
