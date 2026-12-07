@@ -1,14 +1,15 @@
 """Connecteurs d'envoi : un par réseau, derrière une même interface.
 
-Le répartiteur (`dispatcher.py`) ne connaît pas Facebook : il demande un connecteur au
+Le répartiteur (`cycle_envoi.py`) ne connaît pas les plateformes : il demande un connecteur au
 registre et lui passe le texte, les médias et le jeton. Ajouter un réseau, c'est écrire un
-connecteur et l'inscrire dans `CONNECTEURS`. Seul Facebook est écrit pour l'instant ; pour
+connecteur et l'inscrire dans `CONNECTEURS`. Facebook et Instagram sont pris en charge ; pour
 tout autre réseau, l'envoi échoue avec un message qui le dit, il n'est jamais simulé.
 """
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 
@@ -167,7 +168,229 @@ class ConnecteurFacebook:
         )
 
 
-CONNECTEURS: dict[str, Connecteur] = {"facebook": ConnecteurFacebook()}
+def _extraire_erreur_meta(reponse: httpx.Response, reseau: str) -> EnvoiError:
+    """Traduit une réponse d'erreur Meta (Facebook / Instagram) en `EnvoiError`."""
+    try:
+        corps: Any = reponse.json()
+    except ValueError:
+        corps = {}
+    if not isinstance(corps, dict):
+        corps = {}
+    erreur = corps.get("error")
+    message = erreur.get("message") if isinstance(erreur, dict) else erreur
+    detail = (
+        (message if isinstance(message, str) and message else None)
+        or reponse.text[:300]
+        or f"HTTP {reponse.status_code}"
+    )
+    code, sous_code = (
+        (erreur.get("code"), erreur.get("error_subcode"))
+        if isinstance(erreur, dict)
+        else (None, None)
+    )
+    return EnvoiError(
+        f"{reseau} a refusé la publication : {detail}",
+        cause_code=_traduire_erreur_meta(code, sous_code)[0],
+    )
+
+
+def _json_dict(reponse: httpx.Response) -> dict[str, Any]:
+    try:
+        corps = reponse.json()
+    except ValueError:
+        return {}
+    return corps if isinstance(corps, dict) else {}
+
+
+class ConnecteurInstagram:
+    """Publication sur un compte Instagram professionnel, par la Graph API Meta.
+
+    Enchaîne la création du conteneur (`/{ig_id}/media`), l'attente de son traitement
+    (`status_code == FINISHED`) puis sa publication (`/{ig_id}/media_publish`). Prend en
+    charge une image, une vidéo (Reel) ou un carrousel de 2 à 10 médias.
+    """
+
+    def __init__(
+        self,
+        client_factory: ClientFactory = _client_par_defaut,
+        *,
+        delai_attente: float = 2.0,
+        max_attentes: int = 15,
+    ) -> None:
+        self._client_factory = client_factory
+        self._delai_attente = delai_attente
+        self._max_attentes = max_attentes
+
+    async def _post_meta(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        donnees: dict[str, str],
+        *,
+        incertain_si_timeout: bool = False,
+    ) -> dict[str, Any]:
+        try:
+            reponse = await client.post(url, data=donnees)
+        except (httpx.ReadTimeout, httpx.WriteTimeout) as err:
+            if incertain_si_timeout:
+                raise EnvoiIncertainError(
+                    "Instagram n'a pas répondu dans le délai imparti : la publication a peut-être "
+                    "paru. Vérifiez le compte avant de relancer."
+                ) from err
+            raise EnvoiError("Impossible de joindre Instagram pour le moment.") from err
+        except (httpx.TimeoutException, httpx.HTTPError) as err:
+            raise EnvoiError("Impossible de joindre Instagram pour le moment.") from err
+
+        corps = _json_dict(reponse)
+        if reponse.status_code >= 400 or "error" in corps:
+            raise _extraire_erreur_meta(reponse, "Instagram")
+        return corps
+
+    async def _attendre_conteneur(
+        self, client: httpx.AsyncClient, racine_api: str, creation_id: str, jeton: str
+    ) -> None:
+        """Attend que Meta termine le traitement du conteneur avant de le publier."""
+        url = f"{racine_api}/{creation_id}"
+        for essai in range(self._max_attentes):
+            try:
+                reponse = await client.get(
+                    url, params={"fields": "status_code,status", "access_token": jeton}
+                )
+            except (httpx.TimeoutException, httpx.HTTPError) as err:
+                raise EnvoiError(
+                    "Impossible de vérifier l'état du média chez Instagram."
+                ) from err
+            corps = _json_dict(reponse)
+            if reponse.status_code >= 400 or "error" in corps:
+                raise _extraire_erreur_meta(reponse, "Instagram")
+            statut = str(corps.get("status_code") or "").upper()
+            if statut in ("FINISHED", "PUBLISHED", ""):
+                return
+            if statut in ("ERROR", "EXPIRED"):
+                detail = str(corps.get("status") or statut)
+                raise EnvoiError(
+                    f"Instagram n'a pas pu traiter le média ({detail}). Vérifiez que l'image ou "
+                    "la vidéo est accessible publiquement et dans un format pris en charge."
+                )
+            if essai + 1 < self._max_attentes and self._delai_attente > 0:
+                await asyncio.sleep(self._delai_attente)
+        raise EnvoiError(
+            "Instagram met trop de temps à traiter le média : réessayez dans quelques instants."
+        )
+
+    async def _creer_conteneur_media(
+        self,
+        client: httpx.AsyncClient,
+        racine_compte: str,
+        jeton: str,
+        media: MediaAEnvoyer,
+        *,
+        legende: str | None = None,
+        est_carrousel: bool = False,
+    ) -> str:
+        donnees: dict[str, str] = {"access_token": jeton}
+        if media.kind == "image":
+            donnees["image_url"] = media.url
+        elif media.kind == "video":
+            donnees["media_type"] = "VIDEO" if est_carrousel else "REELS"
+            donnees["video_url"] = media.url
+        else:
+            raise EnvoiError("Instagram : ce type de fichier ne peut pas être publié.")
+        if est_carrousel:
+            donnees["is_carousel_item"] = "true"
+        elif legende:
+            donnees["caption"] = legende
+
+        corps = await self._post_meta(client, f"{racine_compte}/media", donnees)
+        creation_id = str(corps.get("id") or "")
+        if not creation_id:
+            raise EnvoiError("Instagram n'a pas renvoyé d'identifiant de conteneur média.")
+        return creation_id
+
+    async def _lire_permalink(
+        self, client: httpx.AsyncClient, racine_api: str, media_id: str, jeton: str
+    ) -> str | None:
+        try:
+            reponse = await client.get(
+                f"{racine_api}/{media_id}",
+                params={"fields": "permalink", "access_token": jeton},
+            )
+            if reponse.status_code < 400:
+                lien = _json_dict(reponse).get("permalink")
+                if isinstance(lien, str) and lien:
+                    return lien
+        except (httpx.TimeoutException, httpx.HTTPError):
+            pass
+        return None
+
+    async def publier(
+        self,
+        plateforme: SocialPlatform,
+        compte: SocialAccount,
+        jeton: str,
+        demande: DemandeEnvoi,
+    ) -> ResultatEnvoi:
+        medias = demande.medias
+        if not medias:
+            raise EnvoiError("Instagram exige au moins une image ou une vidéo.")
+        if len(medias) > 10:
+            raise EnvoiError("Instagram accepte au plus 10 médias par carrousel.")
+
+        base = (plateforme.api_base_url or "https://graph.facebook.com").rstrip("/")
+        version = (plateforme.api_version or "v26.0").strip("/")
+        racine_api = f"{base}/{version}"
+        racine_compte = f"{racine_api}/{compte.account_external_id}"
+
+        async with self._client_factory() as client:
+            if len(medias) == 1:
+                creation_id = await self._creer_conteneur_media(
+                    client, racine_compte, jeton, medias[0], legende=demande.texte
+                )
+                await self._attendre_conteneur(client, racine_api, creation_id, jeton)
+            else:
+                enfants: list[str] = []
+                for media in medias:
+                    id_enfant = await self._creer_conteneur_media(
+                        client, racine_compte, jeton, media, est_carrousel=True
+                    )
+                    await self._attendre_conteneur(client, racine_api, id_enfant, jeton)
+                    enfants.append(id_enfant)
+                donnees_parent: dict[str, str] = {
+                    "media_type": "CAROUSEL",
+                    "children": ",".join(enfants),
+                    "access_token": jeton,
+                }
+                if demande.texte:
+                    donnees_parent["caption"] = demande.texte
+                corps_parent = await self._post_meta(
+                    client, f"{racine_compte}/media", donnees_parent
+                )
+                creation_id = str(corps_parent.get("id") or "")
+                if not creation_id:
+                    raise EnvoiError("Instagram n'a pas renvoyé d'identifiant de carrousel.")
+                await self._attendre_conteneur(client, racine_api, creation_id, jeton)
+
+            corps_pub = await self._post_meta(
+                client,
+                f"{racine_compte}/media_publish",
+                {"creation_id": creation_id, "access_token": jeton},
+                incertain_si_timeout=True,
+            )
+            identifiant = str(corps_pub.get("id") or "")
+            if not identifiant:
+                raise EnvoiIncertainError(
+                    "Instagram a répondu sans identifiant de publication : vérifiez le compte "
+                    "avant de relancer."
+                )
+            permalink = await self._lire_permalink(client, racine_api, identifiant, jeton)
+
+        return ResultatEnvoi(external_id=identifiant, permalink=permalink)
+
+
+CONNECTEURS: dict[str, Connecteur] = {
+    "facebook": ConnecteurFacebook(),
+    "instagram": ConnecteurInstagram(),
+}
 
 
 def connecteur_pour(code_reseau: str) -> Connecteur | None:
