@@ -88,13 +88,26 @@
 
   <!-- Accordéon contexte IA actif : résumé compact + sélection des modèles à utiliser -->
   @if (aiContext(); as ctx) {
-    <div class="ai-ctx-acc" [class.is-open]="isAiConfigOpen()">
+    <ng-container
+      *ngTemplateOutlet="
+        aiModelSelector;
+        context: { $implicit: ctx, scope: 'top', panelId: 'ai-ctx-panel' }
+      "
+    />
+  }
+  @if (aiContextError()) {
+    <p class="note note-err" role="alert">{{ aiContextError() }}</p>
+  }
+
+  <ng-template #aiModelSelector let-ctx let-scope="scope" let-panelId="panelId">
+    @let isOpen = scope === 'visual' ? isVisualAiConfigOpen() : isAiConfigOpen();
+    <div class="ai-ctx-acc" [class.is-open]="isOpen">
       <button
         type="button"
         class="ai-ctx-acc-head"
-        [attr.aria-expanded]="isAiConfigOpen()"
-        aria-controls="ai-ctx-panel"
-        (click)="toggleAiConfig()"
+        [attr.aria-expanded]="isOpen"
+        [attr.aria-controls]="panelId"
+        (click)="toggleAiConfig(scope)"
       >
         <div class="ai-ctx-pills">
           <div class="ai-ctx-pill" [class.is-warn]="!(selectedTextModelId() || ctx.text_model.model_id)">
@@ -134,13 +147,13 @@
         </div>
 
         <span class="ai-ctx-acc-toggle">
-          <span>{{ isAiConfigOpen() ? 'Masquer' : 'Choisir les modèles' }}</span>
+          <span>{{ isOpen ? 'Masquer' : 'Choisir les modèles' }}</span>
           <app-icon name="chevron" size="sm" class="ai-ctx-chevron" />
         </span>
       </button>
 
-      @if (isAiConfigOpen()) {
-        <div class="ai-ctx-acc-body" id="ai-ctx-panel">
+      @if (isOpen) {
+        <div class="ai-ctx-acc-body" [id]="panelId">
           <div class="ai-ctx-grid">
             <div class="ai-ctx-card">
               <div class="ai-ctx-card-head">
@@ -261,10 +274,7 @@
         </div>
       }
     </div>
-  }
-  @if (aiContextError()) {
-    <p class="note note-err" role="alert">{{ aiContextError() }}</p>
-  }
+  </ng-template>
 
   @if (noticeMessage(); as msg) {
     <p class="note note-ok" role="status">{{ msg }}</p>
@@ -880,7 +890,17 @@
           }
         </div>
 
-        <!-- 3 · Lancer la génération -->
+        <!-- 3 · Modèles IA actifs -->
+        @if (aiContext(); as ctx) {
+          <ng-container
+            *ngTemplateOutlet="
+              aiModelSelector;
+              context: { $implicit: ctx, scope: 'visual', panelId: 'ai-ctx-panel-visual' }
+            "
+          />
+        }
+
+        <!-- 4 · Lancer la génération -->
         <div class="vis-box launch-box">
           <div class="field-head">
             <span class="label">Générer</span>
