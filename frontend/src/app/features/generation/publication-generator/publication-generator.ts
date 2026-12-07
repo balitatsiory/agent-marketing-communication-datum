@@ -491,11 +491,6 @@ export class PublicationGenerator {
     if (this.hasVisualStep() && !this.selectedVisual()) {
       reasons.push("Retenez un visuel à l'étape 4, ou passez le format en « Texte seul ».");
     }
-    if (this.willSubmitForValidation() && this.scheduleMode() !== 'later') {
-      reasons.push(
-        "Choisissez « Programmer » et une date de publication : l'envoi à la validation en exige une.",
-      );
-    }
     const scheduleErr = this.scheduleError();
     if (scheduleErr) {
       reasons.push(scheduleErr);

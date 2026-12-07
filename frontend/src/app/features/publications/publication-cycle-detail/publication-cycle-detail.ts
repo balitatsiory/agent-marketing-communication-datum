@@ -75,6 +75,7 @@ export class PublicationCycleDetail implements OnInit {
   /** Compte visé en cours de modification. */
   protected readonly editingTarget = signal<number | null>(null);
   protected readonly editDescription = signal('');
+  protected readonly editScheduleMode = signal<'now' | 'later'>('later');
   protected readonly editDate = signal('');
 
   /** Visionneuse agrandie / carrousel : index courant dans `viewableMedia()`, ou `null` si fermée. */
@@ -114,6 +115,17 @@ export class PublicationCycleDetail implements OnInit {
   /** Une cible se modifie quand la légende ou la date l'est, selon l'étape. */
   protected canEditTargets(): boolean {
     return this.can('edit') || this.can('edit_targets') || this.can('reschedule');
+  }
+
+  /** Avant approbation, une cible peut être réglée sur « Publier dès l'approbation ». */
+  protected canPublishOnApproval(): boolean {
+    const status = this.publication()?.status_code;
+    return status === 'draft' || status === 'needs_correction' || status === 'pending_review';
+  }
+
+  protected formatTargetDeparture(target: CycleTargetDto): string {
+    if (target.scheduled_at) return this.formatDate(target.scheduled_at);
+    return this.canPublishOnApproval() ? "Dès l'approbation" : '—';
   }
 
   protected formatLabel(code: string): string {
@@ -336,6 +348,9 @@ export class PublicationCycleDetail implements OnInit {
     this.editingTarget.set(target.id_publication_targets);
     this.editDescription.set(target.description ?? '');
     this.editDate.set(toLocalInput(target.scheduled_at));
+    this.editScheduleMode.set(
+      target.scheduled_at === null && this.canPublishOnApproval() ? 'now' : 'later',
+    );
   }
 
   protected stopEdit(): void {
@@ -350,8 +365,12 @@ export class PublicationCycleDetail implements OnInit {
     if (this.editDescription() !== (target.description ?? '')) {
       payload.description = this.editDescription();
     }
-    // La saisie n'a pas de secondes : comparée à la valeur de départ, pas à l'instant exact.
-    if (this.editDate() !== toLocalInput(target.scheduled_at)) {
+    if (this.canPublishOnApproval() && this.editScheduleMode() === 'now') {
+      if (target.scheduled_at !== null) {
+        payload.scheduled_at = null;
+      }
+    } else if (this.editDate() !== toLocalInput(target.scheduled_at)) {
+      // La saisie n'a pas de secondes : comparée à la valeur de départ, pas à l'instant exact.
       const date = fromLocalInput(this.editDate());
       if (date !== null) payload.scheduled_at = date;
     }

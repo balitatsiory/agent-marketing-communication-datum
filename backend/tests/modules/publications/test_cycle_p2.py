@@ -457,19 +457,26 @@ async def test_un_brouillon_se_modifie_puis_se_soumet(client: AsyncClient, equip
 async def test_la_soumission_exige_une_date_a_venir_une_legende_et_les_medias(
     client: AsyncClient, equipe: Equipe
 ) -> None:
-    sans_date = await client.post(
+    # Sans date = « Publier dès l'approbation » : soumise en relecture, puis programmée immédiatement à l'approbation.
+    des_approbation = await client.post(
         BASE,
         headers=equipe.h_marie,
         json={
-            "title": "x",
+            "title": "Dès approbation",
             "format_code": "image",
             "media_ids": [equipe.media],
             "targets": [{"id_social_accounts": equipe.comptes["facebook"], "description": "t"}],
             "submit": True,
         },
     )
-    assert sans_date.status_code == 422
-    assert "date" in sans_date.json()["error"]["message"]
+    assert des_approbation.status_code == 201, des_approbation.text
+    pub_immediat = des_approbation.json()
+    assert pub_immediat["status_code"] == "pending_review"
+    assert pub_immediat["targets"][0]["scheduled_at"] is None
+    pub_approuvee = await approuver(client, equipe, pub_immediat["id_publications"])
+    assert pub_approuvee["status_code"] == "scheduled"
+    assert pub_approuvee["targets"][0]["status_code"] == "scheduled"
+    assert pub_approuvee["targets"][0]["scheduled_at"] is not None
 
     passee = await client.post(
         BASE,

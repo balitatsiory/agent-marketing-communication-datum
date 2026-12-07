@@ -965,6 +965,24 @@ async def test_envoyer_a_la_validation_exige_une_date_et_des_comptes(
     assert statut is not None and statut.code == "pending_review"
 
 
+async def test_envoyer_a_la_validation_des_approbation_sans_date(
+    ecran: Ecran, session: AsyncSession
+) -> None:
+    corps = await ecran.demande_prete()
+    id_demande = corps["id_generation_requests"]
+    await ecran.brief(id_demande, schedule_mode="now", scheduled_at=None)
+    soumise = await ecran.appeler(
+        "POST", f"/requests/{id_demande}/publication", json={"submit_for_validation": True}
+    )
+    assert soumise.status_code == 200, soumise.text
+    from app.modules.publications.models_cibles import PublicationRecord, PublicationStatus
+
+    publication = await session.get(PublicationRecord, soumise.json()["id_publications"])
+    assert publication is not None
+    statut = await session.get(PublicationStatus, publication.id_publication_statuses)
+    assert statut is not None and statut.code == "pending_review"
+
+
 # --- historique (qui, quoi, quand, comment) ---------------------------------
 
 

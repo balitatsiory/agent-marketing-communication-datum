@@ -1719,12 +1719,7 @@ async def creer_publication(
                 status_code=422,
             )
 
-    if donnees.submit_for_validation and quand is None:
-        raise ApiError(
-            "validation_error",
-            "Choisissez la date de publication : l'envoi à la validation en exige une.",
-            status_code=422,
-        )
+    # `schedule_mode == "now"` laisse `quand = None` : la publication partira dès l'approbation.
     comptes = await cycle_service.comptes_par_reseau(session, reseaux)
     sans_compte = [code for code in reseaux if not comptes[code]]
     if sans_compte:

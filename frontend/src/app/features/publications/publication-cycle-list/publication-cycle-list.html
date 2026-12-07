@@ -81,7 +81,19 @@
                   }
                 </span>
               </td>
-              <td class="num">{{ formatDate(item.first_scheduled_at) }}</td>
+              <td class="num">
+                @if (item.first_scheduled_at) {
+                  {{ formatDate(item.first_scheduled_at) }}
+                } @else if (
+                  item.status_code === 'draft' ||
+                  item.status_code === 'needs_correction' ||
+                  item.status_code === 'pending_review'
+                ) {
+                  Dès l'approbation
+                } @else {
+                  —
+                }
+              </td>
               <td>{{ item.author.name }}</td>
             </tr>
           }

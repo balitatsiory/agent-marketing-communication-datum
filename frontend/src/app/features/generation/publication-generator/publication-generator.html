@@ -1268,12 +1268,9 @@
           </div>
 
           @if (scheduleMode() === 'now') {
-            @if (willSubmitForValidation()) {
-              <p class="note note-warn">
-                L'envoi à la validation exige une date de publication : choisissez « Programmer » pour
-                envoyer directement la publication à la validation.
-              </p>
-            }
+            <p class="note">
+              La publication partira automatiquement dès qu'elle sera approuvée.
+            </p>
           } @else {
             <div class="range">
               <input
