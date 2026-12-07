@@ -16,11 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.publications import cycle_envoi
 from app.modules.publications.connectors import (
     ConnecteurFacebook,
+    ConnecteurInstagram,
     DemandeEnvoi,
     EnvoiError,
     EnvoiIncertainError,
     MediaAEnvoyer,
     ResultatEnvoi,
+    connecteur_pour,
 )
 from app.modules.publications.models_cibles import PublicationTarget
 from app.modules.social_accounts.models import SocialPost
@@ -449,3 +451,71 @@ async def test_un_post_deja_importe_est_reutilise(
     await envoyer(session, pub["id_publications"], {"facebook": FauxReseau()}, stockage_de_test)
     vue = await lire(client, equipe, pub["id_publications"])
     assert cible(vue, "facebook")["id_social_posts"] == existant.id_social_posts
+
+
+async def test_le_connecteur_instagram_publie_une_image_avec_attente_et_permalink() -> None:
+    assert connecteur_pour("instagram") is not None
+    etapes: list[tuple[str, str]] = []
+    checks = 0
+
+    def repondre(requete: httpx.Request) -> httpx.Response:
+        nonlocal checks
+        etapes.append((requete.method, requete.url.path))
+        if requete.method == "POST" and requete.url.path.endswith("/IG1/media"):
+            return httpx.Response(200, json={"id": "creation_1"})
+        if requete.method == "GET" and requete.url.path.endswith("/creation_1"):
+            checks += 1
+            statut = "IN_PROGRESS" if checks == 1 else "FINISHED"
+            return httpx.Response(200, json={"status_code": statut})
+        if requete.method == "POST" and requete.url.path.endswith("/IG1/media_publish"):
+            return httpx.Response(200, json={"id": "ig_post_42"})
+        if requete.method == "GET" and requete.url.path.endswith("/ig_post_42"):
+            return httpx.Response(200, json={"permalink": "https://www.instagram.com/p/ABC123/"})
+        return httpx.Response(404)
+
+    connecteur = ConnecteurInstagram(
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(repondre)),
+        delai_attente=0,
+    )
+    resultat = await connecteur.publier(
+        SimpleNamespace(api_base_url="https://graph.test", api_version="v21.0"),  # type: ignore[arg-type]
+        SimpleNamespace(account_external_id="IG1"),  # type: ignore[arg-type]
+        "jeton",
+        DemandeEnvoi(
+            texte="Légende IG #IA",
+            medias=(MediaAEnvoyer(url="https://medias.test/img.jpg", kind="image"),),
+        ),
+    )
+    assert resultat.external_id == "ig_post_42"
+    assert resultat.permalink == "https://www.instagram.com/p/ABC123/"
+    assert checks == 2
+    assert [m for m, _ in etapes] == ["POST", "GET", "GET", "POST", "GET"]
+
+
+async def test_le_connecteur_instagram_refuse_texte_seul_et_traduit_les_erreurs_meta() -> None:
+    def repondre(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"code": 190, "message": "jeton expiré"}})
+
+    connecteur = ConnecteurInstagram(
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(repondre)),
+        delai_attente=0,
+    )
+    with pytest.raises(EnvoiError, match="au moins une image ou une vidéo"):
+        await connecteur.publier(
+            SimpleNamespace(api_base_url="https://graph.test", api_version="v21.0"),  # type: ignore[arg-type]
+            SimpleNamespace(account_external_id="IG1"),  # type: ignore[arg-type]
+            "jeton",
+            DemandeEnvoi(texte="sans média", medias=()),
+        )
+
+    with pytest.raises(EnvoiError) as refus:
+        await connecteur.publier(
+            SimpleNamespace(api_base_url="https://graph.test", api_version="v21.0"),  # type: ignore[arg-type]
+            SimpleNamespace(account_external_id="IG1"),  # type: ignore[arg-type]
+            "jeton",
+            DemandeEnvoi(
+                texte="t",
+                medias=(MediaAEnvoyer(url="https://medias.test/img.jpg", kind="image"),),
+            ),
+        )
+    assert refus.value.cause_code == "token_expired"
