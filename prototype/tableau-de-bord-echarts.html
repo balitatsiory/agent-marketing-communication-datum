@@ -1,0 +1,2858 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tableau de bord multi-modules · Prototype ECharts · IAGORA</title>
+<style>
+  /* ============================================================
+     POLICES AUTO-HÉBERGÉES (repli propre sur polices système)
+     ============================================================ */
+  @font-face {
+    font-family: 'Nunito Sans';
+    font-style: normal;
+    font-weight: 300 900;
+    font-display: swap;
+    src: url('../frontend/public/fonts/nunito-sans-variable-latin-ext.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'Nunito Sans';
+    font-style: normal;
+    font-weight: 300 900;
+    font-display: swap;
+    src: url('../frontend/public/fonts/nunito-sans-variable-latin.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: 'IBM Plex Mono';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+  }
+  @font-face {
+    font-family: 'IBM Plex Mono';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+  }
+
+  /* ============================================================
+     JETONS DU DESIGN SYSTEM IAGORA (Charte Datum Academy)
+     Repris fidèlement de frontend/src/styles/_tokens.scss & _roles.scss
+     ============================================================ */
+  :root {
+    --ground:        #f4f7f8;
+    --ground-2:      #eaf1f4;
+    --surface:       #ffffff;
+    --surface-2:     #e9f0f3;
+
+    --ink:           #212529;
+    --ink-2:         #44525a;
+    --muted:         #5d6d76;
+    --placeholder:   #64757e;
+
+    --border:        #dee2e6;
+    --border-2:      #b3c6cd;
+
+    --accent:        #167fa4;
+    --accent-hover:  #126683;
+    --accent-deep:   #0a4d64;
+    --accent-deeper: #073c4e;
+    --accent-soft:   #d0e5ed;
+    --accent-line:   #a2cbda;
+    --accent-ink:    #ffffff;
+
+    --lavender:      #d3c5fe;
+    --lavender-deep: #5b4b8a;
+
+    --ok:            #157347;
+    --ok-soft:       #e3f1ea;
+    --wait:          #8a6d1f;
+    --wait-soft:     #f6efdb;
+    --err:           #c42532;
+    --err-soft:      #fae3e5;
+
+    /* Rôles sémantiques */
+    --role-primary:      var(--accent);
+    --role-primary-soft: var(--accent-soft);
+    --role-primary-line: var(--accent-line);
+    --role-primary-deep: var(--accent-hover);
+
+    --role-success:      var(--ok);
+    --role-success-soft: var(--ok-soft);
+    --role-success-line: #b9ddc9;
+    --role-success-deep: var(--ok);
+
+    --role-warning:      var(--wait);
+    --role-warning-soft: var(--wait-soft);
+    --role-warning-line: #e4d4a4;
+    --role-warning-deep: #7c621b;
+
+    --role-danger:       var(--err);
+    --role-danger-soft:  var(--err-soft);
+    --role-danger-line:  #f0b9bf;
+    --role-danger-deep:  var(--err);
+
+    --role-info:         var(--lavender-deep);
+    --role-info-soft:    #ece8fa;
+    --role-info-line:    #cfc3ef;
+    --role-info-deep:    var(--lavender-deep);
+
+    /* Couleurs de série vérifiées accessibilité (protanopie / deutéranopie) */
+    --series-linkedin:  #3874ff;
+    --series-facebook:  #a855f7;
+    --series-instagram: #d6336c;
+    --series-tiktok:    #1c7c3c;
+    --series-youtube:   #e5780b;
+
+    /* Typographie — échelle modulaire 1.25 */
+    --f-display: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --f-body:    'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --f-code:    'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+    --t-2xs: 0.64rem;     /* 10.24px */
+    --t-xs:  0.8rem;      /* 12.8px  */
+    --t-sm:  0.875rem;    /* 14px    */
+    --t-md:  1rem;        /* 16px    */
+    --t-lg:  1.25rem;     /* 20px    */
+    --t-xl:  1.5625rem;   /* 25px    */
+    --t-2xl: 1.953125rem; /* 31.25px */
+
+    --w-regular: 400;
+    --w-semi:    600;
+    --w-bold:    700;
+    --w-extra:   800;
+
+    --sidebar-w:      260px;
+    --sidebar-w-rail: 68px;
+    --topbar-h:       58px;
+    --radius-sm:      4px;
+    --radius:         8px;
+    --radius-lg:      12px;
+    --shadow-pop:     0 12px 32px rgba(7, 60, 78, .18);
+    --overlay:        rgba(7, 60, 78, .42);
+  }
+
+  /* ============================================================
+     RESET & SOCLE
+     ============================================================ */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--ground); color: var(--ink);
+    font-family: var(--f-body); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4, p { margin: 0; }
+  button, input, select { font-family: inherit; }
+  a { color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+  .code { font-family: var(--f-code); font-size: var(--t-xs); }
+
+  .ico {
+    width: 18px; height: 18px; display: block; flex: none;
+    fill: none; stroke: currentColor; stroke-width: 1.75;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .ico-sm { width: 15px; height: 15px; }
+  .ico-lg { width: 22px; height: 22px; }
+  .logo-net { width: 18px; height: 18px; display: inline-block; flex: none; vertical-align: middle; }
+
+  /* Rôles */
+  .role-primary { --hue: var(--role-primary); --tint: var(--role-primary-soft); --line: var(--role-primary-line); --deep: var(--role-primary-deep); }
+  .role-success { --hue: var(--role-success); --tint: var(--role-success-soft); --line: var(--role-success-line); --deep: var(--role-success-deep); }
+  .role-warning { --hue: var(--role-warning); --tint: var(--role-warning-soft); --line: var(--role-warning-line); --deep: var(--role-warning-deep); }
+  .role-danger  { --hue: var(--role-danger);  --tint: var(--role-danger-soft);  --line: var(--role-danger-line);  --deep: var(--role-danger-deep); }
+  .role-info    { --hue: var(--role-info);    --tint: var(--role-info-soft);    --line: var(--role-info-line);    --deep: var(--role-info-deep); }
+  .role-neutral { --hue: var(--muted);        --tint: var(--ground-2);          --line: var(--border);            --deep: var(--ink-2); }
+
+  /* ============================================================
+     COQUILLE APPLICATIVE (SIDEBAR + MAIN)
+     ============================================================ */
+  .shell {
+    display: flex; height: 100vh; width: 100%; overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: var(--sidebar-w); flex: none;
+    background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    transition: width .2s ease; overflow: hidden; z-index: 20;
+  }
+  .shell.is-rail .sidebar { width: var(--sidebar-w-rail); }
+
+  .sb-head {
+    height: var(--topbar-h); padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex: none;
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: 10px;
+    text-decoration: none; min-width: 0;
+  }
+  .brand-plate {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; padding: 6px 5px; flex: none;
+  }
+  .brand-plate svg { width: 100%; height: 100%; display: block; }
+  .brand-name {
+    font-size: var(--t-lg); font-weight: var(--w-extra);
+    letter-spacing: .01em; color: var(--ink); white-space: nowrap;
+  }
+  .brand-sub {
+    display: block; font-size: var(--t-2xs); font-weight: var(--w-bold);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  }
+  .shell.is-rail .brand-text { display: none; }
+
+  .sb-nav {
+    flex: 1; overflow-y: auto; padding: 12px 10px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .sb-section {
+    margin-top: 10px; padding: 4px 10px;
+    font-size: var(--t-2xs); font-weight: var(--w-bold);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    white-space: nowrap;
+  }
+  .sb-section:first-child { margin-top: 0; }
+  .shell.is-rail .sb-section { display: none; }
+
+  .sb-link {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius);
+    color: var(--ink-2); text-decoration: none;
+    font-size: var(--t-xs); font-weight: var(--w-semi);
+    cursor: pointer; border: 0; background: transparent; width: 100%; text-align: left;
+    transition: background .12s ease, color .12s ease;
+    white-space: nowrap;
+  }
+  .sb-link:hover { background: var(--surface-2); color: var(--ink); }
+  .sb-link.is-active {
+    background: var(--accent-soft); color: var(--accent-deeper);
+    font-weight: var(--w-bold);
+  }
+  .sb-link.is-active .ico { color: var(--accent); }
+  .sb-link .sb-lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .sb-link .sb-cnt {
+    font-size: var(--t-2xs); font-weight: var(--w-bold);
+    padding: 1px 6px; border-radius: 10px;
+    background: var(--ground-2); color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .sb-link .sb-cnt.is-alert { background: var(--err-soft); color: var(--err); }
+  .sb-link .sb-cnt.is-warn  { background: var(--wait-soft); color: var(--wait); }
+  .shell.is-rail .sb-link { justify-content: center; padding: 10px; }
+  .shell.is-rail .sb-lbl, .shell.is-rail .sb-cnt { display: none; }
+
+  .sb-foot {
+    padding: 12px 14px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px; flex: none;
+  }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--accent-deep); color: var(--accent-ink);
+    display: grid; place-items: center;
+    font-size: var(--t-xs); font-weight: var(--w-bold); flex: none;
+  }
+  .sb-user { min-width: 0; flex: 1; }
+  .sb-user-name { font-size: var(--t-xs); font-weight: var(--w-bold); color: var(--ink); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sb-user-mail { font-size: var(--t-2xs); color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shell.is-rail .sb-user { display: none; }
+
+  /* Main area */
+  .main {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+
+  /* Topbar */
+  .topbar {
+    height: var(--topbar-h); flex: none;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 0 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    overflow-x: auto;
+  }
+  .tb-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .trail {
+    display: flex; align-items: center; gap: 6px;
+    font-size: var(--t-xs); color: var(--muted); white-space: nowrap;
+  }
+  .trail strong { color: var(--ink); font-weight: var(--w-bold); }
+  .tb-right { display: flex; align-items: center; gap: 10px; flex: none; }
+
+  /* Page scrollable */
+  .page {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 20px 24px 36px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+
+  /* ============================================================
+     COMPOSANTS PARTAGÉS (Fidèles au design system)
+     ============================================================ */
+  .btn {
+    height: 34px; padding: 0 12px; border-radius: var(--radius);
+    border: 1px solid var(--border-2); background: var(--surface); color: var(--ink-2);
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: var(--t-xs); font-weight: var(--w-semi);
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+    transition: border-color .12s ease, background .12s ease, color .12s ease;
+  }
+  .btn:hover { border-color: var(--muted); color: var(--ink); background: var(--surface-2); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink); }
+  .btn-ghost { border-color: transparent; background: transparent; }
+  .btn-ghost:hover { background: var(--surface-2); border-color: transparent; }
+  .btn-icon { width: 32px; height: 32px; padding: 0; justify-content: center; }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: var(--t-2xs); }
+
+  .segmented {
+    display: inline-flex; border: 1px solid var(--border-2); border-radius: var(--radius);
+    overflow: hidden; background: var(--surface);
+  }
+  .segmented button {
+    height: 32px; padding: 0 12px; border: 0; background: transparent; color: var(--muted);
+    font-size: var(--t-xs); font-weight: var(--w-semi);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    transition: background .12s ease, color .12s ease;
+  }
+  .segmented button + button { border-left: 1px solid var(--border); }
+  .segmented button:hover:not(.is-on) { background: var(--surface-2); color: var(--ink); }
+  .segmented button.is-on { background: var(--accent-deep); color: var(--accent-ink); font-weight: var(--w-bold); }
+
+  /* Variant Switcher proéminent */
+  .variant-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 12px 16px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  }
+  .variant-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .vtab {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--ground);
+    cursor: pointer; text-align: left;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .vtab:hover { border-color: var(--accent-line); background: var(--surface); }
+  .vtab.is-active {
+    border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .vtab-key {
+    width: 24px; height: 24px; border-radius: 6px;
+    background: var(--surface); border: 1px solid var(--border-2);
+    color: var(--ink); font-size: var(--t-xs); font-weight: var(--w-extra);
+    display: grid; place-items: center; flex: none;
+  }
+  .vtab.is-active .vtab-key { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .vtab-title { display: block; font-size: var(--t-xs); font-weight: var(--w-bold); color: var(--ink); line-height: 1.2; }
+  .vtab-desc { display: block; font-size: var(--t-2xs); color: var(--muted); line-height: 1.25; margin-top: 1px; }
+
+  .filters-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chip {
+    height: 30px; padding: 0 11px; border-radius: 15px;
+    border: 1px solid var(--border-2); background: var(--surface); color: var(--ink-2);
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: var(--t-xs); font-weight: var(--w-semi);
+    cursor: pointer; white-space: nowrap;
+    transition: all .12s ease;
+  }
+  .chip:hover { border-color: var(--muted); color: var(--ink); }
+  .chip.is-on {
+    border-color: var(--accent-deep); background: var(--accent-deep);
+    color: var(--accent-ink); font-weight: var(--w-bold);
+  }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  /* En-tête de page */
+  .page-head {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
+  }
+  .page-head h1 {
+    font-size: var(--t-2xl); font-weight: var(--w-extra);
+    line-height: 1.15; letter-spacing: -.015em; color: var(--ink);
+  }
+  .page-head .sub {
+    color: var(--muted); font-size: var(--t-xs); margin-top: 3px;
+  }
+
+  /* Badges d'état (recette Phoenix/IAGORA) */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: var(--radius-sm);
+    font-size: var(--t-2xs); font-weight: var(--w-bold);
+    letter-spacing: .05em; text-transform: uppercase; line-height: 1.35;
+    background: var(--tint, var(--ground-2));
+    border: 1px solid var(--line, var(--border));
+    color: var(--deep, var(--ink-2));
+    white-space: nowrap;
+  }
+
+  .label-caps {
+    font-size: var(--t-2xs); font-weight: var(--w-bold);
+    letter-spacing: .07em; text-transform: uppercase; color: var(--muted);
+  }
+
+  /* Vitrine KPI (.stat-figures) */
+  .stat-figures {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
+  }
+  .stat-figure {
+    background: var(--surface); padding: 18px 16px 18px;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  .stat-figure__icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: var(--tint); border: 1px solid var(--line); color: var(--hue);
+    display: grid; place-items: center;
+  }
+  .stat-figure__value {
+    margin-top: 10px; font-size: var(--t-2xl); font-weight: var(--w-extra);
+    line-height: 1; letter-spacing: -.02em; color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-figure__label {
+    margin-top: 6px; font-size: var(--t-xs); font-weight: var(--w-bold); color: var(--ink-2);
+  }
+  .stat-figure__note {
+    margin-top: 3px; font-size: var(--t-2xs); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .delta-up { color: var(--ok); font-weight: var(--w-bold); }
+  .delta-down { color: var(--err); font-weight: var(--w-bold); }
+  .delta-flat { color: var(--muted); font-weight: var(--w-semi); }
+
+  /* Panneaux & Grilles */
+  .grid-12 {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px; align-items: stretch;
+  }
+  .col-12 { grid-column: span 12; }
+  .col-8  { grid-column: span 8; }
+  .col-7  { grid-column: span 7; }
+  .col-6  { grid-column: span 6; }
+  .col-5  { grid-column: span 5; }
+  .col-4  { grid-column: span 4; }
+  .col-3  { grid-column: span 3; }
+
+  @media (max-width: 1220px) {
+    .col-8, .col-7, .col-6, .col-5, .col-4 { grid-column: span 12; }
+    .col-3 { grid-column: span 6; }
+  }
+  @media (max-width: 760px) {
+    .col-3 { grid-column: span 12; }
+    .sidebar { display: none; }
+    .page { padding: 14px; }
+  }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .panel-head {
+    padding: 13px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .panel-head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .panel-head h2 {
+    font-size: var(--t-md); font-weight: var(--w-bold); color: var(--ink); line-height: 1.25;
+  }
+  .panel-sub {
+    font-size: var(--t-2xs); color: var(--muted); display: block; margin-top: 1px;
+  }
+  .panel-pad {
+    padding: 16px; display: flex; flex-direction: column; gap: 12px; flex: 1;
+  }
+
+  .icon-chip {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--tint); border: 1px solid var(--line); color: var(--hue);
+    display: grid; place-items: center; flex: none;
+  }
+
+  /* Conteneurs ECharts */
+  .echart-box { width: 100%; height: 270px; position: relative; }
+  .echart-box.h-sm { height: 210px; }
+  .echart-box.h-md { height: 260px; }
+  .echart-box.h-lg { height: 310px; }
+  .echart-box.h-xl { height: 340px; }
+  .echart-spark { width: 100%; height: 48px; }
+
+  .chart-footnote {
+    font-size: var(--t-2xs); color: var(--muted);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    border-top: 1px solid var(--border); padding-top: 10px; margin-top: auto;
+  }
+
+  /* Bandeau À traiter (Variante B & A) */
+  .todo-box {
+    background: var(--accent-soft); border: 1px solid var(--accent-line);
+    border-radius: var(--radius-lg); padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .todo-head { display: flex; align-items: center; gap: 9px; justify-content: space-between; flex-wrap: wrap; }
+  .todo-count {
+    font-size: var(--t-2xs); font-weight: var(--w-bold);
+    background: var(--accent-deep); color: var(--accent-ink);
+    padding: 2px 8px; border-radius: 10px; font-variant-numeric: tabular-nums;
+  }
+  .todo-list { display: flex; flex-wrap: wrap; gap: 9px; }
+  .todo-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px;
+    font-size: var(--t-xs); color: var(--ink-2); cursor: pointer;
+    transition: border-color .12s ease, transform .12s ease;
+  }
+  .todo-pill:hover { border-color: var(--accent); color: var(--ink); transform: translateY(-1px); }
+  .todo-pill .n { font-size: var(--t-md); font-weight: var(--w-extra); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .todo-pill.is-urgent .n { color: var(--err); }
+  .todo-pill.is-warn .n { color: var(--wait); }
+
+  /* Scorecard 8 modules (Variante A) */
+  .mod-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+  }
+  @media (max-width: 1260px) { .mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px)  { .mod-grid { grid-template-columns: 1fr; } }
+
+  .mod-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .mod-card:hover { border-color: var(--accent); box-shadow: 0 4px 16px rgba(22, 127, 164, .09); }
+  .mod-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mod-card-name { font-size: var(--t-xs); font-weight: var(--w-bold); color: var(--ink); display: flex; align-items: center; gap: 7px; }
+  .mod-card-kpi { font-size: var(--t-xl); font-weight: var(--w-extra); color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .mod-card-meta { font-size: var(--t-2xs); color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+
+  /* Tableaux */
+  .tbl-wrap { overflow-x: auto; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: var(--t-xs); }
+  .tbl th {
+    text-align: left; padding: 9px 12px;
+    font-size: var(--t-2xs); font-weight: var(--w-bold);
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .tbl tbody tr:last-child td { border-bottom: 0; }
+  .tbl tbody tr:hover { background: var(--ground); }
+  .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl .strong { font-weight: var(--w-bold); color: var(--ink); }
+
+  /* Connecteurs & Santé (Variante B) */
+  .conn-list { display: flex; flex-direction: column; gap: 8px; }
+  .conn-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--ground);
+  }
+  .conn-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .conn-name { font-size: var(--t-xs); font-weight: var(--w-bold); color: var(--ink); display: block; }
+  .conn-detail { font-size: var(--t-2xs); color: var(--muted); display: block; }
+
+  /* Échéances calendrier (Variante B) */
+  .agenda-list { display: flex; flex-direction: column; gap: 8px; }
+  .agenda-item {
+    display: flex; align-items: center; gap: 11px;
+    padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .agenda-date {
+    width: 48px; text-align: center; padding: 4px 6px;
+    border-radius: 6px; background: var(--ground-2); flex: none;
+  }
+  .agenda-date b { display: block; font-size: var(--t-sm); font-weight: var(--w-extra); color: var(--ink); line-height: 1.1; }
+  .agenda-date span { display: block; font-size: var(--t-2xs); text-transform: uppercase; color: var(--muted); font-weight: var(--w-bold); }
+  .agenda-body { flex: 1; min-width: 0; }
+  .agenda-title { font-size: var(--t-xs); font-weight: var(--w-bold); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agenda-meta { font-size: var(--t-2xs); color: var(--muted); }
+
+  /* Filtre modules (Variante C) */
+  .mod-filter-bar {
+    display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
+  }
+  .mod-section-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: 6px; border-bottom: 2px solid var(--border);
+    margin-top: 6px;
+  }
+  .mod-section-title h3 {
+    font-size: var(--t-lg); font-weight: var(--w-extra); color: var(--ink);
+    display: flex; align-items: center; gap: 9px;
+  }
+  .mod-kpi-strip {
+    display: flex; flex-wrap: wrap; gap: 10px;
+  }
+  .mini-kpi {
+    background: var(--ground); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 6px 11px; display: inline-flex; align-items: baseline; gap: 7px;
+  }
+  .mini-kpi span { font-size: var(--t-2xs); color: var(--muted); font-weight: var(--w-semi); }
+  .mini-kpi strong { font-size: var(--t-sm); font-weight: var(--w-extra); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  /* Modale Comparateur */
+  .modal-back {
+    position: fixed; inset: 0; z-index: 60;
+    background: var(--overlay); display: none; place-items: center; padding: 24px;
+  }
+  .modal-back.is-open { display: grid; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border-2);
+    border-radius: 14px; box-shadow: var(--shadow-pop);
+    width: 100%; max-width: 900px; max-height: calc(100vh - 48px);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head {
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .modal-head h2 { font-size: var(--t-lg); font-weight: var(--w-bold); }
+  .modal-body { padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .modal-foot {
+    padding: 12px 18px; border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+
+  /* Toast de feedback */
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; z-index: 80;
+    background: var(--accent-deeper); color: var(--accent-ink);
+    padding: 10px 15px; border-radius: var(--radius);
+    font-size: var(--t-xs); font-weight: var(--w-semi);
+    box-shadow: var(--shadow-pop);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.is-show { opacity: 1; transform: translateY(0); }
+
+  /* Pastille prototype */
+  .proto-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 8px 14px; border-radius: var(--radius);
+    background: var(--role-info-soft); border: 1px solid var(--role-info-line); color: var(--role-info-deep);
+    font-size: var(--t-xs);
+  }
+  .proto-banner strong { font-weight: var(--w-bold); }
+
+  /* Alerte si ECharts hors ligne */
+  .offline-alert {
+    display: none; padding: 14px 16px; border-radius: var(--radius);
+    background: var(--err-soft); border: 1px solid var(--role-danger-line); color: var(--err);
+    font-size: var(--t-xs); font-weight: var(--w-semi);
+  }
+  .offline-alert.is-show { display: block; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="shell" id="appShell">
+
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="sidebar" aria-label="Navigation principale">
+    <div class="sb-head">
+      <a class="brand" href="#top" onclick="event.preventDefault(); switchVariant('A');">
+        <span class="brand-plate">
+          <svg viewBox="0 0 118 110" role="img" aria-label="Datum Academy">
+            <g fill="currentColor">
+              <rect width="42" height="10"/><rect x="76" width="42" height="10"/>
+              <rect y="20" width="118" height="10"/><rect y="40" width="118" height="10"/>
+              <rect y="60" width="118" height="10"/>
+              <rect y="80" width="42" height="10"/><rect x="76" y="80" width="42" height="10"/>
+              <rect y="100" width="42" height="10"/><rect x="76" y="100" width="42" height="10"/>
+            </g>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">IAGORA</span>
+          <span class="brand-sub">Datum Academy</span>
+        </span>
+      </a>
+      <button class="btn btn-ghost btn-icon" id="btnToggleRail" title="Replier la barre latérale" aria-label="Replier la barre latérale">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M10 4.5v15"/></svg>
+      </button>
+    </div>
+
+    <nav class="sb-nav" id="sidebarNav">
+      <div class="sb-section">Supervision</div>
+      <button class="sb-link is-active" data-nav="dashboard" onclick="switchVariant('A')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6.5 20V13M11 20V7.5M15.5 20v-4.6M20 20V10.5"/></svg>
+        <span class="sb-lbl">Tableau de bord</span>
+        <span class="sb-cnt">3 vues</span>
+      </button>
+
+      <div class="sb-section">Modules (clic → filtre C)</div>
+      <button class="sb-link" data-nav="publications" onclick="jumpToModule('publications')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 10v4a1 1 0 0 0 1 1h2l1.2 4.2a1 1 0 0 0 1 .8h.6a1 1 0 0 0 1-1.2L10 15h1l7 3.5a1 1 0 0 0 1.5-.9V6.4A1 1 0 0 0 18 5.5L11 9H5a1 1 0 0 0-1 1Z"/></svg>
+        <span class="sb-lbl">Publications &amp; Validation</span>
+        <span class="sb-cnt is-warn" id="navCntPub">4</span>
+      </button>
+      <button class="sb-link" data-nav="networks" onclick="jumpToModule('networks')">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M15.2 7.3 8.8 10.7M8.8 13.3l6.4 3.4"/></svg>
+        <span class="sb-lbl">Réseaux &amp; Audience</span>
+        <span class="sb-cnt">5</span>
+      </button>
+      <button class="sb-link" data-nav="webinars" onclick="jumpToModule('webinars')">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="2.8" y="6" width="12.6" height="12" rx="2.4"/><path d="M15.4 11 21.2 8v8l-5.8-3v-2Z"/></svg>
+        <span class="sb-lbl">Webinaires &amp; Zoom</span>
+        <span class="sb-cnt">3</span>
+      </button>
+      <button class="sb-link" data-nav="newsletter" onclick="jumpToModule('newsletter')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.2l6.8 2.8 2.8 6.8 7.4-16.3Z"/><path d="M10.3 13 20.5 3.5"/></svg>
+        <span class="sb-lbl">Newsletters (IONOS)</span>
+        <span class="sb-cnt">12</span>
+      </button>
+      <button class="sb-link" data-nav="messages" onclick="jumpToModule('messages')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M20.5 12.4c0 4-3.8 7.2-8.5 7.2a10 10 0 0 1-2.6-.34L4.5 21l1.3-3.6A6.9 6.9 0 0 1 3.5 12.4c0-4 3.8-7.2 8.5-7.2s8.5 3.2 8.5 7.2Z"/></svg>
+        <span class="sb-lbl">Messagerie unifiée</span>
+        <span class="sb-cnt is-alert" id="navCntMsg">7</span>
+      </button>
+      <button class="sb-link" data-nav="ai" onclick="jumpToModule('ai')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9 12 3.5Z"/><path d="M18 16.5l.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7.7-2.1Z"/></svg>
+        <span class="sb-lbl">IA &amp; Modèles</span>
+        <span class="sb-cnt">5</span>
+      </button>
+      <button class="sb-link" data-nav="media" onclick="jumpToModule('media')">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.2"/><circle cx="8.8" cy="10" r="1.6"/><path d="M4 16.5 9.5 12l4 3.4 3-2.4 4 3.5"/></svg>
+        <span class="sb-lbl">Médiathèque &amp; Réf.</span>
+        <span class="sb-cnt">248</span>
+      </button>
+      <button class="sb-link" data-nav="team" onclick="jumpToModule('team')">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="9.4" cy="8.4" r="3.4"/><path d="M3.5 19.5c0-3.1 2.6-5.2 5.9-5.2s5.9 2.1 5.9 5.2"/><path d="M16.6 5.4a3.2 3.2 0 0 1 0 6.1M17.6 14.6c2.1.5 3.4 2 3.4 4.2"/></svg>
+        <span class="sb-lbl">Équipe &amp; Activité</span>
+        <span class="sb-cnt">6</span>
+      </button>
+
+      <div class="sb-section">Arbitrage Livrable 5</div>
+      <button class="sb-link" onclick="openCompareModal()">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="9.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="15.5" y="4.5" width="5" height="15" rx="1.6"/></svg>
+        <span class="sb-lbl">Comparer A / B / C</span>
+      </button>
+    </nav>
+
+    <div class="sb-foot">
+      <div class="avatar">BR</div>
+      <div class="sb-user">
+        <span class="sb-user-name">Balita R.</span>
+        <span class="sb-user-mail">balita@datum-academy.fr</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== CONTENU PRINCIPAL ==================== -->
+  <div class="main">
+
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="tb-left">
+        <div class="trail">
+          <span>IAGORA</span>
+          <span>/</span>
+          <span>Tableau de bord</span>
+          <span>/</span>
+          <strong id="trailVariant">Variante A · Direction</strong>
+        </div>
+      </div>
+
+      <div class="tb-right">
+        <div class="segmented" role="group" aria-label="Période d'observation" id="periodSelector">
+          <button type="button" data-period="7d">7 j</button>
+          <button type="button" data-period="30d" class="is-on">30 j</button>
+          <button type="button" data-period="90d">90 j</button>
+          <button type="button" data-period="12m">12 mois</button>
+        </div>
+
+        <button class="btn" type="button" onclick="openCompareModal()">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="9.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="15.5" y="4.5" width="5" height="15" rx="1.6"/></svg>
+          Comparer A / B / C
+        </button>
+        <button class="btn btn-primary" type="button" onclick="exportSnapshot()">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 4v10.5M7.8 10.6 12 14.8l4.2-4.2"/><path d="M4.5 18.5h15"/></svg>
+          Exporter JSON
+        </button>
+      </div>
+    </header>
+
+    <!-- Corps de la page -->
+    <main class="page" id="pageScroll">
+
+      <div class="offline-alert" id="offlineAlert">
+        Impossible de charger la bibliothèque Apache ECharts depuis le CDN (mode hors-ligne détecté). Connectez Internet pour afficher les graphiques interactifs.
+      </div>
+
+      <!-- Bandeau contexte prototype -->
+      <div class="proto-banner">
+        <div>
+          <strong>Prototype interactif — Livrable 5 (OB-07)</strong> · Toutes les métriques reflètent les 8 modules IAGORA sur des données de démonstration cohérentes. Changez de <strong>variante</strong>, de <strong>période</strong> ou de <strong>réseau</strong> pour comparer les vues en direct.
+        </div>
+        <span class="badge role-info">Apache ECharts 5.6 · Charte Datum</span>
+      </div>
+
+      <!-- Sélecteur de variantes + filtre réseaux -->
+      <section class="variant-bar" aria-label="Choix de la variante et des filtres">
+        <div class="variant-tabs" role="tablist">
+          <button class="vtab is-active" data-variant="A" role="tab" aria-selected="true" onclick="switchVariant('A')">
+            <span class="vtab-key">A</span>
+            <span>
+              <span class="vtab-title">Direction &amp; Synthèse</span>
+              <span class="vtab-desc">KPIs vitrine, radar, entonnoir &amp; tendances</span>
+            </span>
+          </button>
+          <button class="vtab" data-variant="B" role="tab" aria-selected="false" onclick="switchVariant('B')">
+            <span class="vtab-key">B</span>
+            <span>
+              <span class="vtab-title">Opérationnel &amp; Quotidien</span>
+              <span class="vtab-desc">À traiter, jauges SLA, validation &amp; créneaux</span>
+            </span>
+          </button>
+          <button class="vtab" data-variant="C" role="tab" aria-selected="false" onclick="switchVariant('C')">
+            <span class="vtab-key">C</span>
+            <span>
+              <span class="vtab-title">Analytique · 8 Modules</span>
+              <span class="vtab-desc">14 graphiques ECharts filtrables par module</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="filters-row" id="networkFilterBar" aria-label="Filtre par réseau social">
+          <button class="chip is-on" data-net="all">Tous les réseaux</button>
+          <button class="chip" data-net="linkedin"><span class="dot" style="background:var(--series-linkedin)"></span>LinkedIn</button>
+          <button class="chip" data-net="facebook"><span class="dot" style="background:var(--series-facebook)"></span>Facebook</button>
+          <button class="chip" data-net="instagram"><span class="dot" style="background:var(--series-instagram)"></span>Instagram</button>
+          <button class="chip" data-net="tiktok"><span class="dot" style="background:var(--series-tiktok)"></span>TikTok</button>
+          <button class="chip" data-net="youtube"><span class="dot" style="background:var(--series-youtube)"></span>YouTube</button>
+        </div>
+      </section>
+
+      <!-- En-tête dynamique -->
+      <div class="page-head">
+        <div>
+          <h1 id="viewTitle">Tableau de bord — Direction &amp; Synthèse</h1>
+          <p class="sub" id="viewSub">Vue consolidée des 8 modules IAGORA sur les 30 derniers jours — tous réseaux confondus.</p>
+        </div>
+        <div class="filters-row">
+          <span class="badge role-success" id="syncBadge">Dernière collecte · il y a 6 min</span>
+          <span class="badge role-neutral" id="scopeBadge">Périmètre : 30 jours · 5 réseaux</span>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           VARIANTE A — DIRECTION & SYNTHÈSE EXÉCUTIVE
+           ============================================================ -->
+      <div id="viewA" class="variant-view" style="display:flex;flex-direction:column;gap:18px;">
+
+        <!-- 1. Vitrine KPI consolidée (.stat-figures) -->
+        <section class="stat-figures" id="kpiStripA" aria-label="Indicateurs clés consolidés"></section>
+
+        <!-- 2. Scorecard des 8 modules avec sparklines ECharts -->
+        <section aria-label="Santé des 8 modules">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <span class="label-caps">Vue panoramique des 8 modules — cliquez sur un module pour l'analyser en détail</span>
+            <span class="label-caps" style="color:var(--accent)">8/8 modules actifs</span>
+          </div>
+          <div class="mod-grid" id="moduleScorecardA"></div>
+        </section>
+
+        <!-- 3. Grille principale ECharts -->
+        <div class="grid-12">
+          <!-- Courbe multi-séries Abonnés -->
+          <section class="panel col-8">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-primary">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M15.2 7.3 8.8 10.7M8.8 13.3l6.4 3.4"/></svg>
+                </span>
+                <div>
+                  <h2>Évolution des abonnés par réseau</h2>
+                  <span class="panel-sub">Relevés consolidés des comptes actifs · Module Réseaux sociaux</span>
+                </div>
+              </div>
+              <div class="segmented" id="followerModeToggle">
+                <button type="button" class="is-on" data-mode="lines">Par réseau</button>
+                <button type="button" data-mode="stacked">Cumul empilé</button>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-lg" id="chartA_followers"></div>
+              <div class="chart-footnote">
+                <span id="chartA_followersNote">Échelle adaptée à l'amplitude relevée (ne part pas de zéro en mode par réseau).</span>
+                <span class="num" id="chartA_followersGain"></span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Radar multi-modules -->
+          <section class="panel col-4">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-info">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9 12 3.5Z"/></svg>
+                </span>
+                <div>
+                  <h2>Indice multi-modules</h2>
+                  <span class="panel-sub">Période actuelle vs précédente (base 100)</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-lg" id="chartA_radar"></div>
+              <div class="chart-footnote">
+                <span>Score global consolidé : <strong id="radarGlobalScore">84 / 100</strong></span>
+                <span class="delta-up">+6,4 pts</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Activité cross-modules + Courbe interactions -->
+          <section class="panel col-7">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-success">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6.5 20V13M11 20V7.5M15.5 20v-4.6M20 20V10.5"/></svg>
+                </span>
+                <div>
+                  <h2>Volume d'actions cross-modules &amp; engagement</h2>
+                  <span class="panel-sub">Publications, envois newsletters, webinaires, réponses &amp; courbe d'interactions</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-lg" id="chartA_crossActivity"></div>
+              <div class="chart-footnote">
+                <span>Double axe : volume d'opérations (barres empilées) vs interactions sociales totales (courbe).</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Entonnoir Webinaires -> Prospects -->
+          <section class="panel col-5">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-warning">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2.8" y="6" width="12.6" height="12" rx="2.4"/><path d="M15.4 11 21.2 8v8l-5.8-3v-2Z"/></svg>
+                </span>
+                <div>
+                  <h2>Entonnoir Webinaires → Prospects</h2>
+                  <span class="panel-sub">De l'annonce sociale à la transmission Commercial 2.0</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-lg" id="chartA_funnel"></div>
+              <div class="chart-footnote">
+                <span>Passerelle API vers le lot Commercial 2.0 (inscrits avec consentement RGPD).</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Top Publications -->
+          <section class="panel col-12">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-primary">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 10v4a1 1 0 0 0 1 1h2l1.2 4.2a1 1 0 0 0 1 .8h.6a1 1 0 0 0 1-1.2L10 15h1l7 3.5a1 1 0 0 0 1.5-.9V6.4A1 1 0 0 0 18 5.5L11 9H5a1 1 0 0 0-1 1Z"/></svg>
+                </span>
+                <div>
+                  <h2>Publications les plus performantes</h2>
+                  <span class="panel-sub">Classement multi-réseaux avec distinction publication vs envois</span>
+                </div>
+              </div>
+              <div class="segmented" id="topPubSort">
+                <button type="button" class="is-on" data-sort="views">Vues</button>
+                <button type="button" data-sort="reactions">Réactions</button>
+                <button type="button" data-sort="comments">Commentaires</button>
+                <button type="button" data-sort="shares">Partages</button>
+              </div>
+            </div>
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Publication</th>
+                    <th>Format</th>
+                    <th>Réseaux</th>
+                    <th>Statut</th>
+                    <th class="num">Vues</th>
+                    <th class="num">Réactions</th>
+                    <th class="num">Comm.</th>
+                    <th class="num">Partages</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="topPubTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           VARIANTE B — OPÉRATIONNEL & PILOTAGE QUOTIDIEN
+           ============================================================ -->
+      <div id="viewB" class="variant-view hidden" style="display:flex;flex-direction:column;gap:18px;">
+
+        <!-- 1. File À traiter prioritaire -->
+        <section class="todo-box" aria-label="Actions humaines requises">
+          <div class="todo-head">
+            <div style="display:flex;align-items:center;gap:9px;">
+              <span class="label-caps" style="color:var(--accent-deeper)">À traiter maintenant · Supervision humaine (OB-04)</span>
+              <span class="todo-count" id="todoTotalB">16</span>
+            </div>
+            <span style="font-size:var(--t-2xs);color:var(--accent-deep);font-weight:var(--w-semi);">Aucune publication ni réponse ne part sans validation humaine</span>
+          </div>
+          <div class="todo-list" id="todoListB"></div>
+        </section>
+
+        <!-- 2. 3 Jauges SLA opérationnelles + Pipeline validation -->
+        <div class="grid-12">
+          <section class="panel col-5">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-success">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 6.5"/></svg>
+                </span>
+                <div>
+                  <h2>Seuils &amp; SLA opérationnels</h2>
+                  <span class="panel-sub">Validation &lt; 24h · Fenêtre Meta 24h · Délivrabilité IONOS</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-md" id="chartB_gauges"></div>
+              <div class="chart-footnote">
+                <span>Seuil vert ≥ 90 % · Alerte orange 75–89 % · Critique &lt; 75 %.</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel col-7">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-primary">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="9.5" y="4.5" width="5" height="15" rx="1.6"/><rect x="15.5" y="4.5" width="5" height="15" rx="1.6"/></svg>
+                </span>
+                <div>
+                  <h2>Pipeline du cycle de validation</h2>
+                  <span class="panel-sub">Répartition des publications par étape et par réseau (Brouillons → Échecs)</span>
+                </div>
+              </div>
+              <span class="badge role-warning" id="badgePendingReview">4 à valider</span>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-md" id="chartB_pipeline"></div>
+              <div class="chart-footnote">
+                <span>Les échecs ne sont jamais silencieux : chaque cible en échec apparaît avec action de reprise.</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Messagerie quotidienne + Donut canaux -->
+          <section class="panel col-8">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-danger">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20.5 12.4c0 4-3.8 7.2-8.5 7.2a10 10 0 0 1-2.6-.34L4.5 21l1.3-3.6A6.9 6.9 0 0 1 3.5 12.4c0-4 3.8-7.2 8.5-7.2s8.5 3.2 8.5 7.2Z"/></svg>
+                </span>
+                <div>
+                  <h2>Messagerie unifiée : flux &amp; temps de 1re réponse</h2>
+                  <span class="panel-sub">Reçus vs Répondus + délai moyen en minutes (Messenger &amp; Instagram)</span>
+                </div>
+              </div>
+              <span class="badge role-danger" id="badgeExpiredMsg">2 hors délai 24h</span>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-md" id="chartB_inbox"></div>
+              <div class="chart-footnote">
+                <span>Fenêtre Meta : 24 h standard (7 j si publicité) · LinkedIn hors messagerie automatisée.</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel col-4">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-info">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 13.5 6.5 5.5h11L20 13.5"/><path d="M4 13.5v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4h-5l-1 2h-4l-1-2H4Z"/></svg>
+                </span>
+                <div>
+                  <h2>Répartition par canal</h2>
+                  <span class="panel-sub">DM, Commentaires &amp; Mentions</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-md" id="chartB_channels"></div>
+              <div class="chart-footnote">
+                <span>Brouillons IA proposés sur 86 % des conversations entrantes.</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Heatmap Calendrier & Créneaux -->
+          <section class="panel col-7">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-primary">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg>
+                </span>
+                <div>
+                  <h2>Densité éditoriale &amp; créneaux performants</h2>
+                  <span class="panel-sub">Score d'engagement moyen par jour et tranche horaire · Module Calendrier</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-lg" id="chartB_heatmap"></div>
+              <div class="chart-footnote">
+                <span>Pic d'audience Datum Academy : mardi &amp; jeudi entre 09h–11h et 17h–19h.</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Activité équipe -->
+          <section class="panel col-5">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-success">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="9.4" cy="8.4" r="3.4"/><path d="M3.5 19.5c0-3.1 2.6-5.2 5.9-5.2s5.9 2.1 5.9 5.2"/></svg>
+                </span>
+                <div>
+                  <h2>Activité par membre de l'équipe</h2>
+                  <span class="panel-sub">Rédactions, validations, réponses &amp; envois · Module Activité</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-pad">
+              <div class="echart-box h-lg" id="chartB_team"></div>
+              <div class="chart-footnote">
+                <span>Traçabilité complète (OB-06) : auteur, valideur et horodatage conservés.</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Santé connecteurs + Prochaines échéances -->
+          <section class="panel col-6">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-warning">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 7.5h10M18.5 7.5h1.5M4 16.5h3M11.5 16.5h8.5"/><circle cx="16" cy="7.5" r="2.2"/><circle cx="9" cy="16.5" r="2.2"/></svg>
+                </span>
+                <div>
+                  <h2>Santé des connecteurs &amp; comptes</h2>
+                  <span class="panel-sub">Jetons chiffrés Fernet · Réseaux, Zoom, SMTP IONOS &amp; OpenRouter</span>
+                </div>
+              </div>
+              <span class="badge role-warning">1 action requise</span>
+            </div>
+            <div class="panel-pad">
+              <div class="conn-list" id="connectorsListB"></div>
+            </div>
+          </section>
+
+          <section class="panel col-6">
+            <div class="panel-head">
+              <div class="panel-head-left">
+                <span class="icon-chip role-info">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.2 2"/></svg>
+                </span>
+                <div>
+                  <h2>Prochaines échéances programmées</h2>
+                  <span class="panel-sub">Webinaires Zoom, publications approuvées &amp; rappels automatiques</span>
+                </div>
+              </div>
+              <span class="badge role-info">7 prochains jours</span>
+            </div>
+            <div class="panel-pad">
+              <div class="agenda-list" id="agendaListB"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           VARIANTE C — ANALYTIQUE & EXPLORATEUR 8 MODULES
+           ============================================================ -->
+      <div id="viewC" class="variant-view hidden" style="display:flex;flex-direction:column;gap:18px;">
+
+        <!-- Barre de filtre par module -->
+        <section class="panel" style="overflow:visible;">
+          <div class="panel-pad" style="gap:10px;padding:12px 16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <span class="label-caps">Filtrer les graphiques par module IAGORA</span>
+              <span class="label-caps" id="activeChartsCount" style="color:var(--accent)">14 graphiques ECharts actifs</span>
+            </div>
+            <div class="mod-filter-bar" id="moduleFilterC">
+              <button class="chip is-on" data-mod="all">Tous les modules (8)</button>
+              <button class="chip" data-mod="publications">Publications</button>
+              <button class="chip" data-mod="networks">Réseaux sociaux</button>
+              <button class="chip" data-mod="webinars">Webinaires</button>
+              <button class="chip" data-mod="newsletter">Newsletters</button>
+              <button class="chip" data-mod="messages">Messagerie</button>
+              <button class="chip" data-mod="ai">IA &amp; Modèles</button>
+              <button class="chip" data-mod="media">Médiathèque</button>
+              <button class="chip" data-mod="team">Équipe &amp; Activité</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 1 : PUBLICATIONS -->
+        <div class="mod-block" data-mod-block="publications">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-primary"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 10v4a1 1 0 0 0 1 1h2l1.2 4.2a1 1 0 0 0 1 .8h.6a1 1 0 0 0 1-1.2L10 15h1l7 3.5a1 1 0 0 0 1.5-.9V6.4A1 1 0 0 0 18 5.5L11 9H5a1 1 0 0 0-1 1Z"/></svg></span>
+              Module Publications &amp; Validation
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_publications"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-7">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Vues &amp; réactions par format de publication</h2>
+                    <span class="panel-sub">Carrousel, Reel, Image, Vidéo (Facebook), Document, Story, Texte</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_pubFormats"></div>
+              </div>
+            </section>
+            <section class="panel col-5">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Publications vs Envois par réseau</h2>
+                    <span class="panel-sub">Une publication multi-réseaux génère plusieurs envois ciblés</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_pubDeliveries"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 2 : RÉSEAUX SOCIAUX -->
+        <div class="mod-block" data-mod-block="networks">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-info"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M15.2 7.3 8.8 10.7M8.8 13.3l6.4 3.4"/></svg></span>
+              Module Réseaux sociaux &amp; Audience
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_networks"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-7">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Portée (Reach) empilée par plateforme avec zoom</h2>
+                    <span class="panel-sub">Glissez le curseur inférieur pour explorer une fenêtre précise</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-lg" id="chartC_netReach"></div>
+              </div>
+            </section>
+            <section class="panel col-5">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Matrice Engagement vs Portée (Bulles)</h2>
+                    <span class="panel-sub">Taille de bulle = nombre de posts publiés sur la période</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-lg" id="chartC_netScatter"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 3 : WEBINAIRES -->
+        <div class="mod-block" data-mod-block="webinars">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-warning"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2.8" y="6" width="12.6" height="12" rx="2.4"/><path d="M15.4 11 21.2 8v8l-5.8-3v-2Z"/></svg></span>
+              Module Webinaires &amp; Zoom
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_webinars"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-8">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Inscrits, présents Zoom &amp; opt-in par séance</h2>
+                    <span class="panel-sub">Avec courbe du taux de présence effectif (%)</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_webPerf"></div>
+              </div>
+            </section>
+            <section class="panel col-4">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Inscriptions par thématique</h2>
+                    <span class="panel-sub">Catégories de formations Datum Academy</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_webCat"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 4 : NEWSLETTERS -->
+        <div class="mod-block" data-mod-block="newsletter">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-success"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.2l6.8 2.8 2.8 6.8 7.4-16.3Z"/><path d="M10.3 13 20.5 3.5"/></svg></span>
+              Module Newsletters &amp; Envois SMTP IONOS
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_newsletter"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-7">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Messages remis, rejets (bounces) &amp; délivrabilité</h2>
+                    <span class="panel-sub">Envois par lots SMTP IONOS (port 465 SSL/TLS)</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_nlDelivery"></div>
+              </div>
+            </section>
+            <section class="panel col-5">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Volume par catégorie d'e-mail</h2>
+                    <span class="panel-sub">Newsletters, invitations, rappels J-1 &amp; rediffusions</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_nlCats"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 5 : MESSAGERIE UNIFIÉE -->
+        <div class="mod-block" data-mod-block="messages">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-danger"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20.5 12.4c0 4-3.8 7.2-8.5 7.2a10 10 0 0 1-2.6-.34L4.5 21l1.3-3.6A6.9 6.9 0 0 1 3.5 12.4c0-4 3.8-7.2 8.5-7.2s8.5 3.2 8.5 7.2Z"/></svg></span>
+              Module Messagerie unifiée
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_messages"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-7">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Conversations entrantes, réponses &amp; brouillons IA</h2>
+                    <span class="panel-sub">Suivi des réponses validées par l'équipe sur Meta (FB &amp; IG)</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_msgFlow"></div>
+              </div>
+            </section>
+            <section class="panel col-5">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Statut des fenêtres de réponse (24h / 7j)</h2>
+                    <span class="panel-sub">Répondues à temps, en cours (&lt; 4h) &amp; expirées sans réponse</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_msgWindow"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 6 : IA & MODÈLES -->
+        <div class="mod-block" data-mod-block="ai">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-info"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9 12 3.5Z"/></svg></span>
+              Module Génération de contenu &amp; Modèles IA (OpenRouter)
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_ai"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-7">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Exécutions, coût ($) &amp; latence moyenne par modèle</h2>
+                    <span class="panel-sub">Génération texte, retouches, visuels &amp; brouillons de messagerie</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_aiModels"></div>
+              </div>
+            </section>
+            <section class="panel col-5">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Devenir des propositions IA</h2>
+                    <span class="panel-sub">Taux d'adoption humaine des textes &amp; visuels générés</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_aiAdoption"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 7 : MÉDIATHÈQUE -->
+        <div class="mod-block" data-mod-block="media">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-primary"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.2"/><circle cx="8.8" cy="10" r="1.6"/><path d="M4 16.5 9.5 12l4 3.4 3-2.4 4 3.5"/></svg></span>
+              Module Médiathèque &amp; Médias de référence
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_media"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-12">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Répartition du stockage &amp; typologie des médias (Treemap)</h2>
+                    <span class="panel-sub">Compression automatique &gt; 8 Mo · Médias de référence (Actif, Style, Gabarit) avec consentement IA</span>
+                  </div>
+                </div>
+                <span class="badge role-success">100 % consentements IA vérifiés</span>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_mediaTree"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- MODULE 8 : ÉQUIPE & ACTIVITÉ -->
+        <div class="mod-block" data-mod-block="team">
+          <div class="mod-section-title">
+            <h3>
+              <span class="icon-chip role-success"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="9.4" cy="8.4" r="3.4"/><path d="M3.5 19.5c0-3.1 2.6-5.2 5.9-5.2s5.9 2.1 5.9 5.2"/></svg></span>
+              Module Équipe, Droits &amp; Journal d'activité
+            </h3>
+            <div class="mod-kpi-strip" id="stripC_team"></div>
+          </div>
+          <div class="grid-12" style="margin-top:12px;">
+            <section class="panel col-12">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div>
+                    <h2>Journal d'activité transverse par nature d'événement</h2>
+                    <span class="panel-sub">Audit des actions tracées : créations, validations, publications, webinaires &amp; administration</span>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-pad">
+                <div class="echart-box h-md" id="chartC_activityLog"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ==================== MODALE COMPARATEUR A / B / C ==================== -->
+<div class="modal-back" id="compareModal" role="dialog" aria-modal="true" aria-labelledby="compareTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="compareTitle">Arbitrage Livrable 5 — Comparatif des 3 variantes</h2>
+      <button class="btn btn-ghost btn-icon" onclick="closeCompareModal()" aria-label="Fermer">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:var(--t-xs);color:var(--ink-2);">
+        Ce prototype regroupe les <strong>3 orientations d'interface</strong> envisageables pour le tableau de bord unique d'IAGORA (OB-07). Elles partagent le même socle de données et la charte Datum Academy, mais privilégient un angle de pilotage différent.
+      </p>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Critère</th>
+              <th>Variante A · Direction</th>
+              <th>Variante B · Opérationnel</th>
+              <th>Variante C · Analytique (8 modules)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="strong">Public principal</td>
+              <td>Direction &amp; Encadrement (Arame, Nazim)</td>
+              <td>Équipe com &amp; valideurs au quotidien</td>
+              <td>Responsable marketing / analyse détaillée</td>
+            </tr>
+            <tr>
+              <td class="strong">Question résolue</td>
+              <td>« Nos objectifs OB-01 à OB-08 progressent-ils ? »</td>
+              <td>« Que dois-je valider ou corriger aujourd'hui ? »</td>
+              <td>« Quel format, canal ou modèle IA performe le mieux ? »</td>
+            </tr>
+            <tr>
+              <td class="strong">Graphiques ECharts</td>
+              <td>Courbes abonnés, Radar 6 axes, Barres+Courbe cross-modules, Entonnoir Webinaires, Sparklines</td>
+              <td>3 Jauges SLA, Pipeline empilé, Flux messagerie+latence, Donut canaux, Heatmap créneaux, Charge équipe</td>
+              <td>14 graphiques dédiés (Formats, Envois, Reach+Zoom, Scatter Bulles, Webinaires, IONOS, Fenêtres Meta, IA/Coûts, Treemap Médias, Audit)</td>
+            </tr>
+            <tr>
+              <td class="strong">Point fort</td>
+              <td>Lecture en 15 secondes, idéal en comité de pilotage</td>
+              <td>Zéro oubli de validation (OB-04) &amp; zéro panne silencieuse</td>
+              <td>Exhaustivité totale sur les 8 modules sans changer d'écran</td>
+            </tr>
+            <tr>
+              <td class="strong">Compromis</td>
+              <td>Moins d'actions directes sur les tâches urgentes</td>
+              <td>Moins de recul long terme (90j / 12m)</td>
+              <td>Densité plus élevée — requiert les filtres de module</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn" onclick="closeCompareModal(); switchVariant('A');">Ouvrir Variante A</button>
+        <button class="btn" onclick="closeCompareModal(); switchVariant('B');">Ouvrir Variante B</button>
+        <button class="btn btn-primary" onclick="closeCompareModal(); switchVariant('C');">Ouvrir Variante C</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeCompareModal()">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ==================== APACHE ECHARTS 5.6.0 ==================== -->
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"
+        onerror="loadEChartsFallback()"></script>
+<script>
+  function loadEChartsFallback() {
+    var s = document.createElement('script');
+    s.src = 'https://unpkg.com/echarts@5.6.0/dist/echarts.min.js';
+    s.onload = function() { if (window.__bootDashboard) window.__bootDashboard(); };
+    s.onerror = function() {
+      var el = document.getElementById('offlineAlert');
+      if (el) el.classList.add('is-show');
+    };
+    document.head.appendChild(s);
+  }
+</script>
+
+<script>
+(function() {
+  'use strict';
+
+  /* ============================================================
+     1. ÉTAT GLOBAL & CONSTANTES CHARTE DATUM
+     ============================================================ */
+  const STATE = {
+    variant: 'A',        // 'A' | 'B' | 'C'
+    period: '30d',       // '7d' | '30d' | '90d' | '12m'
+    network: 'all',      // 'all' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok' | 'youtube'
+    followerMode: 'lines', // 'lines' | 'stacked'
+    topPubSort: 'views',   // 'views' | 'reactions' | 'comments' | 'shares'
+    moduleFilterC: 'all',  // 'all' | module key
+  };
+
+  const PERIOD_META = {
+    '7d':  { label: '7 jours',  factor: 0.26, points: 7,  unit: 'jour' },
+    '30d': { label: '30 jours', factor: 1.00, points: 15, unit: '2 jours' },
+    '90d': { label: '90 jours', factor: 2.85, points: 12, unit: 'semaine' },
+    '12m': { label: '12 mois',  factor: 10.8, points: 12, unit: 'mois' },
+  };
+
+  const NETWORKS = [
+    { code: 'linkedin',  label: 'LinkedIn',  colorVar: '--series-linkedin',  share: 0.34, followers: 8420, gain30: 318, reach30: 42800, engRate: 5.4, posts30: 14 },
+    { code: 'facebook',  label: 'Facebook',  colorVar: '--series-facebook',  share: 0.22, followers: 5180, gain30: 142, reach30: 29400, engRate: 3.8, posts30: 11 },
+    { code: 'instagram', label: 'Instagram', colorVar: '--series-instagram', share: 0.24, followers: 4890, gain30: 264, reach30: 36200, engRate: 6.2, posts30: 13 },
+    { code: 'tiktok',    label: 'TikTok',    colorVar: '--series-tiktok',    share: 0.12, followers: 2640, gain30: 196, reach30: 24900, engRate: 7.9, posts30: 7 },
+    { code: 'youtube',   label: 'YouTube',   colorVar: '--series-youtube',   share: 0.08, followers: 1850, gain30: 68,  reach30: 14100, engRate: 4.5, posts30: 4 },
+  ];
+
+  const NETWORK_LOGOS_SVG = {
+    facebook:  '<svg class="logo-net" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M14.6 8.2h-1.3c-.5 0-.8.3-.8.9v1.6h2.1l-.3 2.2h-1.8v5.3h-2.2v-5.3H8.8v-2.2h1.5V8.8c0-1.7 1-2.7 2.7-2.7h1.6v2.1Z" fill="currentColor"/></svg>',
+    instagram: '<svg class="logo-net" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="17.1" cy="6.9" r="1.05" fill="currentColor"/></svg>',
+    linkedin:  '<svg class="logo-net" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6.2" y="10" width="2.2" height="7.8" fill="currentColor"/><circle cx="7.3" cy="7.1" r="1.3" fill="currentColor"/><path d="M10.6 17.8V10h2.1v1.1c.5-.8 1.3-1.3 2.4-1.3 1.8 0 2.8 1.1 2.8 3.2v4.8h-2.2v-4.3c0-1.1-.4-1.8-1.3-1.8s-1.5.7-1.5 1.8v4.3h-2.3Z" fill="currentColor"/></svg>',
+    youtube:   '<svg class="logo-net" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.8 8.4 16.6 12l-6.8 3.6V8.4Z" fill="currentColor"/></svg>',
+    tiktok:    '<svg class="logo-net" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13.4 6.1h1.9c.2 1.5 1.1 2.5 2.6 2.7v1.9c-1-.05-1.9-.35-2.6-.9v4c0 2.2-1.6 3.7-3.6 3.7a3.6 3.6 0 0 1 0-7.2c.2 0 .4 0 .6.05v2a1.7 1.7 0 1 0 1.1 1.6V6.1Z" fill="currentColor"/></svg>',
+  };
+
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+
+  function netColor(code) {
+    const n = NETWORKS.find(x => x.code === code);
+    return n ? cssVar(n.colorVar, '#167fa4') : cssVar('--accent', '#167fa4');
+  }
+
+  function fmt(n) {
+    return Math.round(n).toLocaleString('fr-FR');
+  }
+
+  function fmtPct(n) {
+    return n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
+  }
+
+  /* ============================================================
+     2. GESTION DES INSTANCES ECHARTS & THÈME IAGORA
+     ============================================================ */
+  const CHARTS = new Map();
+  let resizeObs = null;
+  let themeReady = false;
+
+  function registerIagoraTheme() {
+    if (themeReady || !window.echarts) return;
+    const ink = cssVar('--ink', '#212529');
+    const muted = cssVar('--muted', '#5d6d76');
+    const border = cssVar('--border', '#dee2e6');
+    const grid = cssVar('--ground-2', '#eaf1f4');
+    const surface = cssVar('--surface', '#ffffff');
+    const accent = cssVar('--accent', '#167fa4');
+    const family = cssVar('--f-body', 'Nunito Sans, system-ui, sans-serif');
+
+    const axis = {
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: muted, fontFamily: family, fontSize: 10.5, fontWeight: 600 },
+      splitLine: { lineStyle: { color: grid, width: 1 } },
+    };
+
+    echarts.registerTheme('iagora', {
+      color: NETWORKS.map(n => cssVar(n.colorVar, '#167fa4')),
+      backgroundColor: 'transparent',
+      textStyle: { fontFamily: family, fontSize: 12.5, color: ink },
+      line: {
+        smooth: false, symbol: 'circle', symbolSize: 7,
+        lineStyle: { width: 2.2 },
+        itemStyle: { borderWidth: 2, borderColor: surface },
+      },
+      bar: {
+        barMaxWidth: 24,
+        itemStyle: { borderRadius: [4, 4, 0, 0] },
+      },
+      categoryAxis: { ...axis, splitLine: { show: false } },
+      valueAxis: axis,
+      legend: {
+        textStyle: { color: ink, fontFamily: family, fontSize: 12, fontWeight: 600 },
+        icon: 'roundRect', itemWidth: 10, itemHeight: 10, itemGap: 14,
+      },
+      tooltip: {
+        backgroundColor: ink, borderWidth: 0, padding: [9, 12],
+        textStyle: { color: surface, fontFamily: family, fontSize: 12 },
+        axisPointer: { lineStyle: { color: accent, width: 1, type: 'dashed' } },
+      },
+      grid: { left: 48, right: 18, top: 28, bottom: 28, containLabel: false },
+      emptyCircleStyle: { color: border },
+    });
+    themeReady = true;
+  }
+
+  function mountChart(id, option) {
+    if (!window.echarts) return;
+    const el = document.getElementById(id);
+    if (!el || el.offsetParent === null) return; // ne monte pas un bloc caché
+    let chart = CHARTS.get(id);
+    if (chart && chart.getDom() !== el) {
+      chart.dispose();
+      CHARTS.delete(id);
+      chart = null;
+    }
+    if (!chart) {
+      chart = echarts.init(el, 'iagora', { renderer: 'canvas' });
+      CHARTS.set(id, chart);
+      if (!resizeObs && window.ResizeObserver) {
+        resizeObs = new ResizeObserver(entries => {
+          for (const e of entries) {
+            const c = CHARTS.get(e.target.id);
+            if (c) c.resize();
+          }
+        });
+      }
+      if (resizeObs) resizeObs.observe(el);
+    }
+    chart.setOption(option, true);
+    chart.resize();
+  }
+
+  function disposeHiddenCharts() {
+    for (const [id, chart] of CHARTS.entries()) {
+      const el = document.getElementById(id);
+      if (!el || el.offsetParent === null) {
+        chart.dispose();
+        CHARTS.delete(id);
+      }
+    }
+  }
+
+  /* ============================================================
+     3. GÉNÉRATEUR DE DONNÉES COHÉRENTES (8 MODULES IAGORA)
+     ============================================================ */
+  function getTimeLabels(period) {
+    if (period === '7d')  return ['30/11', '01/12', '02/12', '03/12', '04/12', '05/12', '06/12'];
+    if (period === '30d') return ['08/11','10/11','12/11','14/11','16/11','18/11','20/11','22/11','24/11','26/11','28/11','30/11','02/12','04/12','06/12'];
+    if (period === '90d') return ['S38','S39','S40','S41','S42','S43','S44','S45','S46','S47','S48','S49'];
+    return ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
+  }
+
+  function activeNetworks() {
+    return STATE.network === 'all' ? NETWORKS : NETWORKS.filter(n => n.code === STATE.network);
+  }
+
+  function netMultiplier() {
+    if (STATE.network === 'all') return 1;
+    const found = NETWORKS.find(n => n.code === STATE.network);
+    return found ? found.share : 1;
+  }
+
+  function buildDataset() {
+    const p = PERIOD_META[STATE.period];
+    const f = p.factor;
+    const nm = netMultiplier();
+    const labels = getTimeLabels(STATE.period);
+    const nets = activeNetworks();
+
+    // Séries d'abonnés par réseau
+    const followerSeries = nets.map((n, idx) => {
+      const gain = Math.max(4, Math.round(n.gain30 * f));
+      const start = Math.max(200, n.followers - gain);
+      const values = labels.map((_, i) => {
+        const ratio = labels.length > 1 ? i / (labels.length - 1) : 1;
+        const wave = Math.sin(i * 1.1 + idx) * (gain * 0.045);
+        return Math.round(start + gain * ratio + wave);
+      });
+      values[values.length - 1] = n.followers;
+      return { ...n, values, gain: values[values.length - 1] - values[0] };
+    });
+
+    const totalFollowers = followerSeries.reduce((s, x) => s + x.values[x.values.length - 1], 0);
+    const totalGain = followerSeries.reduce((s, x) => s + x.gain, 0);
+    const totalReach = Math.round(nets.reduce((s, n) => s + n.reach30, 0) * f);
+    const totalViews = Math.round(totalReach * 1.38);
+
+    // Publications & envois
+    const pubPublished = Math.max(3, Math.round(34 * f * nm));
+    const pubDeliveries = Math.max(pubPublished, Math.round(pubPublished * (STATE.network === 'all' ? 2.45 : 1.0)));
+    const pubScheduled = Math.max(2, Math.round(9 * Math.min(f, 1.5) * nm));
+    const pubReview = STATE.network === 'all' ? 4 : Math.max(1, Math.round(4 * nm));
+    const pubDraft = Math.max(1, Math.round(6 * Math.min(f, 1.6) * nm));
+    const pubFailed = STATE.network === 'tiktok' || STATE.network === 'all' ? 1 : 0;
+
+    // Webinaires (indépendants du réseau sauf pour attribution, léger reflet)
+    const webScheduled = 3;
+    const webPast = Math.max(1, Math.round(4 * f));
+    const webRegistrations = Math.round(286 * f);
+    const webAttended = Math.round(webRegistrations * 0.67);
+    const webConsented = Math.round(webRegistrations * 0.78);
+
+    // Newsletters IONOS
+    const nlSends = Math.max(2, Math.round(12 * f));
+    const nlDelivered = Math.round(4180 * f);
+    const nlBounces = Math.max(2, Math.round(nlDelivered * 0.018));
+    const nlRate = (nlDelivered / (nlDelivered + nlBounces)) * 100;
+
+    // Messagerie unifiée
+    const msgReceived = Math.max(8, Math.round(148 * f * (STATE.network === 'linkedin' ? 0.05 : nm)));
+    const msgReplied = Math.round(msgReceived * 0.91);
+    const msgReplyRate = msgReceived > 0 ? (msgReplied / msgReceived) * 100 : 0;
+    const msgAvgMin = STATE.period === '7d' ? 34 : STATE.period === '30d' ? 41 : 46;
+    const msgExpired = STATE.network === 'linkedin' ? 0 : Math.max(1, Math.round(2 * Math.min(f, 2)));
+
+    // IA & Modèles
+    const aiRuns = Math.max(12, Math.round(216 * f));
+    const aiTokensK = Math.round(482 * f);
+    const aiCostUsd = +(14.6 * f).toFixed(2);
+    const aiAdoption = 84.5;
+
+    // Médias
+    const mediaCount = 248;
+    const mediaStorageMb = 642;
+    const mediaRefs = 26;
+
+    return {
+      labels, nets, f, nm,
+      followerSeries, totalFollowers, totalGain, totalReach, totalViews,
+      pubPublished, pubDeliveries, pubScheduled, pubReview, pubDraft, pubFailed,
+      webScheduled, webPast, webRegistrations, webAttended, webConsented,
+      nlSends, nlDelivered, nlBounces, nlRate,
+      msgReceived, msgReplied, msgReplyRate, msgAvgMin, msgExpired,
+      aiRuns, aiTokensK, aiCostUsd, aiAdoption,
+      mediaCount, mediaStorageMb, mediaRefs,
+    };
+  }
+
+  /* ============================================================
+     4. DONNÉES STATIQUES MÉTIER (TOP PUBS, CONNECTEURS, AGENDA)
+     ============================================================ */
+  const TOP_PUBLICATIONS = [
+    { title: 'Architecture Data & IA Générative : 5 erreurs à éviter en production', format: 'Carrousel', networks: ['linkedin', 'instagram', 'facebook'], status: 'published', statusLabel: 'Publiée', views: 18420, reactions: 942, comments: 78, shares: 164, date: '02 déc.' },
+    { title: 'Teaser Webinaire FinOps & Cloud AWS — inscrivez-vous gratuitement', format: 'Reel', networks: ['instagram', 'tiktok', 'facebook'], status: 'published', statusLabel: 'Publiée', views: 15890, reactions: 1120, comments: 64, shares: 129, date: '29 nov.' },
+    { title: 'Retour en images : remise des certifications Data Analyst Promo 14', format: 'Image', networks: ['linkedin', 'facebook', 'instagram'], status: 'published', statusLabel: 'Publiée', views: 12340, reactions: 865, comments: 91, shares: 88, date: '25 nov.' },
+    { title: 'Guide PDF : Préparer son entretien technique Data Engineer 2027', format: 'Document', networks: ['linkedin'], status: 'published', statusLabel: 'Publiée', views: 11650, reactions: 748, comments: 53, shares: 215, date: '21 nov.' },
+    { title: 'Replay disponible : Masterclass Power BI & Microsoft Fabric (45 min)', format: 'Vidéo', networks: ['youtube', 'facebook', 'linkedin'], status: 'published', statusLabel: 'Publiée', views: 9840, reactions: 512, comments: 37, shares: 74, date: '18 nov.' },
+    { title: 'Annonce Bootcamp Cybersécurité — session janvier 2027 ouverte', format: 'Carrousel', networks: ['linkedin', 'instagram', 'tiktok'], status: 'partial', statusLabel: 'Partielle', views: 7420, reactions: 389, comments: 29, shares: 52, date: '14 nov.' },
+  ];
+
+  const CONNECTORS = [
+    { name: 'LinkedIn · Datum Academy', detail: 'Organisation · Synchronisé il y a 6 min', role: 'success', badge: 'Actif', code: 'linkedin' },
+    { name: 'Facebook · Page Datum Academy', detail: 'Meta Graph v21 · Token longue durée (48 j)', role: 'success', badge: 'Actif', code: 'facebook' },
+    { name: 'Instagram · @datum.academy', detail: 'Hérité Meta · Messagerie + Insights actifs', role: 'success', badge: 'Actif', code: 'instagram' },
+    { name: 'TikTok · @datumacademy', detail: 'Jeton OAuth expiré — publication bloquée', role: 'danger', badge: 'À reconnecter', code: 'tiktok' },
+    { name: 'YouTube · Datum Academy TV', detail: 'Statistiques & Replays webinaires actifs', role: 'success', badge: 'Actif', code: 'youtube' },
+    { name: 'Zoom · Compte Webinaires Pro', detail: 'Création visio & récupération replays auto', role: 'success', badge: 'Connecté', code: null },
+    { name: 'SMTP IONOS · news@datum-academy.fr', detail: 'smtp.ionos.fr:465 SSL/TLS · Test OK aujourd\'hui', role: 'success', badge: 'Vérifié', code: null },
+    { name: 'OpenRouter · Passerelle IA', detail: '5 modèles actifs · Solde OK', role: 'info', badge: 'Opérationnel', code: null },
+  ];
+
+  const UPCOMING_AGENDA = [
+    { day: '08', mon: 'DÉC', title: 'Webinaire · Architecture Data & IA Générative', meta: '18h00 · Zoom auto · 118 inscrits (94 opt-in)', role: 'warning', tag: 'Webinaire' },
+    { day: '08', mon: 'DÉC', title: 'Rappel J-1 automatique (IONOS SMTP)', meta: '118 destinataires · Modèle Rappel v2 validé', role: 'success', tag: 'Newsletter' },
+    { day: '09', mon: 'DÉC', title: 'Carrousel · 7 indicateurs BI à suivre en 2027', meta: '09h30 · LinkedIn + Instagram · Approuvée', role: 'primary', tag: 'Publication' },
+    { day: '10', mon: 'DÉC', title: 'Reel · Coulisses du Bootcamp Cloud AWS', meta: '17h30 · Instagram + TikTok · À valider', role: 'danger', tag: 'Validation' },
+    { day: '12', mon: 'DÉC', title: 'Webinaire · FinOps & Optimisation Cloud AWS', meta: '12h30 · Zoom auto · 84 inscrits', role: 'warning', tag: 'Webinaire' },
+    { day: '14', mon: 'DÉC', title: 'Newsletter mensuelle · Édition Décembre', meta: '1 420 abonnés · En attente validation finale', role: 'info', tag: 'Newsletter' },
+  ];
+
+  /* ============================================================
+     5. RENDU VARIANTE A — DIRECTION & SYNTHÈSE
+     ============================================================ */
+  function renderVariantA(d) {
+    // 5 KPIs vitrine (.stat-figures)
+    const gainPct = d.totalFollowers > d.totalGain
+      ? (d.totalGain / (d.totalFollowers - d.totalGain)) * 100 : 0;
+
+    document.getElementById('kpiStripA').innerHTML = `
+      <div class="stat-figure role-primary">
+        <span class="stat-figure__icon"><svg class="ico" viewBox="0 0 24 24"><circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M15.2 7.3 8.8 10.7M8.8 13.3l6.4 3.4"/></svg></span>
+        <span class="stat-figure__value">${fmt(d.totalFollowers)}</span>
+        <span class="stat-figure__label">Audience totale</span>
+        <span class="stat-figure__note"><span class="delta-up">+${fmt(d.totalGain)} (+${fmtPct(gainPct)})</span> · ${PERIOD_META[STATE.period].label}</span>
+      </div>
+      <div class="stat-figure role-info">
+        <span class="stat-figure__icon"><svg class="ico" viewBox="0 0 24 24"><path d="M4 10v4a1 1 0 0 0 1 1h2l1.2 4.2a1 1 0 0 0 1 .8h.6a1 1 0 0 0 1-1.2L10 15h1l7 3.5a1 1 0 0 0 1.5-.9V6.4A1 1 0 0 0 18 5.5L11 9H5a1 1 0 0 0-1 1Z"/></svg></span>
+        <span class="stat-figure__value">${fmt(d.totalViews)}</span>
+        <span class="stat-figure__label">Vues cumulées</span>
+        <span class="stat-figure__note"><strong>${fmt(d.pubPublished)}</strong> publications · <strong>${fmt(d.pubDeliveries)}</strong> envois</span>
+      </div>
+      <div class="stat-figure role-warning">
+        <span class="stat-figure__icon"><svg class="ico" viewBox="0 0 24 24"><rect x="2.8" y="6" width="12.6" height="12" rx="2.4"/><path d="M15.4 11 21.2 8v8l-5.8-3v-2Z"/></svg></span>
+        <span class="stat-figure__value">${fmt(d.webRegistrations)}</span>
+        <span class="stat-figure__label">Inscrits webinaires</span>
+        <span class="stat-figure__note"><span class="delta-up">${fmt(d.webConsented)} opt-in</span> · 67 % présence</span>
+      </div>
+      <div class="stat-figure role-success">
+        <span class="stat-figure__icon"><svg class="ico" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.2l6.8 2.8 2.8 6.8 7.4-16.3Z"/><path d="M10.3 13 20.5 3.5"/></svg></span>
+        <span class="stat-figure__value">${fmtPct(d.nlRate)}</span>
+        <span class="stat-figure__label">Délivrabilité IONOS</span>
+        <span class="stat-figure__note">${fmt(d.nlDelivered)} remis · ${fmt(d.nlBounces)} rejets</span>
+      </div>
+      <div class="stat-figure role-danger">
+        <span class="stat-figure__icon"><svg class="ico" viewBox="0 0 24 24"><path d="M20.5 12.4c0 4-3.8 7.2-8.5 7.2a10 10 0 0 1-2.6-.34L4.5 21l1.3-3.6A6.9 6.9 0 0 1 3.5 12.4c0-4 3.8-7.2 8.5-7.2s8.5 3.2 8.5 7.2Z"/></svg></span>
+        <span class="stat-figure__value">${fmtPct(d.msgReplyRate)}</span>
+        <span class="stat-figure__label">Réponse messagerie</span>
+        <span class="stat-figure__note">Délai moy. <strong>${d.msgAvgMin} min</strong> · ${d.msgExpired} hors délai</span>
+      </div>
+    `;
+
+    // Scorecard 8 modules + 8 sparklines
+    const modules = [
+      { key: 'publications', name: 'Publications', kpi: fmt(d.pubPublished), unit: 'parues', badge: `${d.pubReview} à valider`, role: 'warning', meta: `${fmt(d.pubDeliveries)} envois · ${d.pubScheduled} prog.`, spark: [6, 8, 7, 11, 9, 12, 14], color: cssVar('--accent', '#167fa4') },
+      { key: 'networks', name: 'Réseaux sociaux', kpi: fmt(d.totalReach), unit: 'portée', badge: d.pubFailed ? '1 jeton expiré' : '5/5 actifs', role: d.pubFailed ? 'danger' : 'success', meta: `+${fmt(d.totalGain)} abonnés nets`, spark: [28, 31, 30, 35, 39, 41, 46], color: cssVar('--series-linkedin', '#3874ff') },
+      { key: 'webinars', name: 'Webinaires', kpi: fmt(d.webAttended), unit: 'présents', badge: `${d.webScheduled} à venir`, role: 'primary', meta: `${fmt(d.webRegistrations)} inscrits · 78 % opt-in`, spark: [42, 58, 51, 67, 74, 82, 91], color: cssVar('--wait', '#8a6d1f') },
+      { key: 'newsletter', name: 'Newsletters', kpi: fmt(d.nlDelivered), unit: 'remis', badge: `${d.nlSends} envois`, role: 'success', meta: `Délivrabilité ${fmtPct(d.nlRate)}`, spark: [97.4, 98.1, 97.9, 98.4, 98.2, 98.5, 98.3], color: cssVar('--ok', '#157347') },
+      { key: 'messages', name: 'Messagerie', kpi: fmt(d.msgReceived), unit: 'reçus', badge: `${d.msgAvgMin} min moy.`, role: 'danger', meta: `${fmt(d.msgReplied)} répondus · 86 % IA`, spark: [18, 22, 19, 26, 24, 29, 27], color: cssVar('--series-instagram', '#d6336c') },
+      { key: 'ai', name: 'Génération IA', kpi: fmt(d.aiRuns), unit: 'runs', badge: `${d.aiCostUsd.toLocaleString('fr-FR')} $`, role: 'info', meta: `${fmt(d.aiTokensK)}k tokens · ${fmtPct(d.aiAdoption)} adoptés`, spark: [24, 29, 31, 36, 34, 41, 45], color: cssVar('--lavender-deep', '#5b4b8a') },
+      { key: 'media', name: 'Médiathèque', kpi: `${d.mediaCount}`, unit: 'fichiers', badge: `${d.mediaStorageMb} Mo`, role: 'neutral', meta: `${d.mediaRefs} médias réf. conformes`, spark: [192, 204, 211, 220, 229, 238, 248], color: cssVar('--accent-deep', '#0a4d64') },
+      { key: 'team', name: 'Équipe & Audit', kpi: fmt(Math.round(412 * d.f)), unit: 'actions', badge: '6 actifs', role: 'success', meta: '100 % tracées (OB-06)', spark: [48, 56, 52, 64, 61, 72, 68], color: cssVar('--series-tiktok', '#1c7c3c') },
+    ];
+
+    document.getElementById('moduleScorecardA').innerHTML = modules.map(m => `
+      <div class="mod-card" onclick="jumpToModule('${m.key}')" title="Explorer le module ${m.name} dans la variante C">
+        <div class="mod-card-top">
+          <span class="mod-card-name">${m.name}</span>
+          <span class="badge role-${m.role}">${m.badge}</span>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:6px;">
+          <span class="mod-card-kpi">${m.kpi}</span>
+          <span style="font-size:var(--t-2xs);color:var(--muted);font-weight:var(--w-semi);">${m.unit}</span>
+        </div>
+        ${m.spark ? `<div class="echart-spark" id="sparkA_${m.key}"></div>` : ''}
+        <div class="mod-card-meta">
+          <span>${m.meta}</span>
+          <span style="color:var(--accent);font-weight:var(--w-bold);">Détail →</span>
+        </div>
+      </div>
+    `).join('');
+
+    // Monter les 4 sparklines ECharts
+    modules.filter(m => m.spark).forEach(m => {
+      mountChart(`sparkA_${m.key}`, {
+        animation: false,
+        grid: { left: 2, right: 2, top: 6, bottom: 4 },
+        xAxis: { type: 'category', show: false, data: m.spark.map((_, i) => i) },
+        yAxis: { type: 'value', show: false, min: 'dataMin' },
+        tooltip: { show: false },
+        series: [{
+          type: 'line', data: m.spark, smooth: 0.35, showSymbol: false,
+          lineStyle: { width: 2, color: m.color },
+          areaStyle: { color: m.color, opacity: 0.12 },
+        }],
+      });
+    });
+
+    // Graphique A1 : Courbe multi-séries abonnés
+    const isStacked = STATE.followerMode === 'stacked';
+    const allVals = d.followerSeries.flatMap(s => s.values);
+    const minVal = Math.min(...allVals);
+    const maxVal = Math.max(...allVals);
+    const pad = Math.max(20, Math.round((maxVal - minVal) * 0.1));
+
+    mountChart('chartA_followers', {
+      tooltip: {
+        trigger: 'axis',
+        valueFormatter: v => Number(v).toLocaleString('fr-FR') + ' abonnés',
+      },
+      legend: { bottom: 0 },
+      grid: { left: 56, right: 18, top: 18, bottom: 40 },
+      xAxis: { type: 'category', boundaryGap: false, data: d.labels },
+      yAxis: {
+        type: 'value',
+        min: isStacked ? 0 : Math.max(0, minVal - pad),
+        max: isStacked ? undefined : maxVal + pad,
+        axisLabel: { formatter: v => v.toLocaleString('fr-FR') },
+      },
+      series: d.followerSeries.map(s => ({
+        name: s.label,
+        type: 'line',
+        stack: isStacked ? 'total' : undefined,
+        areaStyle: isStacked ? { opacity: 0.25 } : undefined,
+        smooth: 0.25,
+        showSymbol: false,
+        symbolSize: 7,
+        lineStyle: { width: 2.3, color: netColor(s.code) },
+        itemStyle: { color: netColor(s.code) },
+        emphasis: { focus: 'series' },
+        data: s.values,
+      })),
+    });
+
+    document.getElementById('chartA_followersNote').textContent = isStacked
+      ? 'Vue cumulée (base 0) — somme de tous les comptes actifs filtrés.'
+      : `Échelle adaptée de ${fmt(Math.max(0, minVal - pad))} à ${fmt(maxVal + pad)} — ne part pas de zéro.`;
+    document.getElementById('chartA_followersGain').innerHTML = `<span class="delta-up">+${fmt(d.totalGain)} abonnés</span> sur ${PERIOD_META[STATE.period].label}`;
+
+    // Graphique A2 : Radar multi-modules
+    const radarCurr = [
+      Math.min(98, Math.round(86 + (STATE.period === '12m' ? 4 : 0))),
+      Math.min(96, Math.round(82 + (STATE.network === 'instagram' || STATE.network === 'tiktok' ? 8 : 0))),
+      79,
+      Math.round(d.nlRate),
+      Math.round(d.msgReplyRate),
+      Math.round(d.aiAdoption),
+    ];
+    const radarPrev = radarCurr.map(v => Math.max(45, v - Math.round(4 + (v % 6))));
+    const avgScore = Math.round(radarCurr.reduce((a, b) => a + b, 0) / radarCurr.length);
+    document.getElementById('radarGlobalScore').textContent = `${avgScore} / 100`;
+
+    mountChart('chartA_radar', {
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      radar: {
+        radius: '62%',
+        center: ['50%', '45%'],
+        indicator: [
+          { name: 'Régularité\nOB-02', max: 100 },
+          { name: 'Engagement\nsocial', max: 100 },
+          { name: 'Conversion\nwebinaires', max: 100 },
+          { name: 'Délivrabilité\nIONOS', max: 100 },
+          { name: 'Réactivité\nmessagerie', max: 100 },
+          { name: 'Adoption\nIA', max: 100 },
+        ],
+        axisName: { color: cssVar('--ink-2', '#44525a'), fontSize: 10.5, fontWeight: 600 },
+        splitArea: { areaStyle: { color: ['#ffffff', cssVar('--ground', '#f4f7f8')] } },
+      },
+      series: [{
+        type: 'radar',
+        data: [
+          {
+            value: radarCurr, name: 'Période actuelle',
+            lineStyle: { width: 2.4, color: cssVar('--accent', '#167fa4') },
+            itemStyle: { color: cssVar('--accent', '#167fa4') },
+            areaStyle: { color: cssVar('--accent', '#167fa4'), opacity: 0.2 },
+          },
+          {
+            value: radarPrev, name: 'Période précédente',
+            lineStyle: { width: 1.6, type: 'dashed', color: cssVar('--muted', '#5d6d76') },
+            itemStyle: { color: cssVar('--muted', '#5d6d76') },
+            areaStyle: { opacity: 0.05 },
+          },
+        ],
+      }],
+    });
+
+    // Graphique A3 : Volume cross-modules (barres empilées + courbe interactions)
+    const buckets = STATE.period === '7d'
+      ? ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']
+      : STATE.period === '30d'
+      ? ['S1','S2','S3','S4','S5']
+      : STATE.period === '90d'
+      ? ['Oct','Nov','Déc']
+      : ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
+
+    const sPub = buckets.map((_, i) => Math.max(2, Math.round((7 + (i * 3) % 6) * (d.f / (buckets.length / 4)) * d.nm)));
+    const sNl  = buckets.map((_, i) => Math.max(1, Math.round((2 + (i % 3)) * (d.f / (buckets.length / 4)))));
+    const sWeb = buckets.map((_, i) => Math.max(0, (i % 2 === 0 ? 1 : 2)));
+    const sMsg = buckets.map((_, i) => Math.max(4, Math.round((16 + (i * 5) % 11) * (d.f / (buckets.length / 4)) * d.nm)));
+    const sInt = buckets.map((_, i) => Math.round((sPub[i] * 95 + sMsg[i] * 12 + sWeb[i] * 140) * (0.9 + (i % 3) * 0.12)));
+
+    mountChart('chartA_crossActivity', {
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      legend: { bottom: 0 },
+      grid: { left: 46, right: 56, top: 34, bottom: 42 },
+      xAxis: { type: 'category', data: buckets },
+      yAxis: [
+        { type: 'value', name: 'Actions', nameGap: 12, nameTextStyle: { color: cssVar('--muted', '#5d6d76'), fontSize: 10.5 } },
+        { type: 'value', name: 'Interactions', nameGap: 12, nameTextStyle: { color: cssVar('--accent', '#167fa4'), fontSize: 10.5 }, splitLine: { show: false } },
+      ],
+      series: [
+        { name: 'Publications', type: 'bar', stack: 'ops', data: sPub, itemStyle: { color: cssVar('--series-linkedin', '#3874ff'), borderRadius: 0 } },
+        { name: 'Newsletters',  type: 'bar', stack: 'ops', data: sNl,  itemStyle: { color: cssVar('--ok', '#157347'), borderRadius: 0 } },
+        { name: 'Webinaires',   type: 'bar', stack: 'ops', data: sWeb, itemStyle: { color: cssVar('--wait', '#8a6d1f'), borderRadius: 0 } },
+        { name: 'Réponses msg', type: 'bar', stack: 'ops', data: sMsg, itemStyle: { color: cssVar('--series-instagram', '#d6336c'), borderRadius: [4,4,0,0] } },
+        {
+          name: 'Interactions totales', type: 'line', yAxisIndex: 1, smooth: 0.3,
+          data: sInt,
+          lineStyle: { width: 2.5, color: cssVar('--accent-deep', '#0a4d64') },
+          itemStyle: { color: cssVar('--accent-deep', '#0a4d64') },
+        },
+      ],
+    });
+
+    // Graphique A4 : Entonnoir Webinaires -> Prospects
+    const fClicks = Math.round(d.webRegistrations * 3.1);
+    const fProspects = Math.round(d.webConsented * 0.62);
+    mountChart('chartA_funnel', {
+      tooltip: { trigger: 'item', formatter: '{b} : <b>{c}</b>' },
+      series: [{
+        name: 'Conversion',
+        type: 'funnel',
+        left: '4%', right: '40%', top: 12, bottom: 12,
+        minSize: '24%', maxSize: '96%',
+        gap: 4,
+        label: {
+          show: true, position: 'right', color: cssVar('--ink', '#212529'), fontWeight: 700, fontSize: 11.5,
+          formatter: p => `${p.name} (${Number(p.value).toLocaleString('fr-FR')})`,
+        },
+        labelLine: { length: 12, lineStyle: { width: 1, color: cssVar('--border-2', '#b3c6cd') } },
+        itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+        data: [
+          { value: fClicks, name: 'Visites page', itemStyle: { color: cssVar('--accent', '#167fa4') } },
+          { value: d.webRegistrations, name: 'Inscrits confirmés', itemStyle: { color: cssVar('--series-linkedin', '#3874ff') } },
+          { value: d.webConsented, name: 'Accord RGPD (Opt-in)', itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a') } },
+          { value: d.webAttended, name: 'Présents Zoom', itemStyle: { color: cssVar('--ok', '#157347') } },
+          { value: fProspects, name: 'Prospects Comm. 2.0', itemStyle: { color: cssVar('--wait', '#8a6d1f') } },
+        ],
+      }],
+    });
+
+    // Tableau Top Publications
+    renderTopPublications(d);
+  }
+
+  function renderTopPublications(d) {
+    const filtered = STATE.network === 'all'
+      ? TOP_PUBLICATIONS
+      : TOP_PUBLICATIONS.filter(p => p.networks.includes(STATE.network));
+    const sorted = [...filtered].sort((a, b) => b[STATE.topPubSort] - a[STATE.topPubSort]);
+    const scale = Math.max(0.35, Math.min(2.4, d.f));
+
+    document.getElementById('topPubTableBody').innerHTML = sorted.map(p => `
+      <tr>
+        <td class="strong">${p.title}</td>
+        <td><span class="badge role-neutral">${p.format}</span></td>
+        <td><span style="display:inline-flex;gap:5px;color:var(--ink-2);">${p.networks.map(c => NETWORK_LOGOS_SVG[c]).join('')}</span></td>
+        <td><span class="badge ${p.status === 'published' ? 'role-success' : 'role-warning'}">${p.statusLabel}</span></td>
+        <td class="num ${STATE.topPubSort === 'views' ? 'strong' : ''}">${fmt(p.views * scale)}</td>
+        <td class="num ${STATE.topPubSort === 'reactions' ? 'strong' : ''}">${fmt(p.reactions * scale)}</td>
+        <td class="num ${STATE.topPubSort === 'comments' ? 'strong' : ''}">${fmt(p.comments * scale)}</td>
+        <td class="num ${STATE.topPubSort === 'shares' ? 'strong' : ''}">${fmt(p.shares * scale)}</td>
+        <td class="num" style="color:var(--muted);white-space:nowrap;">${p.date}</td>
+      </tr>
+    `).join('') || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px;">Aucune publication sur ce réseau pour la période.</td></tr>`;
+  }
+
+  /* ============================================================
+     6. RENDU VARIANTE B — OPÉRATIONNEL & PILOTAGE QUOTIDIEN
+     ============================================================ */
+  function renderVariantB(d) {
+    const todos = [
+      { count: d.pubReview, label: 'publications à valider (OB-04)', urgent: true, mod: 'publications' },
+      { count: 1, label: 'compte TikTok à reconnecter', urgent: true, mod: 'networks' },
+      { count: Math.max(2, Math.round(7 * d.nm)), label: 'messages en attente (< 4h fenêtre)', urgent: true, mod: 'messages' },
+      { count: 1, label: 'envoi newsletter à reprendre (2 rejets)', warn: true, mod: 'newsletter' },
+      { count: d.webScheduled, label: 'webinaires à préparer (J-2 / J-6)', warn: false, mod: 'webinars' },
+    ];
+    const totalTodo = todos.reduce((s, t) => s + t.count, 0);
+    document.getElementById('todoTotalB').textContent = totalTodo;
+    document.getElementById('badgePendingReview').textContent = `${d.pubReview} à valider`;
+    document.getElementById('badgeExpiredMsg').textContent = `${d.msgExpired} hors délai 24h`;
+
+    document.getElementById('todoListB').innerHTML = todos.map(t => `
+      <button type="button" class="todo-pill ${t.urgent ? 'is-urgent' : t.warn ? 'is-warn' : ''}" onclick="jumpToModule('${t.mod}')">
+        <span class="n">${t.count}</span>
+        <span>${t.label}</span>
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"/></svg>
+      </button>
+    `).join('');
+
+    // Graphique B1 : 3 Jauges SLA
+    function makeGauge(cx, title, value, color) {
+      return {
+        type: 'gauge',
+        center: [cx, '50%'],
+        radius: '48%',
+        startAngle: 205, endAngle: -25,
+        min: 0, max: 100,
+        progress: { show: true, width: 9, roundCap: true, itemStyle: { color } },
+        axisLine: { roundCap: true, lineStyle: { width: 9, color: [[1, cssVar('--ground-2', '#eaf1f4')]] } },
+        pointer: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { show: false },
+        title: { offsetCenter: [0, '68%'], fontSize: 10.5, fontWeight: 700, lineHeight: 14, color: cssVar('--ink-2', '#44525a') },
+        detail: {
+          valueAnimation: true, offsetCenter: [0, '6%'],
+          fontSize: 16, fontWeight: 800, color: cssVar('--ink', '#212529'),
+          formatter: '{value} %',
+        },
+        data: [{ value: Math.round(value * 10) / 10, name: title }],
+      };
+    }
+
+    mountChart('chartB_gauges', {
+      tooltip: { formatter: '{b} : <b>{c} %</b>' },
+      series: [
+        makeGauge('18%', 'Validation\n< 24h', 92.4, cssVar('--accent', '#167fa4')),
+        makeGauge('50%', 'Fenêtre Meta\n24h', Math.round(d.msgReplyRate * 10) / 10, d.msgReplyRate >= 90 ? cssVar('--ok', '#157347') : cssVar('--wait', '#8a6d1f')),
+        makeGauge('82%', 'Délivrabilité\nIONOS', Math.round(d.nlRate * 10) / 10, cssVar('--ok', '#157347')),
+      ],
+    });
+
+    // Graphique B2 : Pipeline cycle de validation empilé par réseau
+    const stages = ['Brouillons', 'À valider', 'Approuvées', 'Programmées', 'Publiées', 'Échecs'];
+    const baseStageMatrix = {
+      linkedin:  [2, 2, 2, 4, 14, 0],
+      facebook:  [2, 1, 1, 3, 11, 0],
+      instagram: [1, 1, 2, 3, 13, 0],
+      tiktok:    [1, 0, 1, 1, 7, 1],
+      youtube:   [0, 0, 1, 1, 4, 0],
+    };
+    const sf = Math.max(0.5, Math.min(2.2, d.f));
+
+    mountChart('chartB_pipeline', {
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      legend: { bottom: 0 },
+      grid: { left: 96, right: 20, top: 10, bottom: 38 },
+      xAxis: { type: 'value' },
+      yAxis: { type: 'category', data: stages, inverse: true },
+      series: d.nets.map(n => ({
+        name: n.label,
+        type: 'bar',
+        stack: 'pipe',
+        barMaxWidth: 20,
+        itemStyle: { color: netColor(n.code), borderRadius: 0 },
+        data: baseStageMatrix[n.code].map((v, idx) => idx === 5 ? v : Math.round(v * sf)),
+      })),
+    });
+
+    // Graphique B3 : Messagerie unifiée flux + temps de réponse
+    const mDays = d.labels.slice(-7);
+    const mRec = mDays.map((_, i) => Math.max(2, Math.round((16 + (i * 7) % 13) * d.nm)));
+    const mRep = mRec.map((v, i) => Math.max(1, v - (i % 3 === 0 ? 2 : 1)));
+    const mMin = mDays.map((_, i) => Math.round(d.msgAvgMin - 8 + ((i * 5) % 16)));
+
+    mountChart('chartB_inbox', {
+      tooltip: { trigger: 'axis' },
+      legend: { bottom: 0 },
+      grid: { left: 46, right: 48, top: 34, bottom: 38 },
+      xAxis: { type: 'category', data: mDays },
+      yAxis: [
+        { type: 'value', name: 'Messages', nameGap: 12, nameTextStyle: { fontSize: 10.5, color: cssVar('--muted', '#5d6d76') } },
+        { type: 'value', name: 'Min', nameGap: 12, nameTextStyle: { fontSize: 10.5, color: cssVar('--err', '#c42532') }, splitLine: { show: false } },
+      ],
+      series: [
+        { name: 'Reçus', type: 'bar', data: mRec, itemStyle: { color: cssVar('--accent-line', '#a2cbda') } },
+        { name: 'Répondus', type: 'bar', data: mRep, itemStyle: { color: cssVar('--accent', '#167fa4') } },
+        { name: 'Temps 1re réponse (min)', type: 'line', yAxisIndex: 1, smooth: 0.3, data: mMin, lineStyle: { color: cssVar('--err', '#c42532'), width: 2.2 }, itemStyle: { color: cssVar('--err', '#c42532') } },
+      ],
+    });
+
+    // Graphique B4 : Donut canaux messagerie
+    mountChart('chartB_channels', {
+      tooltip: { trigger: 'item', formatter: '{b} : <b>{c}</b> ({d}%)' },
+      legend: { bottom: 0 },
+      series: [{
+        type: 'pie', radius: ['50%', '74%'], center: ['50%', '44%'],
+        itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+        label: { show: false },
+        data: [
+          { value: Math.round(d.msgReceived * 0.54), name: 'Messages privés (DM)', itemStyle: { color: cssVar('--accent', '#167fa4') } },
+          { value: Math.round(d.msgReceived * 0.34), name: 'Commentaires', itemStyle: { color: cssVar('--series-instagram', '#d6336c') } },
+          { value: Math.round(d.msgReceived * 0.12), name: 'Mentions', itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a') } },
+        ],
+      }],
+    });
+
+    // Graphique B5 : Heatmap créneaux éditoriaux
+    const hours = ['08h', '10h', '12h', '14h', '16h', '18h', '20h'];
+    const days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    const heatData = [];
+    for (let dy = 0; dy < 7; dy++) {
+      for (let hr = 0; hr < 7; hr++) {
+        let score = 25 + ((dy * 13 + hr * 17) % 35);
+        if ((dy === 1 || dy === 3) && (hr === 1 || hr === 5)) score = 88 + (dy + hr) % 10;
+        if (dy === 2 && hr === 1) score = 82;
+        if (dy >= 5) score = Math.round(score * 0.55);
+        heatData.push([hr, dy, score]);
+      }
+    }
+
+    mountChart('chartB_heatmap', {
+      tooltip: {
+        position: 'top',
+        formatter: p => `${days[p.value[1]]} à ${hours[p.value[0]]} · Indice d'engagement : <b>${p.value[2]}/100</b>`,
+      },
+      grid: { left: 46, right: 16, top: 10, bottom: 48 },
+      xAxis: { type: 'category', data: hours, splitArea: { show: true } },
+      yAxis: { type: 'category', data: days, inverse: true, splitArea: { show: true } },
+      visualMap: {
+        min: 10, max: 100, calculable: false, orient: 'horizontal', left: 'center', bottom: 0,
+        itemWidth: 12, itemHeight: 110,
+        inRange: { color: [cssVar('--ground-2', '#eaf1f4'), cssVar('--accent-soft', '#d0e5ed'), cssVar('--accent', '#167fa4'), cssVar('--accent-deeper', '#073c4e')] },
+        text: ['Fort', 'Faible'], textStyle: { fontSize: 10, color: cssVar('--muted', '#5d6d76') },
+      },
+      series: [{
+        type: 'heatmap', data: heatData,
+        label: { show: true, fontSize: 10, fontWeight: 700, color: cssVar('--ink', '#212529') },
+        itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
+      }],
+    });
+
+    // Graphique B6 : Charge équipe
+    const members = ['Balita R.', 'Sanda M.', 'Sarah L.', 'Arame N.', 'Nazim K.'];
+    mountChart('chartB_team', {
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      legend: { bottom: 0 },
+      grid: { left: 74, right: 16, top: 12, bottom: 40 },
+      xAxis: { type: 'value' },
+      yAxis: { type: 'category', data: members, inverse: true },
+      series: [
+        { name: 'Rédactions',  type: 'bar', stack: 't', data: [18, 15, 11, 4, 2], itemStyle: { color: cssVar('--accent', '#167fa4'), borderRadius: 0 } },
+        { name: 'Validations', type: 'bar', stack: 't', data: [6, 5, 9, 19, 14], itemStyle: { color: cssVar('--ok', '#157347'), borderRadius: 0 } },
+        { name: 'Réponses',    type: 'bar', stack: 't', data: [24, 19, 14, 5, 3], itemStyle: { color: cssVar('--series-instagram', '#d6336c'), borderRadius: [0,4,4,0] } },
+      ],
+    });
+
+    // Connecteurs & Agenda
+    document.getElementById('connectorsListB').innerHTML = CONNECTORS.map(c => `
+      <div class="conn-row">
+        <div class="conn-left">
+          ${c.code ? `<span style="color:${netColor(c.code)}">${NETWORK_LOGOS_SVG[c.code]}</span>` : `<span class="icon-chip role-${c.role}" style="width:24px;height:24px;border-radius:6px;"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 6.5"/></svg></span>`}
+          <div style="min-width:0;">
+            <span class="conn-name">${c.name}</span>
+            <span class="conn-detail">${c.detail}</span>
+          </div>
+        </div>
+        <span class="badge role-${c.role}">${c.badge}</span>
+      </div>
+    `).join('');
+
+    document.getElementById('agendaListB').innerHTML = UPCOMING_AGENDA.map(a => `
+      <div class="agenda-item">
+        <div class="agenda-date"><b>${a.day}</b><span>${a.mon}</span></div>
+        <div class="agenda-body">
+          <div class="agenda-title">${a.title}</div>
+          <div class="agenda-meta">${a.meta}</div>
+        </div>
+        <span class="badge role-${a.role}">${a.tag}</span>
+      </div>
+    `).join('');
+  }
+
+  /* ============================================================
+     7. RENDU VARIANTE C — ANALYTIQUE 8 MODULES (14 GRAPHIQUES)
+     ============================================================ */
+  function setStrip(id, items) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = items.map(x => `<div class="mini-kpi"><span>${x.l}</span><strong>${x.v}</strong></div>`).join('');
+  }
+
+  function renderVariantC(d) {
+    // Filtrer l'affichage des blocs de modules
+    const blocks = document.querySelectorAll('#viewC .mod-block');
+    let visibleCharts = 0;
+    blocks.forEach(b => {
+      const key = b.getAttribute('data-mod-block');
+      const show = STATE.moduleFilterC === 'all' || STATE.moduleFilterC === key;
+      b.classList.toggle('hidden', !show);
+      if (show) visibleCharts += b.querySelectorAll('.echart-box').length;
+    });
+    document.getElementById('activeChartsCount').textContent = `${visibleCharts} graphique${visibleCharts > 1 ? 's' : ''} ECharts actif${visibleCharts > 1 ? 's' : ''}`;
+
+    const showMod = key => STATE.moduleFilterC === 'all' || STATE.moduleFilterC === key;
+
+    // 1. PUBLICATIONS
+    if (showMod('publications')) {
+      setStrip('stripC_publications', [
+        { l: 'Publiées', v: fmt(d.pubPublished) },
+        { l: 'Envois cibles', v: fmt(d.pubDeliveries) },
+        { l: 'À valider', v: fmt(d.pubReview) },
+        { l: 'Vues', v: fmt(d.totalViews) },
+      ]);
+
+      const formats = ['Carrousel', 'Reel', 'Image', 'Vidéo', 'Document', 'Story', 'Texte'];
+      const fViews = [32400, 29800, 18900, 14600, 12800, 9400, 6200].map(v => Math.round(v * d.f * d.nm));
+      const fReac  = [1680, 1940, 980, 740, 810, 420, 310].map(v => Math.round(v * d.f * d.nm));
+
+      mountChart('chartC_pubFormats', {
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        legend: { bottom: 0 },
+        grid: { left: 56, right: 56, top: 34, bottom: 38 },
+        xAxis: { type: 'category', data: formats },
+        yAxis: [
+          { type: 'value', name: 'Vues', nameGap: 12, nameTextStyle: { fontSize: 10.5, color: cssVar('--muted', '#5d6d76') } },
+          { type: 'value', name: 'Réactions', nameGap: 12, nameTextStyle: { fontSize: 10.5, color: cssVar('--series-instagram', '#d6336c') }, splitLine: { show: false } },
+        ],
+        series: [
+          { name: 'Vues', type: 'bar', data: fViews, itemStyle: { color: cssVar('--accent', '#167fa4') } },
+          { name: 'Réactions', type: 'bar', yAxisIndex: 1, data: fReac, itemStyle: { color: cssVar('--series-instagram', '#d6336c') } },
+        ],
+      });
+
+      mountChart('chartC_pubDeliveries', {
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        legend: { bottom: 0 },
+        grid: { left: 46, right: 16, top: 18, bottom: 38 },
+        xAxis: { type: 'category', data: d.nets.map(n => n.label) },
+        yAxis: { type: 'value' },
+        series: [
+          { name: 'Publications liées', type: 'bar', data: d.nets.map(n => Math.max(1, Math.round(n.posts30 * d.f))), itemStyle: { color: cssVar('--accent-line', '#a2cbda') } },
+          { name: 'Envois exécutés', type: 'bar', data: d.nets.map(n => Math.max(1, Math.round(n.posts30 * 1.35 * d.f))), itemStyle: { color: cssVar('--accent-deep', '#0a4d64') } },
+        ],
+      });
+    }
+
+    // 2. RÉSEAUX SOCIAUX
+    if (showMod('networks')) {
+      setStrip('stripC_networks', [
+        { l: 'Abonnés', v: fmt(d.totalFollowers) },
+        { l: 'Gain net', v: '+' + fmt(d.totalGain) },
+        { l: 'Portée', v: fmt(d.totalReach) },
+        { l: 'Comptes actifs', v: `${d.nets.length}/5` },
+      ]);
+
+      mountChart('chartC_netReach', {
+        tooltip: { trigger: 'axis' },
+        legend: { top: 0 },
+        grid: { left: 54, right: 18, top: 36, bottom: 56 },
+        dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
+        xAxis: { type: 'category', boundaryGap: false, data: d.labels },
+        yAxis: { type: 'value', axisLabel: { formatter: v => v.toLocaleString('fr-FR') } },
+        series: d.nets.map((n, idx) => ({
+          name: n.label,
+          type: 'line',
+          stack: 'reach',
+          smooth: 0.3,
+          showSymbol: false,
+          areaStyle: { opacity: 0.25 },
+          lineStyle: { width: 2, color: netColor(n.code) },
+          itemStyle: { color: netColor(n.code) },
+          data: d.labels.map((_, i) => Math.round((n.reach30 / d.labels.length) * d.f * (0.85 + Math.sin(i + idx) * 0.22))),
+        })),
+      });
+
+      mountChart('chartC_netScatter', {
+        tooltip: {
+          trigger: 'item',
+          formatter: p => `<b>${p.seriesName}</b><br/>Portée : ${fmt(p.value[0])}<br/>Engagement : ${p.value[1]} %<br/>Posts : ${p.value[2]}`,
+        },
+        legend: { bottom: 0 },
+        grid: { left: 48, right: 20, top: 34, bottom: 68 },
+        xAxis: { type: 'value', name: 'Portée', nameLocation: 'middle', nameGap: 22, axisLabel: { formatter: v => (v / 1000).toFixed(0) + 'k' } },
+        yAxis: { type: 'value', name: 'Eng. %', nameGap: 12, min: 2, max: 10 },
+        series: d.nets.map(n => ({
+          name: n.label,
+          type: 'scatter',
+          symbolSize: val => Math.max(18, Math.min(48, val[2] * 2.4)),
+          itemStyle: { color: netColor(n.code), opacity: 0.85 },
+          data: [[Math.round(n.reach30 * d.f), n.engRate, Math.max(2, Math.round(n.posts30 * Math.min(d.f, 2)))]],
+        })),
+      });
+    }
+
+    // 3. WEBINAIRES
+    if (showMod('webinars')) {
+      setStrip('stripC_webinars', [
+        { l: 'À venir', v: fmt(d.webScheduled) },
+        { l: 'Passés', v: fmt(d.webPast) },
+        { l: 'Inscrits', v: fmt(d.webRegistrations) },
+        { l: 'Opt-in RGPD', v: '78 %' },
+      ]);
+
+      const wNames = ['Data & IA Gen', 'FinOps AWS', 'Power BI Fabric', 'Zero Trust', 'Portes ouvertes'];
+      const wReg = [118, 84, 96, 62, 74].map(v => Math.round(v * Math.max(0.5, Math.min(2.2, d.f))));
+      const wAtt = wReg.map((v, i) => Math.round(v * (0.62 + (i % 3) * 0.06)));
+      const wOpt = wReg.map(v => Math.round(v * 0.78));
+      const wRate = wReg.map((v, i) => Math.round((wAtt[i] / v) * 100));
+
+      mountChart('chartC_webPerf', {
+        tooltip: { trigger: 'axis' },
+        legend: { bottom: 0 },
+        grid: { left: 48, right: 54, top: 34, bottom: 38 },
+        xAxis: { type: 'category', data: wNames },
+        yAxis: [
+          { type: 'value', name: 'Personnes', nameGap: 12 },
+          { type: 'value', name: 'Présence %', nameGap: 12, min: 0, max: 100, splitLine: { show: false } },
+        ],
+        series: [
+          { name: 'Inscrits', type: 'bar', data: wReg, itemStyle: { color: cssVar('--accent-line', '#a2cbda') } },
+          { name: 'Opt-in', type: 'bar', data: wOpt, itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a') } },
+          { name: 'Présents Zoom', type: 'bar', data: wAtt, itemStyle: { color: cssVar('--accent', '#167fa4') } },
+          { name: 'Taux présence %', type: 'line', yAxisIndex: 1, smooth: 0.3, data: wRate, lineStyle: { color: cssVar('--wait', '#8a6d1f'), width: 2.3 }, itemStyle: { color: cssVar('--wait', '#8a6d1f') } },
+        ],
+      });
+
+      mountChart('chartC_webCat', {
+        tooltip: { trigger: 'item', formatter: '{b} : <b>{c} inscrits</b> ({d}%)' },
+        legend: { bottom: 0 },
+        series: [{
+          type: 'pie', radius: ['48%', '72%'], center: ['50%', '43%'],
+          itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+          label: { show: false },
+          data: [
+            { value: Math.round(d.webRegistrations * 0.38), name: 'IA & Data', itemStyle: { color: cssVar('--accent', '#167fa4') } },
+            { value: Math.round(d.webRegistrations * 0.27), name: 'Cloud AWS / Azure', itemStyle: { color: cssVar('--series-linkedin', '#3874ff') } },
+            { value: Math.round(d.webRegistrations * 0.21), name: 'BI & Analytics', itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a') } },
+            { value: Math.round(d.webRegistrations * 0.14), name: 'Cybersécurité', itemStyle: { color: cssVar('--ok', '#157347') } },
+          ],
+        }],
+      });
+    }
+
+    // 4. NEWSLETTERS
+    if (showMod('newsletter')) {
+      setStrip('stripC_newsletter', [
+        { l: 'Envois', v: fmt(d.nlSends) },
+        { l: 'Remis', v: fmt(d.nlDelivered) },
+        { l: 'Rejets', v: fmt(d.nlBounces) },
+        { l: 'Délivrabilité', v: fmtPct(d.nlRate) },
+      ]);
+
+      const nlBatches = ['Lot #1', 'Lot #2', 'Lot #3', 'Lot #4', 'Lot #5', 'Lot #6'];
+      const nlOk = [620, 740, 685, 810, 690, 765].map(v => Math.round(v * d.f / 1.0));
+      const nlErr = [12, 14, 9, 16, 11, 13].map(v => Math.max(1, Math.round(v * d.f / 1.0)));
+      const nlPct = nlOk.map((v, i) => +((v / (v + nlErr[i])) * 100).toFixed(1));
+
+      mountChart('chartC_nlDelivery', {
+        tooltip: { trigger: 'axis' },
+        legend: { bottom: 0 },
+        grid: { left: 50, right: 48, top: 34, bottom: 38 },
+        xAxis: { type: 'category', data: nlBatches },
+        yAxis: [
+          { type: 'value', name: 'E-mails', nameGap: 12 },
+          { type: 'value', name: '%', nameGap: 12, min: 92, max: 100, splitLine: { show: false } },
+        ],
+        series: [
+          { name: 'Remis', type: 'bar', stack: 'nl', data: nlOk, itemStyle: { color: cssVar('--ok', '#157347'), borderRadius: 0 } },
+          { name: 'Rejets (bounces)', type: 'bar', stack: 'nl', data: nlErr, itemStyle: { color: cssVar('--err', '#c42532'), borderRadius: [4,4,0,0] } },
+          { name: 'Délivrabilité %', type: 'line', yAxisIndex: 1, smooth: 0.25, data: nlPct, lineStyle: { color: cssVar('--accent-deep', '#0a4d64'), width: 2.3 }, itemStyle: { color: cssVar('--accent-deep', '#0a4d64') } },
+        ],
+      });
+
+      mountChart('chartC_nlCats', {
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        grid: { left: 122, right: 24, top: 12, bottom: 24 },
+        xAxis: { type: 'value' },
+        yAxis: { type: 'category', inverse: true, data: ['Newsletter mensuelle', 'Invitation webinaire', 'Rappel J-1', 'Rediffusion Zoom', 'Confirmation'] },
+        series: [{
+          name: 'Destinataires', type: 'bar', barMaxWidth: 20,
+          itemStyle: { color: cssVar('--accent', '#167fa4'), borderRadius: [0,4,4,0] },
+          data: [1480, 1120, 740, 520, 320].map(v => Math.round(v * d.f)),
+        }],
+      });
+    }
+
+    // 5. MESSAGERIE UNIFIÉE
+    if (showMod('messages')) {
+      setStrip('stripC_messages', [
+        { l: 'Reçus', v: fmt(d.msgReceived) },
+        { l: 'Répondus', v: fmt(d.msgReplied) },
+        { l: 'Taux réponse', v: fmtPct(d.msgReplyRate) },
+        { l: 'Temps moy.', v: `${d.msgAvgMin} min` },
+      ]);
+
+      const mLabels = d.labels.slice(-8);
+      const mIn = mLabels.map((_, i) => Math.max(2, Math.round((14 + (i * 5) % 12) * d.nm)));
+      const mOut = mIn.map(v => Math.max(1, Math.round(v * 0.91)));
+      const mAi  = mIn.map(v => Math.max(1, Math.round(v * 0.84)));
+
+      mountChart('chartC_msgFlow', {
+        tooltip: { trigger: 'axis' },
+        legend: { bottom: 0 },
+        grid: { left: 42, right: 16, top: 18, bottom: 38 },
+        xAxis: { type: 'category', data: mLabels },
+        yAxis: { type: 'value' },
+        series: [
+          { name: 'Entrants', type: 'bar', data: mIn, itemStyle: { color: cssVar('--series-facebook', '#a855f7') } },
+          { name: 'Réponses envoyées', type: 'bar', data: mOut, itemStyle: { color: cssVar('--accent', '#167fa4') } },
+          { name: 'Brouillons IA générés', type: 'line', smooth: 0.3, data: mAi, lineStyle: { color: cssVar('--lavender-deep', '#5b4b8a'), width: 2.2 }, itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a') }, areaStyle: { color: cssVar('--lavender-deep', '#5b4b8a'), opacity: 0.1 } },
+        ],
+      });
+
+      mountChart('chartC_msgWindow', {
+        tooltip: { trigger: 'item', formatter: '{b} : <b>{c}</b> ({d}%)' },
+        legend: { bottom: 0 },
+        series: [{
+          type: 'pie', radius: ['48%', '74%'], center: ['50%', '43%'],
+          itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+          label: { show: false },
+          data: [
+            { value: Math.max(1, d.msgReplied - 4), name: 'Répondues < 24h', itemStyle: { color: cssVar('--ok', '#157347') } },
+            { value: 4, name: 'Fenêtre pub 7j', itemStyle: { color: cssVar('--accent', '#167fa4') } },
+            { value: Math.max(1, Math.round(7 * d.nm)), name: 'En attente (< 4h)', itemStyle: { color: cssVar('--wait', '#8a6d1f') } },
+            { value: d.msgExpired, name: 'Expirées sans réponse', itemStyle: { color: cssVar('--err', '#c42532') } },
+          ],
+        }],
+      });
+    }
+
+    // 6. IA & MODÈLES
+    if (showMod('ai')) {
+      setStrip('stripC_ai', [
+        { l: 'Exécutions', v: fmt(d.aiRuns) },
+        { l: 'Tokens', v: fmt(d.aiTokensK) + 'k' },
+        { l: 'Coût estimé', v: d.aiCostUsd.toLocaleString('fr-FR') + ' $' },
+        { l: 'Adoption', v: fmtPct(d.aiAdoption) },
+      ]);
+
+      const aiMods = ['Claude 3.7 Sonnet', 'GPT-4o', 'Gemini 2.5 Pro', 'Mistral Large', 'Flux 1.1 Pro (img)'];
+      const aiCosts = [5.8, 3.9, 2.4, 1.1, 1.4].map(v => +(v * d.f).toFixed(2));
+      const aiLat   = [1840, 1420, 1260, 980, 4200];
+
+      mountChart('chartC_aiModels', {
+        tooltip: { trigger: 'axis' },
+        legend: { bottom: 0 },
+        grid: { left: 124, right: 26, top: 38, bottom: 66 },
+        xAxis: [
+          { type: 'value', name: 'Coût ($)', nameLocation: 'middle', nameGap: 22, nameTextStyle: { fontSize: 10.5 } },
+          { type: 'value', name: 'Latence moy. (ms)', nameLocation: 'middle', nameGap: 20, nameTextStyle: { fontSize: 10.5 }, splitLine: { show: false } },
+        ],
+        yAxis: { type: 'category', inverse: true, data: aiMods },
+        series: [
+          { name: 'Coût ($ USD)', type: 'bar', barMaxWidth: 18, data: aiCosts, itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a'), borderRadius: [0,4,4,0] } },
+          { name: 'Latence moy. (ms)', type: 'scatter', xAxisIndex: 1, symbolSize: 12, data: aiLat, itemStyle: { color: cssVar('--series-youtube', '#e5780b') } },
+        ],
+      });
+
+      mountChart('chartC_aiAdoption', {
+        tooltip: { trigger: 'item', formatter: '{b} : <b>{c} %</b>' },
+        legend: { bottom: 0 },
+        series: [{
+          type: 'pie', radius: ['48%', '74%'], center: ['50%', '43%'],
+          itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+          label: { show: false },
+          data: [
+            { value: 52, name: 'Retenues telles quelles', itemStyle: { color: cssVar('--ok', '#157347') } },
+            { value: 33, name: 'Retouchées par l\'équipe', itemStyle: { color: cssVar('--accent', '#167fa4') } },
+            { value: 10, name: 'Régénérées', itemStyle: { color: cssVar('--wait', '#8a6d1f') } },
+            { value: 5,  name: 'Écartées', itemStyle: { color: cssVar('--muted', '#5d6d76') } },
+          ],
+        }],
+      });
+    }
+
+    // 7. MÉDIATHÈQUE
+    if (showMod('media')) {
+      setStrip('stripC_media', [
+        { l: 'Fichiers', v: fmt(d.mediaCount) },
+        { l: 'Stockage', v: `${d.mediaStorageMb} Mo / 5 Go` },
+        { l: 'Médias réf.', v: fmt(d.mediaRefs) },
+        { l: 'Compression > 8 Mo', v: '18 fichiers' },
+      ]);
+
+      mountChart('chartC_mediaTree', {
+        tooltip: { formatter: p => `<b>${p.name}</b> : ${p.value} Mo` },
+        series: [{
+          type: 'treemap',
+          roam: false,
+          nodeClick: false,
+          breadcrumb: { show: false },
+          left: 4, right: 4, top: 4, bottom: 4,
+          label: { show: true, formatter: p => `${p.name}\n${p.value} Mo`, fontSize: 12, fontWeight: 700 },
+          itemStyle: { borderColor: '#fff', borderWidth: 3, gapWidth: 3, borderRadius: 6 },
+          data: [
+            { name: 'Vidéos & Reels', value: 268, itemStyle: { color: cssVar('--accent-deep', '#0a4d64') } },
+            { name: 'Visuels & Carrousels', value: 154, itemStyle: { color: cssVar('--accent', '#167fa4') } },
+            { name: 'Flyers Gabarits Webinaires', value: 92, itemStyle: { color: cssVar('--series-linkedin', '#3874ff') } },
+            { name: 'Documents PDF LinkedIn', value: 68, itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a') } },
+            { name: 'Réf. · Marque', value: 34, itemStyle: { color: cssVar('--ok', '#157347') } },
+            { name: 'Réf. · Styles', value: 26, itemStyle: { color: cssVar('--wait', '#8a6d1f') } },
+          ],
+        }],
+      });
+    }
+
+    // 8. ÉQUIPE & ACTIVITÉ
+    if (showMod('team')) {
+      setStrip('stripC_team', [
+        { l: 'Utilisateurs actifs', v: '6' },
+        { l: 'Actions tracées', v: fmt(Math.round(412 * d.f)) },
+        { l: 'Validations', v: fmt(Math.round(58 * d.f)) },
+        { l: 'Conservation', v: '12 mois' },
+      ]);
+
+      const aLabels = d.labels.slice(-10);
+      mountChart('chartC_activityLog', {
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        legend: { bottom: 0 },
+        grid: { left: 42, right: 16, top: 18, bottom: 38 },
+        xAxis: { type: 'category', data: aLabels },
+        yAxis: { type: 'value' },
+        series: [
+          { name: 'Créations & IA', type: 'bar', stack: 'a', data: aLabels.map((_, i) => 9 + (i * 3) % 7), itemStyle: { color: cssVar('--accent', '#167fa4'), borderRadius: 0 } },
+          { name: 'Validations', type: 'bar', stack: 'a', data: aLabels.map((_, i) => 5 + (i * 2) % 5), itemStyle: { color: cssVar('--ok', '#157347'), borderRadius: 0 } },
+          { name: 'Publications & Envois', type: 'bar', stack: 'a', data: aLabels.map((_, i) => 4 + (i % 4)), itemStyle: { color: cssVar('--series-linkedin', '#3874ff'), borderRadius: 0 } },
+          { name: 'Admin & Droits', type: 'bar', stack: 'a', data: aLabels.map((_, i) => 1 + (i % 3)), itemStyle: { color: cssVar('--lavender-deep', '#5b4b8a'), borderRadius: [4,4,0,0] } },
+        ],
+      });
+    }
+  }
+
+  /* ============================================================
+     8. ORCHESTRATION, NAVIGATION & INTERACTIONS
+     ============================================================ */
+  const VARIANT_COPY = {
+    A: {
+      trail: 'Variante A · Direction',
+      title: 'Tableau de bord — Direction & Synthèse',
+      sub: 'Vision exécutive des 8 modules IAGORA : KPIs vitrine, radar stratégique, entonnoir webinaires et top publications.',
+    },
+    B: {
+      trail: 'Variante B · Opérationnel',
+      title: 'Tableau de bord — Opérationnel & Quotidien',
+      sub: 'Pilotage jour par jour : file « À traiter », jauges SLA, pipeline de validation OB-04, messagerie et santé des connecteurs.',
+    },
+    C: {
+      trail: 'Variante C · Analytique (8 modules)',
+      title: 'Tableau de bord — Analytique multi-modules',
+      sub: 'Exploration complète des statistiques de chaque module avec 14 graphiques ECharts filtrables.',
+    },
+  };
+
+  function updateAll() {
+    registerIagoraTheme();
+
+    // Bascule visuelle des vues
+    ['A', 'B', 'C'].forEach(v => {
+      document.getElementById(`view${v}`).classList.toggle('hidden', STATE.variant !== v);
+    });
+    disposeHiddenCharts();
+
+    // Mettre à jour textes d'en-tête & badges
+    const copy = VARIANT_COPY[STATE.variant];
+    document.getElementById('trailVariant').textContent = copy.trail;
+    document.getElementById('viewTitle').textContent = copy.title;
+    document.getElementById('viewSub').textContent = copy.sub;
+
+    const netLabel = STATE.network === 'all'
+      ? '5 réseaux'
+      : NETWORKS.find(n => n.code === STATE.network)?.label || STATE.network;
+    document.getElementById('scopeBadge').textContent = `Périmètre : ${PERIOD_META[STATE.period].label} · ${netLabel}`;
+
+    const data = buildDataset();
+    if (STATE.variant === 'A') renderVariantA(data);
+    if (STATE.variant === 'B') renderVariantB(data);
+    if (STATE.variant === 'C') renderVariantC(data);
+  }
+
+  window.switchVariant = function(v) {
+    STATE.variant = v;
+    document.querySelectorAll('.vtab').forEach(btn => {
+      const on = btn.getAttribute('data-variant') === v;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (v !== 'C') {
+      document.querySelectorAll('#sidebarNav .sb-link').forEach(l => {
+        l.classList.toggle('is-active', l.getAttribute('data-nav') === 'dashboard');
+      });
+    }
+    updateAll();
+  };
+
+  window.jumpToModule = function(modKey) {
+    STATE.moduleFilterC = modKey;
+    document.querySelectorAll('#moduleFilterC .chip').forEach(c => {
+      c.classList.toggle('is-on', c.getAttribute('data-mod') === modKey);
+    });
+    document.querySelectorAll('#sidebarNav .sb-link').forEach(l => {
+      l.classList.toggle('is-active', l.getAttribute('data-nav') === modKey);
+    });
+    switchVariant('C');
+    document.getElementById('pageScroll').scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  window.openCompareModal = function() {
+    document.getElementById('compareModal').classList.add('is-open');
+  };
+  window.closeCompareModal = function() {
+    document.getElementById('compareModal').classList.remove('is-open');
+  };
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('is-show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => t.classList.remove('is-show'), 2800);
+  }
+
+  window.exportSnapshot = function() {
+    const payload = {
+      exported_at: new Date().toISOString(),
+      prototype: 'IAGORA Dashboard Multi-Modules ECharts',
+      state: { ...STATE },
+      summary: buildDataset(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `iagora-dashboard-${STATE.variant}-${STATE.period}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Synthèse Variante ${STATE.variant} (${PERIOD_META[STATE.period].label}) exportée en JSON.`);
+  };
+
+  /* Écouteurs d'événements */
+  document.getElementById('btnToggleRail').addEventListener('click', () => {
+    document.getElementById('appShell').classList.toggle('is-rail');
+    setTimeout(() => {
+      for (const chart of CHARTS.values()) chart.resize();
+    }, 220);
+  });
+
+  document.querySelectorAll('#periodSelector button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.period = btn.getAttribute('data-period');
+      document.querySelectorAll('#periodSelector button').forEach(b => b.classList.toggle('is-on', b === btn));
+      updateAll();
+    });
+  });
+
+  document.querySelectorAll('#networkFilterBar .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.network = btn.getAttribute('data-net');
+      document.querySelectorAll('#networkFilterBar .chip').forEach(b => b.classList.toggle('is-on', b === btn));
+      updateAll();
+    });
+  });
+
+  document.querySelectorAll('#followerModeToggle button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.followerMode = btn.getAttribute('data-mode');
+      document.querySelectorAll('#followerModeToggle button').forEach(b => b.classList.toggle('is-on', b === btn));
+      updateAll();
+    });
+  });
+
+  document.querySelectorAll('#topPubSort button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.topPubSort = btn.getAttribute('data-sort');
+      document.querySelectorAll('#topPubSort button').forEach(b => b.classList.toggle('is-on', b === btn));
+      renderTopPublications(buildDataset());
+    });
+  });
+
+  document.querySelectorAll('#moduleFilterC .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.moduleFilterC = btn.getAttribute('data-mod');
+      document.querySelectorAll('#moduleFilterC .chip').forEach(b => b.classList.toggle('is-on', b === btn));
+      updateAll();
+    });
+  });
+
+  document.getElementById('compareModal').addEventListener('click', (e) => {
+    if (e.target.id === 'compareModal') closeCompareModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeCompareModal();
+  });
+
+  window.__bootDashboard = function() {
+    updateAll();
+  };
+
+  if (window.echarts) {
+    window.__bootDashboard();
+  } else {
+    window.addEventListener('load', () => {
+      if (window.echarts) window.__bootDashboard();
+    });
+  }
+})();
+</script>
+</body>
+</html>

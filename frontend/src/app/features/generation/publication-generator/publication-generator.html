@@ -1267,7 +1267,12 @@
             </button>
           </div>
 
-          @if (scheduleMode() === 'later') {
+          @if (scheduleMode() === 'now') {
+            <p class="note note-warn">
+              L'envoi à la validation exige une date de publication : choisissez « Programmer » pour
+              envoyer directement la publication à la validation.
+            </p>
+          } @else {
             <div class="range">
               <input
                 class="input"
@@ -1310,8 +1315,8 @@
               [disabled]="!canCreatePublication()"
               (click)="createPublication()"
             >
-              <app-icon name="check" size="sm" />
-              {{ isCreating() ? 'Création…' : 'Créer la publication' }}
+              <app-icon name="send" size="sm" />
+              {{ isCreating() ? 'Envoi à la validation…' : 'Créer et envoyer à la validation' }}
             </button>
             @if (!isCreating() && createBlockers().length > 0) {
               <div class="action-tip action-tip-up" role="tooltip">

@@ -33,6 +33,7 @@ import {
   PublicationGenerationContextDto,
 } from '../../../core/api/openrouter.api';
 import { FormatsStore } from '../../../core/services/formats-store';
+import { NotificationBadgeStore } from '../../../core/services/notification-badge-store';
 import {
   MediaReferenceNature,
   MediaReferenceView,
@@ -141,6 +142,7 @@ export class PublicationGenerator {
   private readonly mediaApi = inject(MediaApi);
   private readonly openRouterApi = inject(OpenRouterApi);
   private readonly formatsStore = inject(FormatsStore);
+  private readonly badgeStore = inject(NotificationBadgeStore);
 
   /** Identifiant de la demande, lu dans l'adresse. */
   readonly id = input<string>();
@@ -475,6 +477,11 @@ export class PublicationGenerator {
     }
     if (this.hasVisualStep() && !this.selectedVisual()) {
       reasons.push("Retenez un visuel à l'étape 4, ou passez le format en « Texte seul ».");
+    }
+    if (this.scheduleMode() !== 'later') {
+      reasons.push(
+        "Choisissez « Programmer » et une date de publication : l'envoi à la validation en exige une.",
+      );
     }
     const scheduleErr = this.scheduleError();
     if (scheduleErr) {
@@ -1247,7 +1254,9 @@ export class PublicationGenerator {
       this.queue({ current_step: 5 });
       this.queueSchedule();
       await this.flush();
-      this.request.set(await this.api.createPublication(id, {}));
+      this.request.set(await this.api.createPublication(id, { submit_for_validation: true }));
+      void this.badgeStore.refresh();
+      this.flashNotice('Publication créée et envoyée à la validation.');
     } catch (err) {
       this.createError.set(toApiError(err).message);
     } finally {
