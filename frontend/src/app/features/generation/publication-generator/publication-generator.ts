@@ -199,6 +199,19 @@ export class PublicationGenerator {
   );
   protected readonly hasVisualStep = computed(() => this.format() !== 'text');
 
+  /**
+   * Le générateur ne retient qu'un seul visuel : un format qui exige plusieurs médias
+   * (ex. carrousel) ne peut pas être envoyé directement à la validation et reste en brouillon
+   * afin d'ajouter les médias manquants dans le cycle.
+   */
+  protected readonly requiresDraftForMedia = computed(() => {
+    const minMedia = this.formatsStore.bounds()[this.format()]?.minMediaCount;
+    if (minMedia !== undefined) return minMedia > 1;
+    return this.format() === 'carousel';
+  });
+
+  protected readonly willSubmitForValidation = computed(() => !this.requiresDraftForMedia());
+
   protected readonly currentPublicationType = computed(() => {
     const id = this.publicationTypeId();
     return this.options()?.publication_types.find((t) => t.id_publication_types === id) ?? null;
@@ -478,7 +491,7 @@ export class PublicationGenerator {
     if (this.hasVisualStep() && !this.selectedVisual()) {
       reasons.push("Retenez un visuel à l'étape 4, ou passez le format en « Texte seul ».");
     }
-    if (this.scheduleMode() !== 'later') {
+    if (this.willSubmitForValidation() && this.scheduleMode() !== 'later') {
       reasons.push(
         "Choisissez « Programmer » et une date de publication : l'envoi à la validation en exige une.",
       );
@@ -1251,12 +1264,19 @@ export class PublicationGenerator {
     this.createError.set(null);
     this.isCreating.set(true);
     try {
+      const submit = this.willSubmitForValidation();
       this.queue({ current_step: 5 });
       this.queueSchedule();
       await this.flush();
-      this.request.set(await this.api.createPublication(id, { submit_for_validation: true }));
-      void this.badgeStore.refresh();
-      this.flashNotice('Publication créée et envoyée à la validation.');
+      this.request.set(await this.api.createPublication(id, { submit_for_validation: submit }));
+      if (submit) {
+        void this.badgeStore.refresh();
+      }
+      this.flashNotice(
+        submit
+          ? 'Publication créée et envoyée à la validation.'
+          : 'Publication créée en brouillon : ajoutez les médias manquants dans le cycle puis envoyez-la à la validation.',
+      );
     } catch (err) {
       this.createError.set(toApiError(err).message);
     } finally {
