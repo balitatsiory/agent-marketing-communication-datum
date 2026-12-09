@@ -1,5 +1,5 @@
-# {$DOMAINE} : Caddy obtient et renouvelle seul le certificat HTTPS.
-{$DOMAINE} {
+# :80 : le HTTPS est géré par le Caddy du serveur, qui relaie ici en HTTP.
+:80 {
 	encode zstd gzip
 
 	header {

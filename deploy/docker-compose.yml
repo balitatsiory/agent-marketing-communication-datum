@@ -62,8 +62,7 @@ services:
     environment:
       DOMAINE: ${DOMAINE:?à renseigner dans deploy/.env}
     ports:
-      - "${PORT_HTTP:-80}:80"
-      - "${PORT_HTTPS:-443}:443"
+      - "127.0.0.1:8081:80"
     volumes:
       # Les certificats HTTPS : à garder d'un démarrage à l'autre.
       - caddy_data:/data
