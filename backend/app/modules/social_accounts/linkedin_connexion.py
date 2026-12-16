@@ -249,6 +249,7 @@ async def connecter_pages(
 class _CleEchue:
     id_social_accounts: int
     id_social_account_tokens: int
+    echue: bool
 
 
 def _renouvelable(jeton: SocialAccountToken, maintenant: datetime) -> bool:
@@ -368,14 +369,15 @@ async def renouveler_jetons(session: AsyncSession, maintenant: datetime | None =
     certains partenaires), le compte passe « à reconnecter » à l'échéance.
     """
     maintenant = maintenant or datetime.now(UTC)
+    # Sans les identifiants de l'application, rien ne se renouvelle : on signale seulement.
+    configure = get_settings().linkedin_configure
     groupes: dict[str, list[_CleEchue]] = {}
-    echues: dict[str, bool] = {}
     a_signaler: list[_CleEchue] = []
 
     for jeton, compte, statut, cause in await _cles_a_suivre(session, maintenant):
-        cle = _CleEchue(compte.id_social_accounts, jeton.id_social_account_tokens)
         echue = jeton.access_expires_at is not None and jeton.access_expires_at <= maintenant
-        if not _renouvelable(jeton, maintenant):
+        cle = _CleEchue(compte.id_social_accounts, jeton.id_social_account_tokens, echue)
+        if not configure or not _renouvelable(jeton, maintenant):
             if echue:
                 a_signaler.append(cle)
             continue
@@ -386,7 +388,6 @@ async def renouveler_jetons(session: AsyncSession, maintenant: datetime | None =
             continue
         clair = decrypt_token(str(jeton.refresh_token_encrypted))
         groupes.setdefault(clair, []).append(cle)
-        echues[clair] = echues.get(clair, False) or echue
 
     for cle in a_signaler:
         await _signaler_expiration(
@@ -404,8 +405,8 @@ async def renouveler_jetons(session: AsyncSession, maintenant: datetime | None =
                 nouvelles = await api.renouveler(client, refresh_token)
         except api.LinkedinError as err:
             logger.warning("Renouvellement LinkedIn non fait : %s", err.brut)
-            if err.cause_code == "token_expired" and echues[refresh_token]:
-                for cle in cles_du_groupe:
+            if err.cause_code == "token_expired":
+                for cle in (c for c in cles_du_groupe if c.echue):
                     await _signaler_expiration(
                         session, cle.id_social_accounts, cle.id_social_account_tokens, err.brut
                     )
@@ -443,7 +444,7 @@ async def boucle(
 ) -> None:
     """Appelle `renouveler_jetons` jusqu'à ce que `arret` soit posé (arrêt du serveur)."""
     arret = arret or asyncio.Event()
-    logger.info("Renouvellement des jetons LinkedIn activé.")
+    logger.info("Surveillance des jetons LinkedIn activée.")
     while not arret.is_set():
         try:
             async with fabrique_sessions() as session:

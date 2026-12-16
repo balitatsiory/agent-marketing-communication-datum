@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.security import decrypt_token, encrypt_token
+from app.modules.notifications import veille
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts import linkedin_api, linkedin_collector, linkedin_connexion
 from app.modules.social_accounts.models import (
@@ -23,6 +24,7 @@ from app.modules.social_accounts.models import (
     SocialAccountToken,
     SocialPost,
 )
+from app.modules.social_accounts.schemas import LinkedinConnectRequest
 from tests.conftest import entete
 
 pytestmark = pytest.mark.asyncio
@@ -46,12 +48,31 @@ class FauxLinkedin:
         }
     )
     statut_jeton: int = 200
+    # Publications de la Page ; `None` : les trois du jeu d'essai.
+    posts: list[dict[str, Any]] | None = None
+    # Taille réelle des pages de résultats, avec un lien `next` tant qu'il en reste.
+    par_page: int | None = None
     # Morceau de chemin → code HTTP à renvoyer à la place de la réponse.
     refus: dict[str, int] = field(default_factory=dict)
     appels: list[httpx.Request] = field(default_factory=list)
 
     def chemins(self) -> list[str]:
         return [r.url.raw_path.decode() for r in self.appels]
+
+    def paginer(self, requete: httpx.Request, elements: list[Any]) -> httpx.Response:
+        if self.par_page is None:
+            return httpx.Response(200, json={"elements": elements})
+        # `start` avance de `count` : on sert la page de ce rang, peut-être plus courte.
+        rang = int(requete.url.params["start"]) // int(requete.url.params["count"])
+        debut = rang * self.par_page
+        liens = [{"rel": "next"}] if debut + self.par_page < len(elements) else []
+        return httpx.Response(
+            200,
+            json={
+                "elements": elements[debut : debut + self.par_page],
+                "paging": {"links": liens},
+            },
+        )
 
     def repondre(self, requete: httpx.Request) -> httpx.Response:
         self.appels.append(requete)
@@ -77,7 +98,7 @@ class FauxLinkedin:
                 {"organization": f"urn:li:organization:{n}", "role": role, "state": "APPROVED"}
                 for n, role in self.roles
             ]
-            return httpx.Response(200, json={"elements": elements})
+            return self.paginer(requete, elements)
         if chemin.startswith("/rest/organizations/"):
             return httpx.Response(
                 200, json={"localizedName": "Datum Academy", "vanityName": "datumacademy"}
@@ -120,6 +141,8 @@ class FauxLinkedin:
                 )
             return httpx.Response(200, json={"elements": []})
         if chemin.startswith("/rest/posts"):
+            if self.posts is not None:
+                return self.paginer(requete, self.posts)
             return httpx.Response(
                 200,
                 json={
@@ -495,6 +518,92 @@ async def test_un_renouvellement_refuse_n_arrete_le_compte_qu_a_l_echeance(
 
     assert await linkedin_connexion.renouveler_jetons(session) == 0
     assert await _etat(session, compte) == etat
+
+
+async def test_sans_identifiants_les_echeances_sont_quand_meme_surveillees(
+    session: AsyncSession, linkedin: FauxLinkedin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "LINKEDIN_CLIENT_ID", "")
+    echu = await _compte_avec_cle(session, "1", fin=timedelta(days=-1))
+
+    await linkedin_connexion.renouveler_jetons(session)
+
+    assert await _etat(session, echu) == "to_reconnect"
+    assert linkedin.appels == []
+
+
+async def test_un_refus_partage_n_arrete_que_les_pages_echues(
+    session: AsyncSession, linkedin: FauxLinkedin
+) -> None:
+    echue = await _compte_avec_cle(session, "1", fin=timedelta(days=-1))
+    valable = await _compte_avec_cle(session, "2", fin=timedelta(days=3))
+    linkedin.statut_jeton = 400
+
+    await linkedin_connexion.renouveler_jetons(session)
+
+    assert await _etat(session, echue) == "to_reconnect"
+    assert await _etat(session, valable) == "active"
+
+
+async def test_la_lecture_n_exige_pas_le_droit_de_publier(
+    session: AsyncSession, linkedin: FauxLinkedin
+) -> None:
+    linkedin.jeton = {**linkedin.jeton, "scope": "rw_organization_admin r_organization_social"}
+    resultat = await linkedin_collector.verifier_compte_linkedin(
+        await _plateforme(session), "42", "jeton"
+    )
+    assert resultat.valide is True
+
+
+async def test_les_roles_sont_lus_sur_toutes_les_pages_de_resultats(
+    session: AsyncSession, linkedin: FauxLinkedin
+) -> None:
+    linkedin.roles = [(str(n), "ANALYST") for n in range(100, 200)] + [("42", "ADMINISTRATOR")]
+    linkedin.par_page = 100
+    resultat = await linkedin_collector.verifier_compte_linkedin(
+        await _plateforme(session), "42", "jeton"
+    )
+    assert resultat.valide is True
+
+
+async def test_l_import_suit_les_pages_de_resultats_jusqu_a_la_limite(
+    session: AsyncSession, linkedin: FauxLinkedin
+) -> None:
+    linkedin.posts = [
+        {"id": f"urn:li:share:{n}", "lifecycleState": "PUBLISHED"} for n in range(1, 8)
+    ]
+    linkedin.par_page = 2  # LinkedIn peut rendre moins que demandé et annoncer une suite
+    resultat = await linkedin_collector.importer_posts_linkedin(
+        await _plateforme(session), "42", "jeton", limite=5
+    )
+    assert [p.post_external_id for p in resultat.posts] == [
+        f"urn:li:share:{n}" for n in range(1, 6)
+    ]
+
+
+async def test_un_compteur_absent_reste_inconnu(
+    session: AsyncSession, linkedin: FauxLinkedin
+) -> None:
+    resultat = await linkedin_collector.importer_posts_linkedin(
+        await _plateforme(session), "42", "jeton"
+    )
+    partiel, sans_activite = resultat.posts
+    assert (partiel.view_count, partiel.reaction_count) == (50, 7)
+    assert (partiel.comment_count, partiel.share_count) == (None, None)
+    assert (sans_activite.view_count, sans_activite.comment_count) == (0, 0)
+
+
+async def test_un_billet_charge_de_pages_reste_accepte() -> None:
+    billet = LinkedinConnectRequest(ticket="x" * 400_000, organization_ids=["42"])
+    assert len(billet.ticket) == 400_000
+
+
+async def test_une_page_linkedin_sans_releve_est_signalee(
+    session: AsyncSession, linkedin: FauxLinkedin, gestion: dict[str, str]
+) -> None:
+    await _compte_avec_cle(session, "1", fin=timedelta(days=40))
+
+    assert await veille.donnees_manquantes(session, datetime.now(UTC) + timedelta(days=3)) >= 1
 
 
 async def test_un_secret_refuse_ne_met_aucun_compte_en_faute(

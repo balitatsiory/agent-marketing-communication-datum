@@ -22,11 +22,11 @@ from app.modules.social_accounts.stats_collector import (
 )
 from app.modules.social_accounts.verifier import ResultatVerification
 
-PERMISSIONS_LINKEDIN = frozenset(
-    {"rw_organization_admin", "r_organization_social", "w_organization_social"}
-)
+# Ce que la lecture exige. `w_organization_social` ne servira qu'à la publication.
+PERMISSIONS_LINKEDIN = frozenset({"rw_organization_admin", "r_organization_social"})
 # Les statistiques d'une publication se demandent par paquets, pour des adresses courtes.
 _TAILLE_PAQUET = 20
+_COMPTEURS = ("impressionCount", "likeCount", "commentCount", "shareCount")
 # LinkedIn ne remonte pas au-delà de douze mois.
 _JOURS_MAXIMUM = 365
 
@@ -263,7 +263,7 @@ async def _statistiques_des_publications(
             except api.LinkedinError:
                 continue
             # LinkedIn omet les publications sans aucune activité : elles sont à zéro.
-            compteurs.update({urn: {} for urn in paquet})
+            compteurs.update({urn: dict.fromkeys(_COMPTEURS, 0) for urn in paquet})
             for element in corps.get("elements") or []:
                 if isinstance(element, dict) and element.get(champ) in compteurs:
                     compteurs[element[champ]] = element.get("totalShareStatistics") or {}
@@ -310,15 +310,19 @@ async def importer_posts_linkedin(
     organisation = api.urn_organisation(account_external_id)
     try:
         async with api.nouveau_client() as client:
-            corps = await api.lire(
+            elements: list[dict[str, Any]] = []
+            async for page in api.parcourir(
                 client,
                 plateforme,
-                f"posts?author={api.encoder(organisation)}&q=author"
-                f"&count={limite}&sortBy=LAST_MODIFIED",
+                f"posts?author={api.encoder(organisation)}&q=author&sortBy=LAST_MODIFIED",
                 access_token,
+                taille=limite,
                 methode_restli="FINDER",
-            )
-            elements = [e for e in corps.get("elements") or [] if _est_parue(e)]
+            ):
+                elements += [e for e in page if _est_parue(e)]
+                if len(elements) >= limite:
+                    break
+            elements = elements[:limite]
             lectures = [(e, *_format_et_image(e.get("content"))) for e in elements]
             compteurs = await _statistiques_des_publications(
                 client, plateforme, organisation, [e["id"] for e in elements], access_token
@@ -341,8 +345,9 @@ async def importer_posts_linkedin(
         parution = element.get("publishedAt") or element.get("createdAt")
         totaux = compteurs.get(urn)
 
+        # Un champ absent d'un élément par ailleurs présent reste inconnu.
         def compteur(champ: str, totaux: dict[str, Any] | None = totaux) -> int | None:
-            return None if totaux is None else _entier_sur(totaux.get(champ))
+            return _entier_sur(totaux[champ]) if totaux and champ in totaux else None
 
         adresse = images.get(image) if image else None
         posts.append(

@@ -25,11 +25,25 @@ Couvre le raccordement et la lecture d'une Page LinkedIn. La publication n'est p
 
 ## Vérifications
 
-- Suite du serveur : 743 réussis, 1 échec antérieur
+- Suite du serveur : 751 réussis, 1 échec antérieur
   (`test_migration_0002::test_les_plateformes_sont_semees_desactivees_et_sans_api`).
 - `test_linkedin.py` : LinkedIn simulé. Application compilée et parcours joué dans le navigateur
   contre un faux LinkedIn.
 - **Non essayé contre le vrai LinkedIn.**
+
+## Après la relecture de la PR 82
+
+Les 8 remarques de CodeRabbit sont traitées, chacune avec un essai.
+
+| Remarque | Correction |
+|---|---|
+| Sans identifiants OAuth, un jeton saisi à la main expirait sans alerte | La surveillance des échéances tourne toujours ; seul le renouvellement exige les identifiants |
+| Un refus de renouvellement arrêtait aussi une Page encore valable | Chaque Page est jugée sur sa propre échéance |
+| Un compteur absent d'une réponse partielle remettait la valeur à zéro | Il reste inconnu ; une publication sans aucune activité vaut toujours zéro |
+| La vérification exigeait le droit de publier | Seuls les droits de lecture sont exigés |
+| Rôles et publications lus sur la première page de résultats seulement | Les pages suivantes sont lues (10 au plus) |
+| LinkedIn ignoré par l'alerte « données manquantes » | La veille suit la même liste de réseaux que le relevé |
+| Billet refusé au-delà d'environ 90 Pages | Limite relevée |
 
 ## Limites
 

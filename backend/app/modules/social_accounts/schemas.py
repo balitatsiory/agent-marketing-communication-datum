@@ -287,5 +287,6 @@ class LinkedinPagesRead(BaseModel):
 class LinkedinConnectRequest(BaseModel):
     """Les Pages choisies."""
 
-    ticket: str = Field(min_length=1, max_length=20000)
+    # Le billet porte toutes les Pages administrées (au plus `PAGES_MAXIMUM` x 100).
+    ticket: str = Field(min_length=1, max_length=1_000_000)
     organization_ids: list[str] = Field(min_length=1, max_length=100)

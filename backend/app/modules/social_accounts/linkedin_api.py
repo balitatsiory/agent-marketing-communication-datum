@@ -7,7 +7,7 @@ Référence : https://learn.microsoft.com/en-us/linkedin/marketing/community-man
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -26,6 +26,8 @@ URL_AUTORISATION = "https://www.linkedin.com/oauth/v2/authorization"
 URL_JETON = "https://www.linkedin.com/oauth/v2/accessToken"
 URL_INTROSPECTION = "https://www.linkedin.com/oauth/v2/introspectToken"
 TIMEOUT_SECONDES = 15.0
+# Garde-fou des recherches paginées : au-delà, on s'arrête plutôt que d'épuiser le quota.
+PAGES_MAXIMUM = 10
 
 # Seul ce rôle ouvre à la fois les statistiques et les publications d'une Page.
 ROLE_ADMINISTRATEUR = "ADMINISTRATOR"
@@ -178,6 +180,48 @@ async def lire(
     return _corps(reponse)
 
 
+def _a_une_suite(corps: dict[str, Any], recus: int, taille: int) -> bool:
+    """LinkedIn annonce la suite par un lien `next`, parfois après une page incomplète."""
+    liens = (corps.get("paging") or {}).get("links") or []
+    if any(isinstance(lien, dict) and lien.get("rel") == "next" for lien in liens):
+        return recus > 0
+    return recus >= taille
+
+
+async def parcourir(
+    client: httpx.AsyncClient,
+    plateforme: SocialPlatform,
+    chemin: str,
+    jeton: str,
+    *,
+    taille: int,
+    methode_restli: str | None = None,
+) -> AsyncIterator[list[Any]]:
+    """Les `elements` d'une recherche, page après page, dans la limite de `PAGES_MAXIMUM`."""
+    for numero in range(PAGES_MAXIMUM):
+        corps = await lire(
+            client,
+            plateforme,
+            f"{chemin}&start={numero * taille}&count={taille}",
+            jeton,
+            methode_restli=methode_restli,
+        )
+        elements = corps.get("elements") or []
+        yield elements
+        if not _a_une_suite(corps, len(elements), taille):
+            return
+
+
+async def lire_tout(
+    client: httpx.AsyncClient, plateforme: SocialPlatform, chemin: str, jeton: str, *, taille: int
+) -> list[Any]:
+    return [
+        element
+        async for page in parcourir(client, plateforme, chemin, jeton, taille=taille)
+        for element in page
+    ]
+
+
 # --- autorisation ----------------------------------------------------------------
 
 
@@ -291,11 +335,11 @@ async def roles_sur_les_pages(
     client: httpx.AsyncClient, plateforme: SocialPlatform, jeton: str
 ) -> dict[str, set[str]]:
     """Numéro de Page → rôles approuvés de la personne qui a donné le jeton."""
-    corps = await lire(
-        client, plateforme, "organizationAcls?q=roleAssignee&state=APPROVED&count=100", jeton
+    elements = await lire_tout(
+        client, plateforme, "organizationAcls?q=roleAssignee&state=APPROVED", jeton, taille=100
     )
     roles: dict[str, set[str]] = {}
-    for element in corps.get("elements") or []:
+    for element in elements:
         if not isinstance(element, dict):
             continue
         # La documentation emploie les deux noms de champ.

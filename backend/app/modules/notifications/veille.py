@@ -33,7 +33,7 @@ from app.modules.publications.models_cibles import (
     PublicationStatus,
     PublicationTarget,
 )
-from app.modules.social_accounts.constants import STATUT_ACTIF
+from app.modules.social_accounts.constants import RESEAUX_LECTURE, STATUT_ACTIF
 from app.modules.social_accounts.models import (
     SocialAccount,
     SocialAccountStatus,
@@ -45,8 +45,6 @@ logger = logging.getLogger(__name__)
 
 HEURES_AVANT_ECHEANCE = 24
 JOURS_SANS_DONNEES = 2
-# Réseaux dont les statistiques se lisent (voir `social_accounts.collecte`).
-_RESEAUX_RELEVES = ("facebook", "instagram")
 _NON_VALIDEES = (PUB_DRAFT, PUB_PENDING_REVIEW, PUB_NEEDS_CORRECTION)
 
 
@@ -138,7 +136,7 @@ async def donnees_manquantes(session: AsyncSession, maintenant: datetime) -> int
         .where(
             SocialAccount.deleted_at.is_(None),
             SocialAccountStatus.code == STATUT_ACTIF,
-            SocialPlatform.code.in_(_RESEAUX_RELEVES),
+            SocialPlatform.code.in_(RESEAUX_LECTURE),
         )
     )
     signales = 0

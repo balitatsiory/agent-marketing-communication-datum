@@ -109,9 +109,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tache_releves = asyncio.create_task(
                 boucle_releves(SessionFactory, settings.SOCIAL_COLLECTION_INTERVAL_SECONDS, arret)
             )
-        # Un jeton LinkedIn expire : son renouvellement ne dépend pas du relevé quotidien.
+        # Un jeton LinkedIn expire, même saisi à la main : la surveillance des échéances ne
+        # dépend ni du relevé quotidien ni des identifiants OAuth.
         tache_linkedin: asyncio.Task[None] | None = None
-        if settings.linkedin_configure and settings.ENVIRONMENT != "test":
+        if settings.ENVIRONMENT != "test":
             from app.modules.social_accounts.linkedin_connexion import boucle as boucle_linkedin
 
             tache_linkedin = asyncio.create_task(
