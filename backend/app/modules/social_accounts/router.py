@@ -5,9 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.deps import SessionDep
-from app.modules.social_accounts import service
+from app.modules.social_accounts import linkedin_connexion, service
 from app.modules.social_accounts.constants import MANAGE_SOCIAL_ACCOUNTS
 from app.modules.social_accounts.schemas import (
+    LinkedinAuthorizationRead,
+    LinkedinConnectRequest,
+    LinkedinPagesRead,
+    LinkedinPagesRequest,
     SocialAccountCreate,
     SocialAccountRead,
     SocialAccountReconnect,
@@ -85,6 +89,45 @@ async def creer_compte(
     return compte
 
 
+@router.get(
+    "/social-accounts/linkedin/authorization",
+    response_model=LinkedinAuthorizationRead,
+    summary="Obtenir l'adresse d'autorisation LinkedIn",
+)
+async def autoriser_linkedin(par: GestionnaireReseaux) -> LinkedinAuthorizationRead:
+    return LinkedinAuthorizationRead(
+        authorization_url=linkedin_connexion.preparer_autorisation(par)
+    )
+
+
+@router.post(
+    "/social-accounts/linkedin/pages",
+    response_model=LinkedinPagesRead,
+    summary="Échanger le code LinkedIn et lister les Pages administrées",
+)
+async def lister_pages_linkedin(
+    corps: LinkedinPagesRequest,
+    session: SessionDep,
+    par: GestionnaireReseaux,
+) -> LinkedinPagesRead:
+    return await linkedin_connexion.lister_pages(session, corps.code, corps.state, par)
+
+
+@router.post(
+    "/social-accounts/linkedin/connect",
+    response_model=list[SocialAccountRead],
+    summary="Raccorder les Pages LinkedIn choisies",
+)
+async def connecter_pages_linkedin(
+    corps: LinkedinConnectRequest,
+    session: SessionDep,
+    par: GestionnaireReseaux,
+) -> list[SocialAccountRead]:
+    return await linkedin_connexion.connecter_pages(
+        session, corps.ticket, corps.organization_ids, par
+    )
+
+
 @router.post(
     "/social-accounts/{id_social_accounts}/reconnect",
     response_model=SocialAccountRead,
@@ -102,9 +145,9 @@ async def reconnecter_compte(
 @router.post(
     "/social-accounts/{id_social_accounts}/verify",
     response_model=SocialAccountVerifyRead,
-    summary="Vérifier en direct le compte et son jeton auprès de la plateforme (Meta)",
+    summary="Vérifier en direct le compte et son jeton auprès de la plateforme",
     description=(
-        "Appelle Meta Graph API pour confirmer que le jeton est valide et donne "
+        "Appelle le réseau (Meta ou LinkedIn) pour confirmer que le jeton est valide et donne "
         "bien accès à l'identifiant externe saisi. Journalise le passage dans "
         "`social_account_syncs` (sorte `token_check`) et met à jour l'état du compte."
     ),
@@ -164,7 +207,7 @@ async def lister_statistiques(
 @router.post(
     "/social-accounts/{id_social_accounts}/sync-statistics",
     response_model=SocialAccountSyncStatsRead,
-    summary="Collecter manuellement les statistiques d'un compte (Meta Graph API)",
+    summary="Collecter manuellement les statistiques d'un compte",
 )
 async def synchroniser_statistiques(
     id_social_accounts: int,
@@ -216,7 +259,7 @@ async def lister_posts(
 @router.post(
     "/social-accounts/{id_social_accounts}/sync-posts",
     response_model=SocialAccountSyncPostsRead,
-    summary="Importer les publications déjà parues depuis Meta Graph API",
+    summary="Importer les publications déjà parues depuis le réseau",
 )
 async def synchroniser_posts(
     id_social_accounts: int,

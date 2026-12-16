@@ -244,9 +244,9 @@ async def test_seuls_les_comptes_actifs_des_reseaux_lisibles_sont_releves(
     page = await _compte(session, "facebook", "REL-FB")
     insta = await _compte(session, "instagram", "REL-IG", parent=page)
     en_panne = await _compte(session, "facebook", "REL-KO", statut="to_reconnect")
-    linkedin = await _compte(session, "linkedin", "REL-LI")
+    tiktok = await _compte(session, "tiktok", "REL-TT")
 
-    dus = await _dus(session, {page, insta, en_panne, linkedin}, datetime.now(UTC))
+    dus = await _dus(session, {page, insta, en_panne, tiktok}, datetime.now(UTC))
 
     assert dus == {(page, "statistics"), (page, "posts"), (insta, "statistics"), (insta, "posts")}
 

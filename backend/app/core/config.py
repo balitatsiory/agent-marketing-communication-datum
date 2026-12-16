@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     # Délai avant la fermeture de la fenêtre de 24 h à partir duquel on prévient.
     MESSAGING_WINDOW_WARNING_HOURS: int = 4
 
+    # --- connecteur LinkedIn (Community Management API) ---
+    # Ceux de l'application du portail développeur LinkedIn. Vides : pas de connexion OAuth.
+    LINKEDIN_CLIENT_ID: str = ""
+    LINKEDIN_CLIENT_SECRET: SecretStr | None = None
+    # Adresse de retour, à déclarer à l'identique dans le portail. Vide : déduite de
+    # PUBLIC_APP_URL (`/reseaux/retour-linkedin`).
+    LINKEDIN_REDIRECT_URI: str = ""
+    # Demander une permission que l'application LinkedIn n'a pas fait échouer l'autorisation.
+    LINKEDIN_SCOPES: str = "rw_organization_admin r_organization_social w_organization_social"
+
     # --- envoi des publications ---
     # Désactivé par défaut : tant qu'il l'est, rien ne part vers les réseaux et
     # l'interface le dit. Activé, une boucle du serveur envoie les publications
@@ -120,6 +130,17 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         """Origines autorisées, converties depuis la chaîne séparée par des virgules."""
         return [origine.strip() for origine in self.CORS_ORIGINS.split(",") if origine.strip()]
+
+    @property
+    def linkedin_configure(self) -> bool:
+        secret = self.LINKEDIN_CLIENT_SECRET
+        return bool(self.LINKEDIN_CLIENT_ID and secret and secret.get_secret_value())
+
+    @property
+    def linkedin_redirect_uri(self) -> str:
+        return self.LINKEDIN_REDIRECT_URI or (
+            f"{self.PUBLIC_APP_URL.rstrip('/')}/reseaux/retour-linkedin"
+        )
 
     @property
     def is_production(self) -> bool:

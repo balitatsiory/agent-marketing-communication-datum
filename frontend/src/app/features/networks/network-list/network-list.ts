@@ -50,6 +50,9 @@ const RESEAUX_CONNUS: ReadonlySet<string> = new Set([
   'tiktok',
 ]);
 
+/** Réseaux que le serveur sait vérifier et relever. */
+const RESEAUX_LECTURE: ReadonlySet<string> = new Set(['facebook', 'instagram', 'linkedin']);
+
 function dateDuJourIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -257,7 +260,7 @@ export class NetworkList {
     this.erreurModale.set(null);
     this.avis.set(null);
     this.compteAReconnecter.set(aReconnecter);
-    this.modeRaccordement.set('manual');
+    this.modeRaccordement.set(aReconnecter?.platform_code === 'linkedin' ? 'oauth' : 'manual');
 
     if (aReconnecter) {
       this.formulaire.set({
@@ -299,6 +302,20 @@ export class NetworkList {
     }
     if (this.modaleOuverte()) {
       this.fermerModale();
+    }
+  }
+
+  /** Envoie la personne chez LinkedIn ; elle revient sur `reseaux/retour-linkedin`. */
+  protected async connecterAvecLinkedin(): Promise<void> {
+    if (this.enCours()) return;
+    this.enCours.set(true);
+    this.erreurModale.set(null);
+    try {
+      const { authorization_url } = await this.api.linkedinAuthorization();
+      window.location.assign(authorization_url);
+    } catch (err) {
+      this.erreurModale.set(toApiError(err).message);
+      this.enCours.set(false);
     }
   }
 
@@ -400,7 +417,7 @@ export class NetworkList {
     return (
       this.peutGerer() &&
       compte.status_code !== 'disconnected' &&
-      (compte.platform_code === 'facebook' || compte.platform_code === 'instagram')
+      RESEAUX_LECTURE.has(compte.platform_code)
     );
   }
 

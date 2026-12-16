@@ -1,0 +1,46 @@
+<app-topbar [trail]="['Mesurer', 'Réseaux & plateformes', 'Connexion LinkedIn']" />
+
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>Connexion LinkedIn</h1>
+      <p class="sub">Choisissez les Pages à raccorder à IAGORA.</p>
+    </div>
+  </div>
+
+  @if (erreur(); as message) {
+    <p class="banner banner-error" role="alert">
+      <app-icon name="warn" size="sm" />
+      {{ message }}
+      <a class="btn btn-sm" routerLink="/reseaux">Retour aux réseaux</a>
+    </p>
+  }
+
+  @if (chargement()) {
+    <p role="status">Vérification de l'autorisation auprès de LinkedIn…</p>
+  } @else if (autorisation(); as a) {
+    <section class="card card-pad choix">
+      @for (p of a.pages; track p.organization_id) {
+        <label class="page-linkedin">
+          <input
+            type="checkbox"
+            [checked]="choix().has(p.organization_id)"
+            (change)="basculer(p.organization_id)"
+          />
+          <span>
+            <strong>{{ p.name }}</strong>
+            @if (p.already_connected) {
+              <span class="note">déjà raccordée : ses clés seront renouvelées</span>
+            }
+          </span>
+        </label>
+      }
+      <div class="actions">
+        <a class="btn" routerLink="/reseaux">Annuler</a>
+        <button class="btn btn-primary" type="button" [disabled]="!peutValider()" (click)="raccorder()">
+          {{ enCours() ? 'Raccordement…' : 'Raccorder' }}
+        </button>
+      </div>
+    </section>
+  }
+</div>

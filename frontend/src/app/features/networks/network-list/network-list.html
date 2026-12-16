@@ -221,7 +221,7 @@
                 class="btn"
                 type="button"
                 [disabled]="verificationEnCoursId() !== null || enCours()"
-                title="Appeler Meta Graph API pour vérifier la validité du jeton et de la page"
+                title="Vérifier auprès du réseau la validité du jeton et de la page"
                 (click)="verifier(compte)"
               >
                 <app-icon name="check" size="sm" />
@@ -588,12 +588,32 @@
             }
           </div>
         } @else {
+          @if (!compteAReconnecter() || compteAReconnecter()?.platform_code === 'linkedin') {
+            <div class="form-section">
+              <div class="section-label">LinkedIn</div>
+              <p>
+                Vous serez redirigé vers LinkedIn pour autoriser IAGORA, puis vous choisirez les
+                Pages à raccorder. Seules les Pages dont vous êtes super administrateur sont
+                proposées.
+              </p>
+              <div>
+                <button
+                  class="btn btn-primary"
+                  type="button"
+                  [disabled]="enCours()"
+                  (click)="connecterAvecLinkedin()"
+                >
+                  <app-icon name="external" size="sm" />
+                  {{ enCours() ? 'Ouverture…' : 'Se connecter avec LinkedIn' }}
+                </button>
+              </div>
+            </div>
+          }
           <div class="banner">
             <app-icon name="warn" size="sm" />
             <span>
-              Le raccordement OAuth par redirection nécessite une URL de retour HTTPS publique
-              déclarée chez chaque plateforme. Utilisez l'onglet « Saisie manuelle » tant que
-              l'application tourne en local.
+              Pour Facebook et Instagram, le raccordement par redirection n'est pas encore
+              branché : utilisez l'onglet « Saisie manuelle ».
             </span>
           </div>
         }

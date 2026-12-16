@@ -63,7 +63,7 @@
               <app-icon name="external" size="sm" />
             </a>
           }
-          @if (peutGerer() && estMeta() && c.status_code !== 'disconnected') {
+          @if (peutGerer() && lectureDisponible() && c.status_code !== 'disconnected') {
             <button
               class="btn"
               type="button"
@@ -401,7 +401,7 @@
             <h2>Publications parues sur ce compte</h2>
             <span class="panel-sub">{{ posts().length }} publication(s)</span>
           </div>
-          @if (peutGerer() && estMeta() && c.status_code !== 'disconnected') {
+          @if (peutGerer() && lectureDisponible() && c.status_code !== 'disconnected') {
             <button
               class="btn btn-primary btn-sm"
               type="button"

@@ -109,6 +109,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tache_releves = asyncio.create_task(
                 boucle_releves(SessionFactory, settings.SOCIAL_COLLECTION_INTERVAL_SECONDS, arret)
             )
+        # Un jeton LinkedIn expire, même saisi à la main : la surveillance des échéances ne
+        # dépend ni du relevé quotidien ni des identifiants OAuth.
+        tache_linkedin: asyncio.Task[None] | None = None
+        if settings.ENVIRONMENT != "test":
+            from app.modules.social_accounts.linkedin_connexion import boucle as boucle_linkedin
+
+            tache_linkedin = asyncio.create_task(
+                boucle_linkedin(SessionFactory, settings.SOCIAL_COLLECTION_INTERVAL_SECONDS, arret)
+            )
         tache_veille: asyncio.Task[None] | None = None
         if settings.ENVIRONMENT != "test":
             from app.modules.notifications.veille import boucle as boucle_veille
@@ -132,6 +141,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     logger.warning("La veille des notifications n'a pas fini à l'arrêt.")
                 except Exception:
                     logger.exception("La veille des notifications s'est arrêtée en erreur.")
+            if tache_linkedin is not None:
+                try:
+                    await asyncio.wait_for(tache_linkedin, timeout=DELAI_ARRET_ENVOI_SECONDES)
+                except TimeoutError:
+                    logger.warning("Un renouvellement LinkedIn n'a pas fini à l'arrêt du serveur.")
+                except Exception:
+                    logger.exception("Le renouvellement LinkedIn s'est arrêté en erreur.")
             if tache_releves is not None:
                 try:
                     await asyncio.wait_for(tache_releves, timeout=DELAI_ARRET_ENVOI_SECONDES)
