@@ -217,7 +217,10 @@ export class PublicationGenerator {
     return this.options()?.publication_types.find((t) => t.id_publication_types === id) ?? null;
   });
 
-  protected readonly platforms = computed(() => this.options()?.platforms ?? []);
+  /** Seuls les réseaux où un compte est raccordé sont proposés, comme à la saisie manuelle. */
+  protected readonly platforms = computed(() =>
+    (this.options()?.platforms ?? []).filter((p) => p.account_names.length > 0),
+  );
   protected readonly targets = computed(() =>
     this.platforms().filter((p) => this.briefNetworks().has(p.code)),
   );
@@ -916,7 +919,9 @@ export class PublicationGenerator {
       if (!next.delete(code)) next.add(code);
       return next;
     });
-    this.queue({ platform_codes: [...this.briefNetworks()] });
+    // Un brouillon ancien peut viser un réseau qui n'est plus proposé : il est retiré.
+    const proposes = new Set(this.platforms().map((p) => p.code));
+    this.queue({ platform_codes: [...this.briefNetworks()].filter((c) => proposes.has(c)) });
   }
 
   protected logo(code: string): SocialNetworkCode {
