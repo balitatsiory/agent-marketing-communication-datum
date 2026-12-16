@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import ApiError
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts import service
-from app.modules.social_accounts.constants import STATUT_ACTIF
+from app.modules.social_accounts.constants import RESEAUX_LECTURE, STATUT_ACTIF
 from app.modules.social_accounts.models import (
     SocialAccount,
     SocialAccountStatus,
@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 SORTE_STATISTIQUES = "statistics"
 SORTE_PUBLICATIONS = "posts"
-# Réseaux dont la lecture est écrite (voir `stats_collector`).
-_RESEAUX = ("facebook", "instagram")
 # Les réseaux publient avec retard et corrigent : on relit toujours les derniers jours.
 _JOURS_RELUS = 7
 _JOURS_MAXIMUM = 30
@@ -118,7 +116,7 @@ async def releves_dus(session: AsyncSession, maintenant: datetime) -> list[Relev
             .where(
                 SocialAccount.deleted_at.is_(None),
                 SocialAccountStatus.code == STATUT_ACTIF,
-                SocialPlatform.code.in_(_RESEAUX),
+                SocialPlatform.code.in_(RESEAUX_LECTURE),
             )
             .order_by(SocialAccount.id_social_accounts)
         )

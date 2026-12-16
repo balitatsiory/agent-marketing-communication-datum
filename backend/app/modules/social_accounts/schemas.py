@@ -253,3 +253,39 @@ class SocialAccountSyncPostsRead(BaseModel):
     message: str
     raw_error: str | None = None
     posts: list[SocialPostRead] = Field(default_factory=list)
+
+
+class LinkedinAuthorizationRead(BaseModel):
+    """L'adresse LinkedIn où accorder l'accès."""
+
+    authorization_url: str
+
+
+class LinkedinPagesRequest(BaseModel):
+    """Ce que LinkedIn a ajouté à l'adresse de retour."""
+
+    code: str = Field(min_length=1, max_length=2000)
+    state: str = Field(min_length=1, max_length=2000)
+
+
+class LinkedinPageRead(BaseModel):
+    """Une Page que la personne administre."""
+
+    organization_id: str
+    name: str
+    vanity_name: str | None = None
+    already_connected: bool = False
+
+
+class LinkedinPagesRead(BaseModel):
+    """Les Pages raccordables, et le billet chiffré qui porte les clés jusqu'au choix."""
+
+    ticket: str
+    pages: list[LinkedinPageRead]
+
+
+class LinkedinConnectRequest(BaseModel):
+    """Les Pages choisies."""
+
+    ticket: str = Field(min_length=1, max_length=20000)
+    organization_ids: list[str] = Field(min_length=1, max_length=100)

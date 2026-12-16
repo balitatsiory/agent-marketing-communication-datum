@@ -219,10 +219,11 @@ class PostMetaExterne:
     media_url: str | None = None
     thumbnail_url: str | None = None
     hashtags: list[str] = field(default_factory=list)
-    view_count: int = 0
-    reaction_count: int = 0
-    comment_count: int = 0
-    share_count: int = 0
+    # `None` : le réseau n'a pas donné ce compteur, la valeur connue reste.
+    view_count: int | None = 0
+    reaction_count: int | None = 0
+    comment_count: int | None = 0
+    share_count: int | None = 0
 
 
 @dataclass

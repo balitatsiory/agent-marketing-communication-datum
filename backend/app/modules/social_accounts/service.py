@@ -13,10 +13,16 @@ from app.core.security import decrypt_token, encrypt_token
 from app.modules.platforms.models import SocialPlatform
 from app.modules.social_accounts import annonces, etats
 from app.modules.social_accounts.constants import (
+    RESEAUX_LECTURE,
     STATUT_A_RECONNECTER,
     STATUT_ACTIF,
     STATUT_AUTORISATION_INCOMPLETE,
     STATUT_DEBRANCHE,
+)
+from app.modules.social_accounts.linkedin_collector import (
+    collecter_statistiques_linkedin,
+    importer_posts_linkedin,
+    verifier_compte_linkedin,
 )
 from app.modules.social_accounts.models import (
     SocialAccount,
@@ -335,9 +341,12 @@ async def lister_comptes(
 
 
 async def creer_compte(
-    session: AsyncSession, donnees: SocialAccountCreate, par: User
+    session: AsyncSession,
+    donnees: SocialAccountCreate,
+    par: User,
+    permissions: list[str] | None = None,
 ) -> SocialAccountRead:
-    """Raccorde un nouveau compte réseau social (saisie manuelle)."""
+    """Raccorde un nouveau compte réseau social (saisie manuelle ou OAuth)."""
     plateforme = (
         await session.execute(
             select(SocialPlatform).where(SocialPlatform.code == donnees.platform_code.strip())
@@ -401,6 +410,7 @@ async def creer_compte(
             refresh_expires_at=donnees.refresh_expires_at,
             token_kind=donnees.token_kind.strip() if donnees.token_kind else None,
             obtained_at=donnees.obtained_at or datetime.now(UTC),
+            granted_api_permissions_json={"scopes": permissions} if permissions else None,
             id_users_created_by=par.id_users,
         )
         session.add(jeton)
@@ -412,7 +422,11 @@ async def creer_compte(
 
 
 async def reconnecter_compte(
-    session: AsyncSession, id_compte: int, donnees: SocialAccountReconnect, par: User
+    session: AsyncSession,
+    id_compte: int,
+    donnees: SocialAccountReconnect,
+    par: User,
+    permissions: list[str] | None = None,
 ) -> SocialAccountRead:
     """Enregistre une nouvelle délivrance de clés et remet le compte à l'état connecté."""
     compte = (
@@ -464,6 +478,7 @@ async def reconnecter_compte(
             refresh_expires_at=donnees.refresh_expires_at,
             token_kind=donnees.token_kind.strip() if donnees.token_kind else None,
             obtained_at=donnees.obtained_at or maintenant,
+            granted_api_permissions_json={"scopes": permissions} if permissions else None,
             id_users_created_by=par.id_users,
         )
     )
@@ -681,7 +696,7 @@ async def _effacer_panne_reparee(session: AsyncSession, compte: SocialAccount) -
 async def verifier_compte(
     session: AsyncSession, id_compte: int, par: User
 ) -> SocialAccountVerifyRead:
-    """Vérifie en direct le jeton et l'identifiant du compte auprès de Meta Graph API.
+    """Vérifie en direct le jeton et l'identifiant du compte auprès du réseau.
 
     Journalise le passage dans `social_account_syncs` (`sync_kind='token_check'`) et
     met à jour l'état du compte selon les règles portées par `social_account_error_causes`.
@@ -692,13 +707,16 @@ async def verifier_compte(
     if plateforme is None:
         raise NotFoundError("Plateforme introuvable.")
 
-    if plateforme.code not in ("facebook", "instagram"):
+    if plateforme.code not in RESEAUX_LECTURE:
         raise ApiError(
             "verification_not_supported",
             f"La vérification en direct n'est pas encore branchée pour {plateforme.label}. "
-            "Seuls Facebook et Instagram (Meta Graph API) sont vérifiables aujourd'hui.",
+            "Seuls Facebook, Instagram et LinkedIn sont vérifiables aujourd'hui.",
             400,
         )
+    verifier = (
+        verifier_compte_linkedin if plateforme.code == "linkedin" else verifier_compte_meta
+    )
 
     jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
@@ -706,7 +724,7 @@ async def verifier_compte(
     passage = await _ouvrir_passage(session, id_compte, "token_check", par)
 
     resultat = await _appeler(
-        session, passage, verifier_compte_meta(plateforme, compte.account_external_id, clair)
+        session, passage, verifier(plateforme, compte.account_external_id, clair)
     )
     fin = datetime.now(UTC)
     valable = await _constat_encore_valable(session, compte, jeton)
@@ -878,13 +896,18 @@ async def synchroniser_statistiques_compte(
             f"{plateforme.label} n'expose pas de statistiques de compte.",
             400,
         )
-    if plateforme.code not in ("facebook", "instagram"):
+    if plateforme.code not in RESEAUX_LECTURE:
         raise ApiError(
             "stats_sync_not_supported",
             f"La collecte en direct des statistiques n'est pas encore branchée pour {plateforme.label}. "
-            "Seuls Facebook et Instagram (Meta Graph API) sont collectables aujourd'hui.",
+            "Seuls Facebook, Instagram et LinkedIn sont collectables aujourd'hui.",
             400,
         )
+    collecter = (
+        collecter_statistiques_linkedin
+        if plateforme.code == "linkedin"
+        else collecter_statistiques_meta
+    )
 
     jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
@@ -894,7 +917,7 @@ async def synchroniser_statistiques_compte(
     res = await _appeler(
         session,
         passage,
-        collecter_statistiques_meta(plateforme, compte.account_external_id, clair, jours=jours),
+        collecter(plateforme, compte.account_external_id, clair, jours=jours),
     )
     fin = datetime.now(UTC)
     valable = await _constat_encore_valable(session, compte, jeton)
@@ -1120,19 +1143,20 @@ async def declarer_post_archive(
 async def synchroniser_posts_compte(
     session: AsyncSession, id_compte: int, par: User | None
 ) -> SocialAccountSyncPostsRead:
-    """Importe depuis Meta Graph API les publications déjà parues sur ce compte."""
+    """Importe depuis le réseau les publications déjà parues sur ce compte."""
     compte = await _charger_compte(session, id_compte)
     plateforme = await session.get(SocialPlatform, compte.id_social_platforms)
     if plateforme is None:
         raise NotFoundError("Plateforme introuvable.")
 
-    if plateforme.code not in ("facebook", "instagram"):
+    if plateforme.code not in RESEAUX_LECTURE:
         raise ApiError(
             "posts_sync_not_supported",
             f"L'import des publications n'est pas encore branché pour {plateforme.label}. "
-            "Seuls Facebook et Instagram (Meta Graph API) sont supportés aujourd'hui.",
+            "Seuls Facebook, Instagram et LinkedIn sont supportés aujourd'hui.",
             400,
         )
+    importer = importer_posts_linkedin if plateforme.code == "linkedin" else importer_posts_meta
 
     jeton = await _jeton_actif(session, compte)
     clair = decrypt_token(jeton.access_token_encrypted)
@@ -1140,7 +1164,7 @@ async def synchroniser_posts_compte(
     passage = await _ouvrir_passage(session, id_compte, "posts", par)
 
     res = await _appeler(
-        session, passage, importer_posts_meta(plateforme, compte.account_external_id, clair)
+        session, passage, importer(plateforme, compte.account_external_id, clair)
     )
     fin = datetime.now(UTC)
     valable = await _constat_encore_valable(session, compte, jeton)
@@ -1192,10 +1216,10 @@ async def synchroniser_posts_compte(
                 deja.thumbnail_url = ext.thumbnail_url
             if ext.hashtags:
                 deja.hashtags = ext.hashtags
-            deja.view_count = ext.view_count
-            deja.reaction_count = ext.reaction_count
-            deja.comment_count = ext.comment_count
-            deja.share_count = ext.share_count
+            for compteur in ("view_count", "reaction_count", "comment_count", "share_count"):
+                valeur = getattr(ext, compteur)
+                if valeur is not None:
+                    setattr(deja, compteur, valeur)
             deja.last_synced_at = fin
         else:
             session.add(
@@ -1210,10 +1234,10 @@ async def synchroniser_posts_compte(
                     media_url=ext.media_url,
                     thumbnail_url=ext.thumbnail_url,
                     hashtags=ext.hashtags,
-                    view_count=ext.view_count,
-                    reaction_count=ext.reaction_count,
-                    comment_count=ext.comment_count,
-                    share_count=ext.share_count,
+                    view_count=ext.view_count or 0,
+                    reaction_count=ext.reaction_count or 0,
+                    comment_count=ext.comment_count or 0,
+                    share_count=ext.share_count or 0,
                     last_synced_at=fin,
                 )
             )

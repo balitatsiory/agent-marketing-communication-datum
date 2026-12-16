@@ -236,6 +236,15 @@ export const routes: Routes = [
       { path: 'newsletter', pathMatch: 'full', redirectTo: 'newsletter/envois' },
 
       {
+        path: 'reseaux/retour-linkedin',
+        title: 'Connexion LinkedIn · IAGORA',
+        canActivate: [permissionGuard('manage_social_accounts')],
+        loadComponent: () =>
+          import('./features/networks/linkedin-return/linkedin-return').then(
+            (m) => m.LinkedinReturn,
+          ),
+      },
+      {
         path: 'reseaux/:id',
         title: 'Fiche compte réseau social · IAGORA',
         loadComponent: () =>

@@ -183,10 +183,52 @@ export interface SocialAccountSyncPostsDto {
   readonly posts: readonly SocialPostDto[];
 }
 
+export interface LinkedinPageDto {
+  organization_id: string;
+  name: string;
+  vanity_name: string | null;
+  already_connected: boolean;
+}
+
+export interface LinkedinPagesDto {
+  /** Billet chiffré par le serveur : il porte les clés jusqu'au choix des Pages. */
+  ticket: string;
+  pages: LinkedinPageDto[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class SocialAccountsApi {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiBaseUrl;
+
+  linkedinAuthorization(): Promise<{ authorization_url: string }> {
+    return firstValueFrom(
+      this.http.get<{ authorization_url: string }>(
+        `${this.base}/social-accounts/linkedin/authorization`,
+      ),
+    );
+  }
+
+  linkedinPages(code: string, state: string): Promise<LinkedinPagesDto> {
+    return firstValueFrom(
+      this.http.post<LinkedinPagesDto>(`${this.base}/social-accounts/linkedin/pages`, {
+        code,
+        state,
+      }),
+    );
+  }
+
+  linkedinConnect(
+    ticket: string,
+    organizationIds: readonly string[],
+  ): Promise<readonly SocialAccountDto[]> {
+    return firstValueFrom(
+      this.http.post<SocialAccountDto[]>(`${this.base}/social-accounts/linkedin/connect`, {
+        ticket,
+        organization_ids: organizationIds,
+      }),
+    );
+  }
 
   platforms(): Promise<readonly SocialPlatformDto[]> {
     return firstValueFrom(this.http.get<SocialPlatformDto[]>(`${this.base}/social-platforms`));

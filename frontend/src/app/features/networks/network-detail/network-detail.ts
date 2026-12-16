@@ -98,9 +98,10 @@ export class NetworkDetail {
 
   protected readonly peutGerer = computed(() => this.session.has('manage_social_accounts'));
 
-  protected readonly estMeta = computed(() => {
-    const c = this.compte();
-    return c !== null && (c.platform_code === 'facebook' || c.platform_code === 'instagram');
+  /** Le serveur sait-il vérifier et relever ce réseau ? */
+  protected readonly lectureDisponible = computed(() => {
+    const code = this.compte()?.platform_code;
+    return code === 'facebook' || code === 'instagram' || code === 'linkedin';
   });
 
   protected readonly typesMesures = computed<readonly SocialStatisticTypeDto[]>(
