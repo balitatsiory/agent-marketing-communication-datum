@@ -40,23 +40,37 @@ def upgrade() -> None:
     op.execute(
         """
         UPDATE social_account_statuses SET code = 'active', label = 'Actif', sort_order = 10
-        WHERE code = 'connected';
+        WHERE code = 'connected'
+        """
+    )
+    op.execute(
+        """
         UPDATE social_account_statuses SET code = 'to_reconnect', label = 'À reconnecter', sort_order = 30
-        WHERE code = 'needs_reconnect';
+        WHERE code = 'needs_reconnect'
+        """
+    )
+    op.execute(
+        """
         UPDATE social_account_statuses SET label = 'Débranché', sort_order = 40
-        WHERE code = 'disconnected';
-
+        WHERE code = 'disconnected'
+        """
+    )
+    op.execute(
+        """
         INSERT INTO social_account_statuses (code, label, sort_order)
         VALUES ('authorization_incomplete', 'Autorisation incomplète', 20)
-        ON CONFLICT (code) DO NOTHING;
-
+        ON CONFLICT (code) DO NOTHING
+        """
+    )
+    op.execute(
+        """
         UPDATE social_account_error_causes
         SET id_social_account_statuses_target = (
             SELECT id_social_account_statuses
             FROM social_account_statuses
             WHERE code = 'authorization_incomplete'
         )
-        WHERE code = 'permission_missing';
+        WHERE code = 'permission_missing'
         """
     )
 
@@ -64,11 +78,14 @@ def upgrade() -> None:
         """
         UPDATE social_platforms
         SET is_enabled = true, supports_account_metrics = true
-        WHERE code IN ('facebook', 'instagram', 'linkedin', 'tiktok');
-
+        WHERE code IN ('facebook', 'instagram', 'linkedin', 'tiktok')
+        """
+    )
+    op.execute(
+        """
         UPDATE social_platforms
         SET supports_event_polling = true
-        WHERE code IN ('facebook', 'instagram', 'linkedin');
+        WHERE code IN ('facebook', 'instagram', 'linkedin')
         """
     )
 
@@ -114,15 +131,30 @@ def downgrade() -> None:
             FROM social_account_statuses
             WHERE code = 'to_reconnect'
         )
-        WHERE code = 'permission_missing';
-
-        DELETE FROM social_account_statuses WHERE code = 'authorization_incomplete';
+        WHERE code = 'permission_missing'
+        """
+    )
+    op.execute(
+        """
+        DELETE FROM social_account_statuses WHERE code = 'authorization_incomplete'
+        """
+    )
+    op.execute(
+        """
         UPDATE social_account_statuses SET code = 'connected', label = 'Connecte', sort_order = 10
-        WHERE code = 'active';
+        WHERE code = 'active'
+        """
+    )
+    op.execute(
+        """
         UPDATE social_account_statuses SET code = 'needs_reconnect', label = 'A reconnecter', sort_order = 20
-        WHERE code = 'to_reconnect';
+        WHERE code = 'to_reconnect'
+        """
+    )
+    op.execute(
+        """
         UPDATE social_account_statuses SET label = 'Deconnecte', sort_order = 30
-        WHERE code = 'disconnected';
+        WHERE code = 'disconnected'
         """
     )
     op.drop_column("social_accounts", "profile_url")
